@@ -128,7 +128,8 @@ function slots(points, up, c) {
 
 // A chair, drawn as the templates draw it or by hand, read: { error } ('shape': not a
 // zigzag hexagon, or not one chair clearly (see MAX_OFF); 'bonds': a double bond, a wedge or a bond
-// that isn't one in the ring; 'fused': fused, bridged or spiro rings;
+// that isn't one in the ring; 'fused': fused or bridged rings (a spiro ring is read: the two bonds of its ring atom
+// are two groups, axial and equatorial, with the same members, each marked `spiro`);
 // 'crowded': two groups in one slot), or { fit (see fitChair), groups: per
 // group on a ring atom { ring (its ring atom), corner (the ring atom's),
 // first (the group's atom on the ring), slot ('axial' or 'equatorial'),
@@ -164,14 +165,17 @@ export function readChair(doc, ring, byAtom = bondsByAtom(doc), { halfChair = fa
       if (inRing.has(first) || !covalentish(bond)) continue;
       const members = new Set([first]);
       const stack = [first];
+      let spiro = false;
       while (stack.length) {
         const atom = stack.pop();
         for (const next of byAtom.get(atom)) {
           if (!covalentish(next)) continue;
           const to = otherEnd(next, atom);
-          // back to the ring other than by the bond it hangs on: fused, bridged or spiro
+          // back to the ring other than by the bond it hangs on: to the same ring atom a spiro ring, to another one
+          // fused or bridged
           if (inRing.has(to)) {
-            if (next !== bond) return { error: 'fused' };
+            if (next !== bond && to === id) spiro = true;
+            else if (next !== bond) return { error: 'fused' };
             continue;
           }
           if (!members.has(to)) {
@@ -189,10 +193,11 @@ export function readChair(doc, ring, byAtom = bondsByAtom(doc), { halfChair = fa
       const slot = dot(inChair, axial) >= dot(inChair, equatorial) ? 'axial' : 'equatorial';
       here[slot] += 1;
       if (here[slot] > 1) return { error: 'crowded' };
-      groups.push({ ring: id, corner: c, first, slot, members: [...members], bondVector });
+      groups.push({ ring: id, corner: c, first, slot, members: [...members], bondVector, ...(spiro && { spiro: true }) });
     }
   }
-  const atoms = [...ring, ...groups.flatMap((g) => g.members)];
+  // (a spiro ring: its ring atom's two groups the same atoms; any other atom in two groups, and the rings are fused)
+  const atoms = [...ring, ...groups.filter((g, i) => !(g.spiro && groups.findIndex((h) => h.spiro && h.ring === g.ring) !== i)).flatMap((g) => g.members)];
   if (new Set(atoms).size !== atoms.length) return { error: 'fused' };
   return { fit, groups };
 }
@@ -292,10 +297,14 @@ export function chairModel(doc, atomIds = null, byAtom = bondsByAtom(doc), rings
         perLength = (sign * (depth[(c + 2) % 6] - depth[(c + 1) % 6])) / Math.hypot(...along);
       }
       const z = own.get(g.ring)[2] + perLength * length;
-      // (the rest of the group at its first atom's depth: it lies as drawn, its own wedges kept)
+      // (the rest of the group at its first atom's depth: it lies as drawn, its own wedges kept; a spiro ring's at
+      // the middle of its two first atoms', each first atom at its own)
+      const twin = g.spiro && groups.find((h) => h !== g && h.spiro && h.ring === g.ring);
       for (const m of reach(g.first)) {
+        if (twin && m === twin.first) continue;
         const atom = doc.atoms.get(m);
-        own.set(m, [atom.x, atom.y, z]);
+        const prev = twin && m !== g.first ? own.get(m) : null;
+        own.set(m, [atom.x, atom.y, prev ? (prev[2] + z) / 2 : z]);
       }
     }
     chairs.push({ ...chair, at: own });
@@ -367,6 +376,29 @@ export function chairStereo(doc, rings, byAtom = bondsByAtom(doc)) {
   return wedges;
 }
 
+// A spiro ring's two groups (on one ring atom, the same atoms) turn as one: each by the mean of their two turns. Only
+// where one turn takes both bonds to their places: where they would have to go round the ring atom the other way (a
+// chair turned a third, its spiro atom onto a corner whose axial and equatorial places stand the other way round),
+// only the ring's mirror image would fit, which a turn can't make: { error: 'spiro' }. Else null.
+const crossOf = (p, q) => p[0] * q[1] - p[1] * q[0];
+const SPIRO_SLACK = (25 * Math.PI) / 180;
+function spiroTurnsTogether(groups) {
+  for (const g of groups) {
+    if (!g.spiro) continue;
+    const twin = groups.find((h) => h !== g && h.spiro && h.ring === g.ring);
+    if (!twin || twin.joint) continue;
+    const turned = (x) => turn(x.bondVector, x.turnBy);
+    if (Math.sign(crossOf(g.bondVector, twin.bondVector)) !== Math.sign(crossOf(turned(g), turned(twin)))) return { error: 'spiro' };
+    const mean = Math.atan2(Math.sin(g.turnBy) + Math.sin(twin.turnBy), Math.cos(g.turnBy) + Math.cos(twin.turnBy));
+    // (and only near enough for each bond to be read in its place afterwards)
+    const off = (x) => Math.abs(Math.atan2(Math.sin(x.turnBy - mean), Math.cos(x.turnBy - mean)));
+    if (Math.max(off(g), off(twin)) > SPIRO_SLACK) return { error: 'spiro' };
+    g.turnBy = twin.turnBy = mean;
+    g.joint = twin.joint = true;
+  }
+  return null;
+}
+
 // A ring flip of the chair `ring` (six atom ids in ring order): { error }
 // (see readChair), or { atoms (all that move), at(t): Map atom id -> [x, y]
 // at t from 0 (as drawn) to 1 (the other chair), through a boat: the raised
@@ -397,9 +429,11 @@ export function ringFlip(doc, ring) {
     turnBy = Math.atan2(Math.sin(turnBy), Math.cos(turnBy)); // the shorter way round
     const atom = doc.atoms.get(g.ring);
     // (where everything is now, kept: an animation moves the atoms of `doc` while it runs)
-    return { ring: g.ring, corner: g.corner, turnBy, members: g.members, origin: [atom.x, atom.y], from: new Map(g.members.map((m) => [m, [doc.atoms.get(m).x, doc.atoms.get(m).y]])) };
+    return { ring: g.ring, corner: g.corner, turnBy, members: g.members, spiro: g.spiro, bondVector: g.bondVector, origin: [atom.x, atom.y], from: new Map(g.members.map((m) => [m, [doc.atoms.get(m).x, doc.atoms.get(m).y]])) };
   });
-  const atoms = [...ring, ...groups.flatMap((g) => g.members)];
+  const spiro = spiroTurnsTogether(groups);
+  if (spiro) return spiro;
+  const atoms = [...new Set([...ring, ...groups.flatMap((g) => g.members)])];
   const at = (t) => {
     const out = new Map();
     const t1 = smooth(Math.min(1, Math.max(0, 2 * t)));
@@ -459,9 +493,11 @@ export function chairTurn(doc, ring, way = 1) {
     let turnBy = angle(mul(a, after)) - angle(g.bondVector);
     turnBy = Math.atan2(Math.sin(turnBy), Math.cos(turnBy)); // the shorter way round
     const atom = doc.atoms.get(g.ring);
-    return { ring: g.ring, turnBy, members: g.members, origin: [atom.x, atom.y], from: new Map(g.members.map((m) => [m, [doc.atoms.get(m).x, doc.atoms.get(m).y]])) };
+    return { ring: g.ring, turnBy, members: g.members, spiro: g.spiro, bondVector: g.bondVector, origin: [atom.x, atom.y], from: new Map(g.members.map((m) => [m, [doc.atoms.get(m).x, doc.atoms.get(m).y]])) };
   });
-  const atoms = [...ring, ...groups.flatMap((g) => g.members)];
+  const spiro = spiroTurnsTogether(groups);
+  if (spiro) return spiro;
+  const atoms = [...new Set([...ring, ...groups.flatMap((g) => g.members)])];
   const at = (t) => {
     const out = new Map();
     const share = smooth(Math.min(1, Math.max(0, t)));
@@ -561,7 +597,7 @@ function newmanRingFlip(doc, ring) {
           if (!covalentish(next)) continue;
           const to = otherEnd(next, atom);
           if (inRing.has(to)) {
-            if (next !== bond) return { error: 'fused' };
+            if (next !== bond) return { error: to === id ? 'spiro' : 'fused' };
             continue;
           }
           if (!members.has(to)) {

@@ -218,8 +218,13 @@ export default async function run() {
     await projectionTool('ring-flip');
     await page.mouse.click(...(await screen(await ringMiddle(chairRing))));
     const fusedSays = await notice();
-    check((await state(() => olomol.doc.atoms.size)) >= 10 && fusedSays.includes('Fused') && (await positions()) === fusedBefore,
-      `ring flip: a chair with a ring fused on (a decalin) is refused ("${fusedSays}")`);
+    // (the ring tool clicked on a chair's bond puts its ring on one of the bond's atoms: a spiro ring, which the chair
+    // reads (two groups, axial and equatorial) but a flip can't carry as one piece; a ring sharing two atoms would be
+    // fused. The reason given is the one for what was drawn)
+    const shared = await state(async (ring) => { const { smallestRings } = await import('/src/model/graph.js'); return Math.max(0, ...[...smallestRings(olomol.doc).values()].map((r) => (r.length === ring.length && r.every((id) => ring.includes(id)) ? 0 : r.filter((id) => ring.includes(id)).length))); }, chairRing);
+    const wanted = shared === 1 ? 'spiro' : 'Fused';
+    check((await state(() => olomol.doc.atoms.size)) >= 10 && fusedSays.includes(wanted) && (await positions()) === fusedBefore,
+      `ring flip: a chair with a ring on it (${shared === 1 ? 'spiro' : 'fused'}, by the ring tool on a chair bond) is refused, for that reason ("${fusedSays}")`);
     await page.keyboard.press('Escape');
     // a chair with a wedge on one of its own bonds: refused for that wedge, not as if it had a double bond
     await placeChair('Chair');

@@ -101,6 +101,7 @@ const FLIP_REFUSED = {
   crowded: () => t('Two groups on one atom of this chair point the same way; one should be axial, the other equatorial.'),
   bridge: () => t('Seen along two bonds, cyclohexane flips only with its groups on the four carbons seen end on, none on the two between.'),
   newman: () => t('Cyclohexane seen along two bonds flips only drawn as the template draws it (Templates → Conformations and projections).'),
+  spiro: () => t('A spiro ring on this chair can\'t follow this move as one piece: draw the ring flat again (Haworth, then flat), then make the chair you want.'),
 };
 
 // The flipped chair (its molecule) as a drawing of its own, where it goes:
@@ -141,6 +142,7 @@ const CHAIR_REFUSED = {
   fused: () => t('Fused or bridged rings (decalins, steroids) are not drawn as chairs yet: only a ring on its own, with groups on it.'),
   crowded: () => t('An atom of this ring has more than two groups.'),
   stereo: () => t("This ring can't be drawn as a chair with its R/S kept."),
+  unclear: () => t("Drawn as a chair, this molecule would have bonds crossing or atoms on top of each other, so it isn't drawn."),
   // (a ring drawn by Turn in 3D, seen at an angle: up and down can't be read off its wedges as off a flat ring's)
   seen3D: () => t('This ring is drawn as seen in 3D, not flat, so which way its groups point can\'t be read off it for a chair. Redraw it flat first, then Ring flip.'),
   shape: () => t('Only a six-membered ring becomes a chair.'),

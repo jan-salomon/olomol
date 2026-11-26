@@ -1,8 +1,9 @@
 // A ring drawn as its Haworth projection (the Haworth projection tool), and a Haworth projection drawn as a flat ring
 // with wedges again. Like the Fischer and Newman projections (chains.js, toNewman.js), the molecule is drawn anew, not
 // made again: every atom keeps its id, each group moves with its further atoms as they were drawn (turned, never
-// mirrored), each stereocentre is decided by RDKit's CIP labels, and the whole is checked by its SMILES, drawing
-// nothing that would change it. It starts from the molecule, not from one way of drawing it: a flat ring with wedges,
+// mirrored unless as its mirror image with its wedges swapped, the same group, where that keeps it off another:
+// groupPlacing.js), each stereocentre is decided by RDKit's CIP labels, and the whole is checked by its SMILES, drawing
+// nothing that would change it. A spiro ring stands beside its ring atom, one bond up and out, the other down and out. It starts from the molecule, not from one way of drawing it: a flat ring with wedges,
 // a chair, a ring seen in a Newman projection all give the same Haworth projection.
 //
 // Haworth: the ring as the templates draw it (projections.js RINGS): a six-membered ring as a pyranose, a five-
@@ -16,9 +17,13 @@
 //
 // Refused: no ring of five or six ('noRing'), a ring with a double bond in it or on it ('double'), fused or bridged
 // rings ('fused'), more than two groups on a ring atom ('crowded'), a stereocentre whose side isn't drawn ('open', n),
-// the SMILES changed ('stereo').
+// the SMILES changed ('stereo'), bonds crossing or atoms on each other that the drawing hadn't ('unclear': clean or
+// refuse, clean.js).
+import { addsProblems } from './clean.js';
+import { placeSpiro, stereoAsGiven, untangle } from './groupPlacing.js';
 import { chemistry, cipOf, moleculeAt, nowOf, smilesOf } from './chains.js';
 import { RINGS } from './projections.js';
+import { standsRound } from './ringFlip.js';
 import { bondsByAtom, otherEnd } from '../model/doc.js';
 import { smallestRings } from '../model/graph.js';
 
@@ -62,6 +67,12 @@ function ringAt(given, start, byAtom) {
       return { root, bond: b.id, members: [...members] };
     }));
     if (groups.get(id).some((g) => g === null)) return { error: 'fused' };
+    // a spiro ring: the ring atom's two groups the same atoms, each the other's twin
+    const [g, h] = groups.get(id);
+    if (h && g.members.length === h.members.length && g.members.includes(h.root)) {
+      g.twin = h;
+      h.twin = g;
+    }
   }
   return { ring, groups };
 }
@@ -163,7 +174,10 @@ export async function toHaworth(RDKit, given, start, { turn = null } = {}) {
   const mid = ring.reduce((m, id) => [m[0] + given.atoms.get(id).x / n, m[1] + given.atoms.get(id).y / n], [0, 0]);
   const tmid = template.reduce((m, p) => [m[0] + p[0] / n, m[1] + p[1] / n], [0, 0]);
   const tried = new Set();
-  for (const order of orders.slice(0, 2)) {
+  let unclear = false;
+  // (the best two first; then the others, the ring round it another way: a stereocentre with both its groups drawn
+  // can't be read at the ring's left or right end, and another order puts it elsewhere)
+  for (const order of orders.filter((o) => o.length)) {
     if (tried.has(order.join())) continue;
     tried.add(order.join());
     const doc = structuredClone(given);
@@ -188,9 +202,38 @@ export async function toHaworth(RDKit, given, start, { turn = null } = {}) {
     const centreX = order.reduce((sum, id) => sum + doc.atoms.get(id).x / n, 0);
     const places = new Map(order.map((id) => [id, [groups.get(id)[0] ?? null, groups.get(id)[1] ?? null]]));
     const put = () => {
+      // (each group's wedges as drawn: a mirror image tried before, untangle's, is undone with its places)
+      for (const id of order) for (const g of places.get(id)) if (g) stereoAsGiven(given, doc, g.members);
       for (const id of order) {
         const atom = doc.atoms.get(id);
         const depth = atom.y - ringMiddle;
+        // a spiro ring: the bond away from the ring straight up (at the back) or down (in front), as a group's is, which
+        // is how its side is read (projections.js: an upright bond); the other at the spiro ring's own angle, out to
+        // the side (groupPlacing.js)
+        const [up, down] = places.get(id);
+        if (up?.twin === down && down) {
+          const out = Math.sign(atom.x - centreX) || 1;
+          const r0 = given.atoms.get(id);
+          const [a, b] = [up, down].map((g) => [given.atoms.get(g.root).x - r0.x, given.atoms.get(g.root).y - r0.y]);
+          const between = Math.acos(Math.max(-1, Math.min(1, (a[0] * b[0] + a[1] * b[1]) / ((Math.hypot(...a) * Math.hypot(...b)) || 1))));
+          // (of the ways to draw it, the upright bond away from the ring first, the other out to the side first: the
+          // first whose other bonds, with the ring's two, stand round the atom, which is when its upright bond is read
+          // one way: projections.js, standsRound)
+          const k = order.indexOf(id);
+          const ringBonds = [order[(k + 1) % n], order[(k + n - 1) % n]].map((r) => [doc.atoms.get(r).x - atom.x, doc.atoms.get(r).y - atom.y]);
+          const ways = [];
+          for (const v of depth > 0.2 ? [UP, -UP] : [-UP, UP]) {
+            const upright = [0, v];
+            const sides = [-1, 1].map((w) => [-Math.sin(w * between) * v, Math.cos(w * between) * v]).sort((p, q) => (Math.sign(q[0]) === out) - (Math.sign(p[0]) === out));
+            for (const side of sides) ways.push({ upright, side });
+          }
+          const way = ways.find(({ side }) => standsRound([...ringBonds, side])) ?? ways[0];
+          // (the upright bond goes to the group on that face: up for up, down for down)
+          const [onTop, below] = way.upright[1] < 0 ? [way.upright, way.side] : [way.side, way.upright];
+          placeSpiro(given, doc, id, [up.root, down.root], up.members, [atom.x, atom.y], [onTop, below]);
+          for (const g of [up, down]) delete doc.atoms.get(g.root).hSide;
+          continue;
+        }
         places.get(id).forEach((g, k) => {
           if (!g) return;
           const dy = k === 0 ? -1 : 1;
@@ -214,9 +257,34 @@ export async function toHaworth(RDKit, given, start, { turn = null } = {}) {
       changed = true;
     }
     if (changed) put();
-    if (nowOf(RDKit, doc, all).smiles === want.smiles) return { doc, atoms: all, removed, added: [], centres: order.filter((id) => wanted.has(id)), ring: order, haworth: true, turned: turn };
+    // a group lying on another drawn as its mirror image where that clears it (not a spiro ring: its bonds fix it)
+    const tidy = () => untangle(doc, order.flatMap((id) => places.get(id).filter((g) => g && !g.twin).map((g) => ({ members: g.members, ring: id, first: g.root }))), all);
+    tidy();
+    // a ring atom with two groups that has no CIP label but is a stereocentre all the same (a pseudo-asymmetric one:
+    // cis or trans across the ring, a spiro ring's carbon in ChEMBL592013): its other side tried, one at a time
+    if (nowOf(RDKit, doc, all).smiles !== want.smiles) {
+      for (const id of order.filter((x) => !wanted.has(x) && places.get(x).filter(Boolean).length === 2)) {
+        places.get(id).reverse();
+        put();
+        tidy();
+        if (nowOf(RDKit, doc, all).smiles === want.smiles) break;
+        places.get(id).reverse();
+        put();
+        tidy();
+      }
+    }
+    if (nowOf(RDKit, doc, all).smiles === want.smiles) {
+      // (right, but with bonds crossing or atoms on each other the drawing hadn't: the other order, else refused. Not
+      // a Haworth projection turned: that rearranges one already drawn, and a group turned to point into the ring
+      // crosses it however it is drawn, as in a textbook that doesn't write it as a label)
+      if (!turn && addsProblems(given, doc, all)) {
+        unclear = true;
+        continue;
+      }
+      return { doc, atoms: all, removed, added: [], centres: order.filter((id) => wanted.has(id)), ring: order, haworth: true, turned: turn };
+    }
   }
-  return { error: 'stereo' };
+  return { error: unclear ? 'unclear' : 'stereo' };
 }
 
 // The ring atoms of a Haworth projection in the template's order (the back right first, C1 on the right…), by where
@@ -277,9 +345,20 @@ async function toFlat(RDKit, given, start, { ring, groups }, byAtom) {
   // methylcyclohexane's methyl says nothing by its side)
   const plan = ring.map((id, k) => ({ id, k, list: groups.get(id).map((g) => ({ ...g, up: given.atoms.get(g.root).y < given.atoms.get(id).y })) }));
   const put = () => {
+    for (const { list } of plan) for (const g of list) stereoAsGiven(given, doc, g.members);
     for (const { id, k, list } of plan) {
       const out = angle(k);
       const at = [doc.atoms.get(id).x, doc.atoms.get(id).y];
+      // a spiro ring: both its bonds at once, either side of straight out (groupPlacing.js); the one that was up a wedge
+      if (list.length === 2 && list[0].twin) {
+        const [g, h] = list;
+        placeSpiro(given, doc, id, [g.root, h.root], g.members, at, [[Math.cos(out - 0.5), Math.sin(out - 0.5)], [Math.cos(out + 0.5), Math.sin(out + 0.5)]]);
+        for (const x of list) {
+          Object.assign(doc.bonds.get(x.bond), { a: id, b: x.root, stereo: wanted.has(id) ? (x.up ? 'wedge' : 'hash') : '' });
+          delete doc.atoms.get(x.root).hSide;
+        }
+        continue;
+      }
       const spread = list.length === 2 ? [-0.5, 0.5] : [0];
       list.forEach((g, i) => {
         const a = out + spread[i];
@@ -299,6 +378,8 @@ async function toFlat(RDKit, given, start, { ring, groups }, byAtom) {
     changed = true;
   }
   if (changed) put();
+  untangle(doc, plan.flatMap(({ id, list }) => list.filter((g) => !g.twin).map((g) => ({ members: g.members, ring: id, first: g.root }))), ids);
   if (nowOf(RDKit, doc, ids).smiles !== want.smiles) return { error: 'stereo' };
+  if (addsProblems(given, doc, ids)) return { error: 'unclear' };
   return { doc, atoms: ids, removed: [], added: [], centres: ring.filter((id) => wanted.has(id)), ring, flat: true };
 }

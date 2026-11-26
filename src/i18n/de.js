@@ -1759,4 +1759,8 @@ export default {
   'Not found, written as text in its place: {names}': 'Nicht gefunden, als Text an seine Stelle geschrieben: {names}',
   'Each read as a SMILES or InChI, or looked up on PubChem by its name; one not found written as text in its place': 'Jede wird als SMILES oder InChI gelesen oder auf PubChem nach ihrem Namen gesucht; eine nicht gefundene wird als Text an ihre Stelle geschrieben',
   'Draw these {n} in a row': 'Diese {n} in einer Reihe zeichnen',
+  "Drawn as a chair, this molecule would have bonds crossing or atoms on top of each other, so it isn't drawn.": "Als Sessel gezeichnet hätte dieses Molekül sich kreuzende Bindungen oder übereinanderliegende Atome, deshalb wird es nicht gezeichnet.",
+  "Drawn this way, this molecule would have bonds crossing or atoms on top of each other, so it isn't drawn.": "So gezeichnet hätte dieses Molekül sich kreuzende Bindungen oder übereinanderliegende Atome, deshalb wird es nicht gezeichnet.",
+  "This ring shares one atom with another ring (a spiro ring): a Newman projection along it can't be drawn.": "Dieser Ring teilt ein Atom mit einem anderen Ring (Spiroring): Eine Newman-Projektion entlang des Rings lässt sich nicht zeichnen.",
+  "A spiro ring on this chair can't follow this move as one piece: draw the ring flat again (Haworth, then flat), then make the chair you want.": "Ein Spiroring an diesem Sessel kann diese Bewegung nicht als Ganzes mitmachen: Zeichnen Sie den Ring wieder flach (Haworth, dann flach) und machen Sie daraus den gewünschten Sessel.",
 };

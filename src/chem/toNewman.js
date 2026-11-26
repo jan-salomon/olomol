@@ -196,6 +196,8 @@ async function ringNewman(RDKit, given, axle, front, back, byAtom) {
   if (!ring) return { error: 'ring' };
   const read = readChair(given, ring, byAtom);
   if (read.error) return { error: read.error === 'fused' ? 'fused' : 'ring' };
+  // (a spiro ring: its two bonds would each take a slot, and the ring on them can't sit in both)
+  if (read.groups.some((g) => g.spiro)) return { error: 'spiro' };
   // C1 the end clicked, C2 the other, on round the ring
   const at = ring.indexOf(front);
   const step = ring[(at + 1) % 6] === back ? 1 : 5;

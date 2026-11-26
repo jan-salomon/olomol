@@ -8,13 +8,19 @@
 // sits on a stereocentre (moved to its other place, the molecule would change). Which way round the ring
 // goes onto the template is the one that keeps the drawn stereoisomer (checked by RDKit's SMILES). A ring
 // hung on a larger molecule (a cyclohexyl) moves to it; the rest of the molecule stays where it is.
+// A spiro ring sits on its ring atom's axial and equatorial places at once, turned as one piece (groupPlacing.js). A
+// group that would lie on another is drawn as its mirror image (its wedges swapped: the same group) where that
+// clears it; a chair that still has bonds crossing or atoms on each other that the flat ring hadn't is not drawn:
+// clean or refuse (clean.js).
 // Refused: a ring with a double bond in it or on it (a cyclohexene's half-chair isn't drawn), fused or
-// bridged rings, more than two groups on a ring atom.
+// bridged rings, more than two groups on a ring atom, a chair that can't be drawn clearly ('unclear').
 import { chairCorners } from './chair.js';
 import { heavyAtomsOf } from './abbreviations.js';
 import { projectionStereo } from './projections.js';
 import { writeMolfile } from '../io/molfile.js';
 import { bondsByAtom, otherEnd } from '../model/doc.js';
+import { addsProblems } from './clean.js';
+import { placeSpiro, untangle } from './groupPlacing.js';
 
 const SIZE = 1.3; // as the chair templates are drawn (a sugar's larger, its labels needing room: SUGAR)
 const SUGAR = 1.6;
@@ -49,13 +55,16 @@ export function chairPlan(doc, ring, byAtom = bondsByAtom(doc)) {
       if (bond.order !== 1) return { error: 'double' };
       const first = otherEnd(bond, c);
       const members = new Set([first]);
+      let spiro = false;
       for (const stack = [first]; stack.length;) {
         const id = stack.pop();
         for (const next of byAtom.get(id)) {
           if (!covalent(next) && next.kind !== 'dative') continue;
           const to = otherEnd(next, id);
           if (inRing.has(to)) {
-            if (next !== bond) return { error: 'fused' };
+            // (back to this ring atom by its other bond: a spiro ring; to another ring atom: fused or bridged)
+            if (next !== bond && to === c) spiro = true;
+            else if (next !== bond) return { error: 'fused' };
             continue;
           }
           if (!members.has(to)) {
@@ -68,8 +77,13 @@ export function chairPlan(doc, ring, byAtom = bondsByAtom(doc)) {
       // other way round); a Haworth group up or down as projectionStereo has it
       const stereo = bond.stereo === 'wedge' || bond.stereo === 'hash' ? { stereo: bond.stereo, from: bond.a } : projected.get(bond.id);
       const face = !stereo ? 0 : (stereo.stereo === 'wedge' ? 1 : -1) * (stereo.from === c ? 1 : -1);
-      groups.push({ k, ring: c, first, bond, members: [...members], face, size: heavyAtoms(doc, members) });
+      groups.push({ k, ring: c, first, bond, members: [...members], face, size: heavyAtoms(doc, members), ...(spiro && { spiro: true }) });
     }
+  }
+  // a spiro ring: its ring atom's two groups, the same atoms, each the other's twin
+  for (const g of groups.filter((x) => x.spiro)) {
+    g.twin = groups.find((h) => h !== g && h.spiro && h.ring === g.ring);
+    if (!g.twin) return { error: 'fused' };
   }
   // the two groups of one atom on opposite faces: one said, the other is the other one
   for (const c of ring) {
@@ -154,8 +168,8 @@ function drawn(doc, ring, plan, place, faces, wavy) {
     ends.push(tip(r));
   }
   const direction = (g) => times(slotOf(g), reach.get(g));
-  // a ring hung on a larger molecule: that molecule stays, the chair goes to it
-  const anchor = plan.groups.filter((g) => g.size > 6).sort((p, q) => q.size - p.size)[0];
+  // a ring hung on a larger molecule: that molecule stays, the chair goes to it (not on a spiro ring: that one turns)
+  const anchor = plan.groups.filter((g) => g.size > 6 && !g.spiro).sort((p, q) => q.size - p.size)[0];
   let shift = centre;
   if (anchor) {
     const first = doc.atoms.get(anchor.first);
@@ -165,11 +179,20 @@ function drawn(doc, ring, plan, place, faces, wavy) {
     const [x, y] = plus(place.corner(k), shift);
     Object.assign(copy.atoms.get(id), { x, y });
   });
+  const placedSpiro = new Set();
   for (const g of plan.groups) {
     const bond = copy.bonds.get(g.bond.id);
     bond.stereo = wavy.has(g) ? 'wavy' : '';
     if (wavy.has(g) && bond.a !== g.ring) [bond.a, bond.b] = [bond.b, bond.a];
     if (g === anchor) continue;
+    // a spiro ring on both its places at once (when its twin comes, it is there already)
+    if (g.spiro) {
+      if (placedSpiro.has(g.ring)) continue;
+      placedSpiro.add(g.ring);
+      const centreNow = [copy.atoms.get(g.ring).x, copy.atoms.get(g.ring).y];
+      placeSpiro(doc, copy, g.ring, [g.first, g.twin.first], g.members, centreNow, [direction(g), direction(g.twin)]);
+      continue;
+    }
     // the group turned about its first atom to its new direction, its first atom at its place
     const [r0, f0] = [doc.atoms.get(g.ring), doc.atoms.get(g.first)];
     const was = Math.atan2(f0.y - r0.y, f0.x - r0.x);
@@ -189,6 +212,9 @@ function drawn(doc, ring, plan, place, faces, wavy) {
       if ((bond.a === ring[i] && bond.b === ring[(i + 1) % 6]) || (bond.b === ring[i] && bond.a === ring[(i + 1) % 6])) bond.stereo = '';
     }
   }
+  // a group lying on another drawn as its mirror image where that clears it (not a spiro ring: its two bonds fix it)
+  const atoms = [...new Set([...ring, ...plan.groups.flatMap((g) => g.members)])];
+  untangle(copy, plan.groups.filter((g) => !g.spiro && g !== anchor), atoms);
   return copy;
 }
 
@@ -264,7 +290,7 @@ function wedgesOffRing(RDKit, doc, ring, byAtom) {
 
 // The ring `ring` (six atom ids in ring order) of `doc` as a chair: { doc (a copy, drawn so), atoms (those
 // moved), wavy (how many groups got a wavy bond) } or { error: 'shape' | 'double' | 'ringWedge' | 'fused' |
-// 'crowded' | 'stereo' }. `RDKit`: loaded.
+// 'crowded' | 'stereo' | 'unclear' }. `RDKit`: loaded.
 export function ringToChair(RDKit, given, ring) {
   // (a wedge on a ring bond first moved onto a group, the R/S the same)
   const givenByAtom = bondsByAtom(given);
@@ -277,7 +303,7 @@ export function ringToChair(RDKit, given, ring) {
   const want = smilesOf(RDKit, doc, ids);
   if (!want) return { error: 'stereo' };
   // a larger molecule the ring hangs on stays where it is (see drawn): the angle at its first atom
-  const anchor = plan.groups.filter((g) => g.size > 6).sort((p, q) => q.size - p.size)[0];
+  const anchor = plan.groups.filter((g) => g.size > 6 && !g.spiro).sort((p, q) => q.size - p.size)[0];
   const onward = anchor && byAtom.get(anchor.first).map((b) => otherEnd(b, anchor.first)).find((id) => id !== anchor.ring);
   // every way the ring can go onto the template's chair (round it either way, six turns), the best first: no
   // two groups' first atoms close (their labels on each other), nor
@@ -341,6 +367,7 @@ export function ringToChair(RDKit, given, ring) {
   // the best whose way round keeps the drawn stereoisomer: the other way round is the drawing's mirror image
   // (it keeps it too only for a molecule that is its own mirror image)
   const refused = new Set();
+  let unclear = false;
   for (const { key, place, faces } of candidates) {
     if (refused.has(key)) continue;
     // the groups the drawing leaves open on a stereocentre: their other place makes another molecule
@@ -353,10 +380,15 @@ export function ringToChair(RDKit, given, ring) {
     }
     const result = drawn(doc, ring, plan, place, faces, wavy);
     if (smilesOf(RDKit, result, ids) === want) {
-      const atoms = [...ring, ...plan.groups.flatMap((g) => g.members)];
+      // (right, but with bonds crossing or atoms on each other the flat ring hadn't: the next way round, else refused)
+      if (addsProblems(doc, result, ids)) {
+        unclear = true;
+        continue;
+      }
+      const atoms = [...new Set([...ring, ...plan.groups.flatMap((g) => g.members)])];
       return { doc: result, atoms, wavy: wavy.size };
     }
     refused.add(key);
   }
-  return { error: 'stereo' };
+  return { error: unclear ? 'unclear' : 'stereo' };
 }

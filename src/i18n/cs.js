@@ -1758,4 +1758,8 @@ export default {
   'Not found, written as text in its place: {names}': 'Nenalezeno, napsáno jako text na své místo: {names}',
   'Each read as a SMILES or InChI, or looked up on PubChem by its name; one not found written as text in its place': 'Každá se přečte jako SMILES nebo InChI, nebo se vyhledá na PubChem podle názvu; nenalezená se napíše jako text na své místo',
   'Draw these {n} in a row': 'Nakreslit těchto {n} v řadě',
+  "Drawn as a chair, this molecule would have bonds crossing or atoms on top of each other, so it isn't drawn.": "Jako židlička by tato molekula měla křížící se vazby nebo atomy přes sebe, proto se nenakreslí.",
+  "Drawn this way, this molecule would have bonds crossing or atoms on top of each other, so it isn't drawn.": "Takhle nakreslená by tato molekula měla křížící se vazby nebo atomy přes sebe, proto se nenakreslí.",
+  "This ring shares one atom with another ring (a spiro ring): a Newman projection along it can't be drawn.": "Tento kruh má jeden atom společný s jiným kruhem (spirokruh): Newmanovu projekci podél něj nejde nakreslit.",
+  "A spiro ring on this chair can't follow this move as one piece: draw the ring flat again (Haworth, then flat), then make the chair you want.": "Spirokruh na této židličce nemůže tento pohyb udělat vcelku: nakreslete kruh znovu naplocho (Haworth, pak naplocho) a pak z něj udělejte židličku, jakou chcete.",
 };
