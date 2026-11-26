@@ -19,7 +19,7 @@ import { olomolLink, structuresIn } from '../io/link.js';
 import { commands } from './commands.jsx';
 import { icons } from './icons.jsx';
 import { showTab, shownTitle } from './tabs.js';
-import { allTemplates, picture, pickTemplate, placeFound, templatesNamed, templatesWith, useLookup } from './Templates.jsx';
+import { allTemplates, picture, pickTemplate, placeFound, splitStructures, templatesNamed, templatesWith, useLookup } from './Templates.jsx';
 import { LABEL_NAMES } from '../chem/labels.js';
 
 const MOST = { templates: 6, actions: 8, files: 4, containing: 24 };
@@ -59,14 +59,17 @@ export function SearchBar({ editor, ui, field }) {
       current = false;
     };
   }, [part]);
-  const lookup = useLookup(part === null && !link ? query : '', (doc, title) => {
+  const lookup = useLookup(part === null && !link ? query : '', (doc, title, missing = []) => {
     done();
     placeFound(editor, doc, title);
+    // (several typed at once: what wasn't found is written as text in its place, said here)
+    if (missing.length) editor.say(t('Not found, written as text in its place: {names}', { names: missing.join(', ') }), 'error', 8000);
   }, editor.settings);
   // a structure first: an InChI, a CID, or a SMILES (one RDKit read, or one that looks like it and isn't a plain
   // word: aspirin's "as", "asp" are aromatic arsenic to a SMILES reader, but a name to whoever types them)
   const word = /^[a-z]+$/.test(text);
-  const structureFirst = part === null && !link && Boolean(text) && (text.startsWith('InChI=') || Boolean(cidOf(text)) || (!word && (lookup.smiles || looksLikeSmiles(text))));
+  // (several at once, `;` or arrows between: those first too)
+  const structureFirst = part === null && !link && Boolean(text) && (text.startsWith('InChI=') || Boolean(cidOf(text)) || Boolean(splitStructures(text)) || (!word && (lookup.smiles || looksLikeSmiles(text))));
 
   // what the text can mean, in sections: [{ key, section, label, hint, icon, picture, run, href, testId }]
   const rows = useMemo(() => {

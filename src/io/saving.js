@@ -34,7 +34,7 @@ export const OLOM = { ext: 'olom', mime: 'application/x-olom+json' };
 
 // The files olomol opens, by extension (the open dialog, a drop, the file manager: manifest file_handlers)
 // (SVG and PNG: pictures olomol exported, the drawing inside them: embedded.js)
-export const OPEN_TYPES = '.olom,.ket,.mol,.sdf,.sd,.rxn,.cdxml,.cdx,.cml,.smi,.smiles,.xyz,.txt,.json,.svg,.png';
+export const OPEN_TYPES = '.olom,.ket,.mol,.sdf,.sd,.rxn,.cdxml,.cdx,.cml,.smi,.smiles,.xyz,.pdb,.ent,.txt,.json,.svg,.png';
 export const opens = (name) => OPEN_TYPES.split(',').includes((/\.[^.]+$/.exec(name)?.[0] ?? '').toLowerCase());
 
 // The format of a file, by its extension: 'olom', or another program's ('ket', 'cdxml', 'mol'…)

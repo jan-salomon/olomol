@@ -14,7 +14,7 @@ import { conformerAtoms, FOLDED, LARGE } from '../layout/conformer.js';
 import { t } from '../i18n/i18n.js';
 
 // Covalent radii in Å (Cordero et al., Dalton Trans. 2008); others 1.5.
-const RADII = {
+export const RADII = {
   H: 0.31, Li: 1.28, Be: 0.96, B: 0.84, C: 0.76, N: 0.71, O: 0.66, F: 0.57, Na: 1.66, Mg: 1.41, Al: 1.21, Si: 1.11, P: 1.07, S: 1.05,
   Cl: 1.02, K: 2.03, Ca: 1.76, Fe: 1.32, Cu: 1.32, Zn: 1.22, Ge: 1.20, As: 1.19, Se: 1.20, Br: 1.20, Sn: 1.39, Sb: 1.39, Te: 1.38, I: 1.39,
 };
@@ -190,6 +190,20 @@ export function perceiveBonds(atoms) {
     const missing = (charges[i] === 1 ? ({ O: 3, S: 3, Se: 3 }[atoms[i].el] ?? 4) : VALENCES[atoms[i].el]?.find((v) => v >= degree(i)) ?? degree(i))
       - neighbours[i].reduce((sum, bond) => sum + bond.order, 0);
     if (missing <= 0) continue;
+    // a carbon one bond short beside an N of three single bonds: C=N+ (a guanidinium, arginine's; an amidinium, an
+    // iminium), its nearest such N
+    if (atoms[i].el === 'C' && missing === 1) {
+      const dist = (j) => Math.hypot(atoms[i].x - atoms[j].x, atoms[i].y - atoms[j].y, atoms[i].z - atoms[j].z);
+      const toN = neighbours[i].filter((bond) => {
+        const j = other(bond, i);
+        return bond.order === 1 && atoms[j].el === 'N' && !charges[j] && degree(j) === 3 && neighbours[j].every((b) => b.order === 1);
+      }).sort((p, q) => dist(other(p, i)) - dist(other(q, i)))[0];
+      if (toN) {
+        toN.order = 2;
+        charges[other(toN, i)] = 1;
+        continue;
+      }
+    }
     if (['N', 'O', 'S', 'Se', 'F', 'Cl', 'Br', 'I'].includes(atoms[i].el)) charges[i] -= missing;
     else radicals[i] = missing;
   }
@@ -204,7 +218,13 @@ const CHARGE_CODES = { 3: 1, 2: 2, 1: 3, '-1': 5, '-2': 6, '-3': 7 };
 export function xyzMolfile(text) {
   const atoms = parseXyz(text);
   if (atoms.length > 999) throw new Error(t('more than 999 atoms or bonds: too large for a V2000 molfile'));
-  const { bonds, charges, radicals } = perceiveBonds(atoms);
+  return molfile3D(atoms, perceiveBonds(atoms));
+}
+
+// Atoms [{ el, x, y, z }] (Å) with their bonds [{ a, b, order }] (indexes), charges and unpaired electrons (arrays
+// by atom) as a 3D V2000 molfile.
+export function molfile3D(atoms, { bonds, charges, radicals }) {
+  if (atoms.length > 999 || bonds.length > 999) throw new Error(t('more than 999 atoms or bonds: too large for a V2000 molfile'));
   const lines = ['', `  olomol${' '.repeat(12)}3D`, '', `${f(atoms.length, 3, 0)}${f(bonds.length, 3, 0)}  0  0  1  0  0  0  0  0999 V2000`];
   atoms.forEach((a, i) => lines.push(`${f(a.x, 10, 4)}${f(a.y, 10, 4)}${f(a.z, 10, 4)} ${a.el.padEnd(3)} 0${f(CHARGE_CODES[String(Math.max(-3, Math.min(3, charges[i])))] ?? 0, 3, 0)}  0  0  0  0  0  0  0  0  0  0`));
   for (const { a, b, order } of bonds) lines.push(`${f(a + 1, 3, 0)}${f(b + 1, 3, 0)}${f(order, 3, 0)}  0`);

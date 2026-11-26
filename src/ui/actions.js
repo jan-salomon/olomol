@@ -169,7 +169,7 @@ export async function openGiven(ed, given, fit, options) {
     }
   }
   if (files.length) await openFiles(ed, files, fit, options);
-  if (unopened.length) ed.say(t('olomol does not open {files}: drawings and molecules only (KET, molfile, SDF, RXN, CDXML, CDX, CML, SMILES, XYZ).', { files: unopened.join(', ') }), 'error', 8000);
+  if (unopened.length) ed.say(t('olomol does not open {files}: drawings and molecules only (KET, molfile, SDF, RXN, CDXML, CDX, CML, SMILES, XYZ, PDB).', { files: unopened.join(', ') }), 'error', 8000);
 }
 
 // Asks for a file name (the dialog in App.jsx): resolves to the name
@@ -495,6 +495,20 @@ export function copySelection(ed) {
   return { text, ket };
 }
 
+// Ctrl+D: a copy of the selection, placed as a paste is (a see-through copy under the pointer, a click puts it
+// down), the clipboard left as it is: a reaction scheme's next molecule drawn from this one.
+export function duplicateSelection(ed) {
+  if (!ed.selection.size) return false;
+  const ids = [...new Set([...ed.selection, ...ed.selectedAtoms()])];
+  const part = emptyDoc();
+  copyObjects(ed.doc, ids, 0, 0, part);
+  if (isEmpty(part)) return false;
+  ed.setTool({ name: 'place', label: t('the copy'), doc: part, once: true, back: ed.tool.once ? ed.tool.back : ed.tool });
+  if (ed.tool.name !== 'place') return false; // (refused: structures switched off, embedded)
+  TOOLS.place.hover(ed, ed.pointer);
+  return true;
+}
+
 // Pastes clipboard text (or our own last copy) as templates are placed: a
 // see-through copy follows the pointer (shown first at `at`) and a click
 // puts it down, selected; Esc leaves it out.
@@ -513,6 +527,7 @@ export async function pasteText(ed, text, at) {
     else return;
     if (isEmpty(doc)) return;
     ed.setTool({ name: 'place', label: t('the pasted structure'), doc, once: true, back: ed.tool.once ? ed.tool.back : ed.tool });
+    if (ed.tool.name !== 'place') return; // (refused: structures switched off, embedded)
     TOOLS.place.hover(ed, at);
   } catch (error) {
     console.error('[paste]', error);

@@ -14,6 +14,11 @@ import { readMolfile } from '../io/molfile.js';
 import { cidOf, lookUp } from '../io/pubchem.js';
 import { getRDKit, orientedMolfile, smilesToMolfile } from '../io/rdkit.js';
 import { readSmiles } from '../io/readMol.js';
+import { splitStructures } from '../io/several.js';
+
+export { splitStructures };
+import { addArrow, addText, copyObjects, emptyDoc, freeIds } from '../model/doc.js';
+import { layoutText } from '../render/scene.js';
 import { explainSmiles, looksLikeSmiles } from '../io/smiles.js';
 import { language, t } from '../i18n/i18n.js';
 import { useEscape } from './Dialogs.jsx';
@@ -133,6 +138,44 @@ async function isSmiles(text) {
   }
 }
 
+// The structures of `parts` (splitStructures) read or looked up one after another (a few a second, as PubChem
+// allows), side by side in one drawing, middles level, a reaction arrow where one was typed; one that can't be drawn
+// (not found, or names not to be looked up: `names` false) written as its text in its place, so that nothing typed is
+// lost. { doc, missing: [the texts written so] }
+async function manyStructures(parts, names) {
+  const out = emptyDoc();
+  const missing = [];
+  let x = 0;
+  for (const [k, part] of parts.entries()) {
+    let doc = null;
+    try {
+      const text = part.text;
+      const source = text.startsWith('InChI=') || (!cidOf(text) && await isSmiles(text)) ? text : names ? (await lookUp(text)).smiles : null;
+      if (source) doc = (await readAny(source)).doc;
+    } catch {
+      doc = null;
+    }
+    if (k > 0 && part.arrow) {
+      addArrow(out, x + 0.4, 0, x + 2.4, 0);
+      x += 2.8;
+    } else if (k > 0) x += 1.8;
+    if (doc?.atoms.size) {
+      const atoms = [...doc.atoms.values()];
+      const [minX, maxX] = [Math.min(...atoms.map((a) => a.x)), Math.max(...atoms.map((a) => a.x))];
+      const [minY, maxY] = [Math.min(...atoms.map((a) => a.y)), Math.max(...atoms.map((a) => a.y))];
+      const pad = 0.5; // (room for the labels at its edges)
+      copyObjects(doc, [...doc.atoms.keys(), ...doc.bonds.keys(), ...freeIds(doc)], x + pad - minX, -(minY + maxY) / 2, out);
+      x += maxX - minX + 2 * pad;
+    } else {
+      missing.push(part.text);
+      const { box } = layoutText({ text: part.text, x: 0, y: 0 });
+      addText(out, x + 0.2 - box.x1, -(box.y1 + box.y2) / 2, part.text);
+      x += box.x2 - box.x1 + 0.4;
+    }
+  }
+  return { doc: out, missing };
+}
+
 // What a typed text can draw: a SMILES or an InChI, read here, or a name
 // or PubChem number, looked up there (only when asked; a SMILES is sent
 // only for its PubChem page). Returns { text, actions (best first: [{ key,
@@ -214,6 +257,31 @@ export function useLookup(query, onDoc, settings) {
       return { title: found.title, source: found.smiles };
     });
   };
+  // (several, `;` or arrows between them: all of them in a row, splitStructures)
+  const parts = splitStructures(text);
+  if (parts) {
+    const drawMany = async () => {
+      if (!allowed('structures-from-text')) return setError(refusal('structures-from-text'));
+      setBusy(true);
+      setError('');
+      try {
+        const { doc, missing } = await manyStructures(parts, allowed('structures-from-names'));
+        setBusy(false);
+        onDoc(doc, parts.map((part) => part.text).join(parts.some((part) => part.arrow) ? ' → ' : ', '), missing);
+      } catch (e) {
+        setError(e.message);
+        setBusy(false);
+      }
+      return null;
+    };
+    const label = busy ? t('Looking up…') : t('Draw these {n} in a row', { n: parts.length });
+    return {
+      text, inchi: false, smiles: false, busy, error, problem: null, preview: null,
+      actions: [{ key: 'many', label, icon: icons.templates, testId: 'draw-many', run: drawMany,
+        title: t('Each read as a SMILES or InChI, or looked up on PubChem by its name; one not found written as text in its place') }],
+      submit: () => (busy ? null : drawMany()),
+    };
+  }
   const cid = cidOf(text);
   const actions = [];
   if (text && (inchi || smiles) && allowed('structures-from-text')) actions.push({ key: 'draw', label: inchi ? t('Draw this InChI') : t('Draw this SMILES'), icon: icons.templates, testId: 'draw-identifier', run: () => draw() });
@@ -317,6 +385,13 @@ export default function Templates({ editor, onClose }) {
     return [[null, templatesNamed(q)]];
   }, [tab, sub, query, containing]);
   const items = useMemo(() => sections.flatMap(([, list]) => list), [sections]);
+  // Searching: the template Enter takes, lit (the first found; Tab the next, Shift+Tab the one before), kept in sight
+  const [lit, setLit] = useState(0);
+  useEffect(() => setLit(0), [query]);
+  const litEntry = query.trim() ? items[lit] ?? items[0] ?? null : null;
+  useEffect(() => {
+    document.querySelector('.templates-dialog .card.lit')?.scrollIntoView({ block: 'nearest' });
+  }, [litEntry]);
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -369,7 +444,7 @@ export default function Templates({ editor, onClose }) {
     const labels = ABBREVIATED[key] ?? [];
     return (
       <div key={`${k}-${key}`} className="card-place">
-        <button type="button" className="card" onClick={() => pick(entry)} title={title} data-testid="template">
+        <button type="button" className={`card${entry === litEntry ? ' lit' : ''}`} onClick={() => pick(entry)} title={title} data-testid="template">
           <div className="thumb">{pictures.has(source) ? <img src={pictures.get(source)} alt={name} /> : <span className="small">…</span>}</div>
           <div className="caption">{name}{full && <span className="full"> · {full}</span>}</div>
         </button>
@@ -399,9 +474,15 @@ export default function Templates({ editor, onClose }) {
               onChange={(e) => setQuery(e.target.value)} data-testid="template-search"
               onKeyDown={(e) => {
                 e.stopPropagation();
-                // Enter: the first template found, else what the text draws
+                // Tab, Shift+Tab: the next template found lit, the one before; Enter: the lit one (the first found unless
+                // Tab moved on), else what the text draws
+                if (e.key === 'Tab' && query.trim() && items.length) {
+                  e.preventDefault();
+                  setLit((now) => (now + (e.shiftKey ? items.length - 1 : 1)) % items.length);
+                  return;
+                }
                 if (e.key !== 'Enter' || !query.trim()) return;
-                if (items.length) pick(items[0]);
+                if (litEntry) pick(litEntry);
                 else lookup.submit();
               }} />
             {TEMPLATES.map(([name, list], k) => (
@@ -415,7 +496,8 @@ export default function Templates({ editor, onClose }) {
             ))}
           </nav>
           <div className="template-main">
-            <p className="search-hint">{t('A name, SMILES or InChI; ?S, ?oh, ?ester, ?C=O: the templates with that element or group in them')}</p>
+            <p className="search-hint">{query.trim() && items.length > 1 ? t('Enter: the lit one · Tab: the next one, Shift+Tab: the one before')
+              : t('A name, SMILES or InChI; ?S, ?oh, ?ester, ?C=O: the templates with that element or group in them')}</p>
             {!items.length && !asking && <p className="small">{t('No template called “{name}”.', { name: query })}</p>}
             {!items.length && asking && containing?.query === query && <p className="small">{t('No template has “{part}” in it.', { part: query.trim().slice(1) })}</p>}
             <Elsewhere lookup={lookup} />

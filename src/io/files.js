@@ -2,12 +2,12 @@
 // ket.js); molfiles and SMILES are read and written here too; everything
 // else (RXN, CDXML, CDX, SDF, CML, InChI) goes through Indigo.
 import { OPEN_TYPES, opens } from './saving.js';
-import { addArrow, addPlus, bondsByAtom, dropLooseCurves, emptyDoc, KINDS, repeatingUnits } from '../model/doc.js';
+import { addArrow, addModel, addPlus, bondsByAtom, dropLooseCurves, emptyDoc, KINDS, repeatingUnits } from '../model/doc.js';
 import { svgGrouping } from '../editor/grouping.js';
 import { fragments } from '../model/graph.js';
 import { buildScene } from '../render/scene.js';
 import { sceneToSVG } from '../render/svg.js';
-import { modelMarks } from '../render/model3d.js';
+import { keptModel, modelBox, modelMarks, moleculeSignature } from '../render/model3d.js';
 import { STYLE } from '../render/style.js';
 import { endOnBonds, plainNewmans } from '../chem/newman.js';
 import { withProjectionStereo } from '../chem/projections.js';
@@ -20,7 +20,7 @@ import { readKet, toKet, writeKet } from './ket.js';
 import { isOlom, readOlom } from './olom.js';
 import { cleanColours } from '../model/colour.js';
 import { parseMolfile, readMolfile, writeMolfile } from './molfile.js';
-import { getRDKit, kekulize, smilesToMolfile } from './rdkit.js';
+import { getRDKit, kekulize, layoutOf, smilesToMolfile } from './rdkit.js';
 import { readMol } from './readMol.js';
 import { explainSmiles, looksLikeSmiles } from './smiles.js';
 import { electronsOf } from '../chem/valence.js';
@@ -32,7 +32,7 @@ import { t } from '../i18n/i18n.js';
 // A reaction SMILES (A>B>C), not a molecule's with a dative bond (N->[Pt], [Pt]<-N)
 const isReactionSmiles = (text) => text.replace(/->|<-/g, '').includes('>');
 
-// What kind of text this is: 'ket', 'molfile', 'rxn', 'picture' (an SVG's source), 'xml', 'xyz', 'inchi', 'smiles'.
+// What kind of text this is: 'ket', 'molfile', 'rxn', 'picture' (an SVG's source), 'xml', 'xyz', 'pdb', 'inchi', 'smiles'.
 export function sniff(text) {
   const t = text.trim();
   if (t.startsWith('{')) return 'ket';
@@ -42,6 +42,8 @@ export function sniff(text) {
   if (/^<\?xml|^<CDXML|^<cml|<molecule/i.test(t)) return 'xml';
   // XYZ: a count, a comment, then "El x y z" lines
   if (/^\d+[ \t]*\r?\n.*\r?\n[ \t]*[A-Za-z]{1,2}[ \t]+-?\d+(\.\d*)?[ \t]+-?\d/.test(t)) return 'xyz';
+  // PDB: ATOM or HETATM records
+  if (/^(ATOM {2}|HETATM)[ \d]{5}/m.test(t) && !/M {2}END/.test(t)) return 'pdb';
   if (/M {2}END/.test(t)) return 'molfile';
   if (/^InChI=/.test(t)) return 'inchi';
   if (!t.includes('\n') || t.split('\n').every((line) => !/\s{3,}/.test(line.trim()))) return 'smiles';
@@ -105,7 +107,7 @@ async function kekulizeAromatic(doc, ids) {
 // document). `centre`: where to put it (pasting); otherwise it keeps its
 // place. Returns { doc, ids } (and `newer`: an .olom from a newer olomol, some parts not shown).
 export async function readAny(text, { doc = emptyDoc(), centre = null, name = '', settings } = {}) {
-  const byName = [[/\.(svg|png)$/i, 'picture'], [/\.(ket|json)$/i, 'ket'], [/\.(mol|sdf|sd)$/i, 'molfile'], [/\.(smi|smiles)$/i, 'smiles'], [/\.xyz$/i, 'xyz'], [/\.(cdx|cdxml|cml|rxn|rdf)$/i, 'indigo']];
+  const byName = [[/\.(svg|png)$/i, 'picture'], [/\.(ket|json)$/i, 'ket'], [/\.(mol|sdf|sd)$/i, 'molfile'], [/\.(smi|smiles)$/i, 'smiles'], [/\.xyz$/i, 'xyz'], [/\.(pdb|ent)$/i, 'pdb'], [/\.(cdx|cdxml|cml|rxn|rdf)$/i, 'indigo']];
   // (a reaction by its content: olomol's Molfile export of a reaction is an RXN file)
   // (olomol's own file by its content, whatever its name: also what olomol keeps in the browser, links, pictures)
   let kind = isOlom(text) ? 'olom' : sniff(text) === 'rxn' ? 'indigo' : byName.find(([pattern]) => pattern.test(name))?.[1] ?? sniff(text);
@@ -117,9 +119,16 @@ export async function readAny(text, { doc = emptyDoc(), centre = null, name = ''
     kind = isOlom(ket) ? 'olom' : 'ket';
   }
   if (kind === 'xyz') {
-    // 3D coordinates without bonds: bonds, orders and stereo worked out, drawn in 2D
-    const { xyzTo2D } = await import('./threeD.js');
-    text = await xyzTo2D(text);
+    // 3D coordinates without bonds: bonds, orders and stereo worked out; then as a 3D molfile (drawn in 2D, and a
+    // 3D model of the coordinates beside the drawing)
+    const { xyzMolfile } = await import('./xyz.js');
+    text = xyzMolfile(text);
+    kind = 'molfile';
+  }
+  if (kind === 'pdb') {
+    // a small structure from the Protein Data Bank (a peptide, a short strand, a ligand; pdb.js): as an XYZ file
+    const { pdbMolfile } = await import('./pdb.js');
+    text = pdbMolfile(text);
     kind = 'molfile';
   }
   if (kind === 'inchi') {
@@ -134,8 +143,11 @@ export async function readAny(text, { doc = emptyDoc(), centre = null, name = ''
   } else if (kind === 'ket') {
     result = readKet(text, doc);
   } else if (kind === 'molfile' && !/^\$\$\$\$/m.test(text.trim().split('\n').slice(0, -1).join('\n'))) {
-    const { atomIds } = readMolfile(text, doc);
-    result = { doc, ids: [...atomIds, ...[...doc.bonds.values()].filter((b) => atomIds.includes(b.a)).map((b) => b.id)] };
+    // (3D coordinates: drawn in 2D, a 3D model of them as they are beside it)
+    const threeD = is3D(text);
+    const { atomIds } = readMolfile(threeD ? await flatOf(text) : text, doc);
+    const model = threeD ? fileModel(doc, text, atomIds) : null;
+    result = { doc, ids: [...atomIds, ...[...doc.bonds.values()].filter((b) => atomIds.includes(b.a)).map((b) => b.id), ...(model ? [model.id] : [])] };
   } else if (kind === 'smiles' && !isReactionSmiles(text)) {
     const ids = [];
     let x = 0;
@@ -158,9 +170,12 @@ export async function readAny(text, { doc = emptyDoc(), centre = null, name = ''
       const ids = [];
       let x = 0;
       for (const record of text.split(/^\$\$\$\$[^\n]*$/m).filter((part) => /M {2}END/.test(part))) {
-        const placed = await place(record)(x, 0);
-        x = placed.right + 2.5;
-        ids.push(...placed.ids);
+        // (a record in 3D: drawn in 2D, its 3D model beside it)
+        const threeD = is3D(record);
+        const placed = await place(threeD ? await flatOf(record) : record)(x, 0);
+        const model = threeD ? fileModel(doc, record, placed.ids.filter((id) => doc.atoms.has(id))) : null;
+        x = Math.max(placed.right, model?.right ?? -Infinity) + 2.5;
+        ids.push(...placed.ids, ...(model ? [model.id] : []));
       }
       result = { doc, ids };
     } else {
@@ -247,12 +262,12 @@ function forIndigo(ket, format) {
   return ket;
 }
 
-// Whether a file holds molecules only (a molfile, SDF, SMILES, InChI, or an XYZ structure from a calculation),
+// Whether a file holds molecules only (a molfile, SDF, SMILES, InChI, an XYZ structure from a calculation, a PDB file),
 // to go into the drawing there is, rather than a drawing (KET, a reaction, CDXML, CDX, CML).
 export function holdsMolecules(text, name = '') {
   const kind = sniff(text);
   if (kind === 'rxn' || (kind === 'smiles' && isReactionSmiles(text)) || /\.(ket|json|cdx|cdxml|cml|rxn|rdf|svg|png)$/i.test(name)) return false;
-  return /\.(mol|sdf|sd|smi|smiles|xyz)$/i.test(name) || ['molfile', 'smiles', 'inchi', 'xyz'].includes(kind);
+  return /\.(mol|sdf|sd|smi|smiles|xyz|pdb|ent)$/i.test(name) || ['molfile', 'smiles', 'inchi', 'xyz', 'pdb'].includes(kind);
 }
 
 // --- writing ---
@@ -411,6 +426,156 @@ function placeMolfile(molfile, doc, x, y) {
   }
   const brackets = [...doc.brackets.values()].filter((b) => b.atoms?.some((id) => atomIds.includes(id))).map((b) => b.id);
   return { ids: [...atomIds, ...[...doc.bonds.values()].filter((b) => atomIds.includes(b.a)).map((b) => b.id), ...brackets], right: Math.max(...atoms.map((a) => a.x)) };
+}
+
+// --- 3D coordinates opened (an XYZ file, a molfile or SDF record in 3D): a drawing, and a 3D model of them ---
+
+// A V2000 record's atoms ({ el, p: [x, y, z] }) and bonds ([a, b, order]); null if not one
+function records3D(molfile) {
+  const lines = molfile.replace(/\r/g, '').split('\n');
+  const counts = lines.findIndex((line) => /V2000/.test(line));
+  if (counts < 0) return null;
+  const [na, nb] = [Number.parseInt(lines[counts].slice(0, 3), 10) || 0, Number.parseInt(lines[counts].slice(3, 6), 10) || 0];
+  const atoms = lines.slice(counts + 1, counts + 1 + na).map((line) => ({ el: line.slice(31, 34).trim(), p: [Number(line.slice(0, 10)), Number(line.slice(10, 20)), Number(line.slice(20, 30))] }));
+  const bonds = lines.slice(counts + 1 + na, counts + 1 + na + nb).map((line) => [Number.parseInt(line.slice(0, 3), 10) - 1, Number.parseInt(line.slice(3, 6), 10) - 1, Number.parseInt(line.slice(6, 9), 10) || 1]);
+  return { atoms, bonds };
+}
+
+// Does a molfile record have 3D coordinates (a z that isn't 0)?
+function is3D(molfile) {
+  return Boolean(records3D(molfile)?.atoms.some(({ p }) => Number.isFinite(p[2]) && Math.abs(p[2]) > 1e-4));
+}
+
+// A record in 3D drawn in 2D as a SMILES is (RDKit's layout, R/S and E/Z from the coordinates, the hydrogens left out).
+// Several molecules in it (the two strands of a DNA, a protein and its ligand): each laid out on its own, side by
+// side in a row (RDKit's layout of them all at once put one strand on top of the other), its atoms in the record's
+// order still (fileModel ties the 3D model to them by it).
+async function flatOf(molfile) {
+  const RDKit = await getRDKit();
+  const parts = moleculesOf(molfile);
+  const flats = [];
+  for (const part of parts) {
+    const mol = readMol(RDKit, part.molfile, { removeHs: true });
+    try {
+      flats.push(await layoutOf(RDKit, mol));
+    } finally {
+      mol.delete();
+    }
+  }
+  return flats.length === 1 ? flats[0] : joinedFlat(flats, parts.map((part) => part.heavy));
+}
+
+// The molecules of a V2000 record, each a record of its own: [{ molfile, heavy (the record's indexes of its atoms
+// other than H, in order) }]; one: the record as it is
+function moleculesOf(molfile) {
+  const lines = molfile.replace(/\r/g, '').split('\n');
+  const counts = lines.findIndex((line) => /V2000/.test(line));
+  if (counts < 0) return [{ molfile, heavy: [] }];
+  const [na, nb] = [Number.parseInt(lines[counts].slice(0, 3), 10) || 0, Number.parseInt(lines[counts].slice(3, 6), 10) || 0];
+  const atomLines = lines.slice(counts + 1, counts + 1 + na);
+  const bondLines = lines.slice(counts + 1 + na, counts + 1 + na + nb);
+  const root = Array.from({ length: na }, (_, i) => i);
+  const find = (i) => (root[i] === i ? i : (root[i] = find(root[i])));
+  const ends = (line) => [Number.parseInt(line.slice(0, 3), 10) - 1, Number.parseInt(line.slice(3, 6), 10) - 1];
+  for (const line of bondLines) {
+    const [a, b] = ends(line);
+    root[find(a)] = find(b);
+  }
+  const groups = new Map();
+  for (let i = 0; i < na; i++) {
+    if (!groups.has(find(i))) groups.set(find(i), []);
+    groups.get(find(i)).push(i);
+  }
+  const heavyOf = (members) => members.filter((i) => atomLines[i].slice(31, 34).trim() !== 'H');
+  if (groups.size === 1) return [{ molfile, heavy: heavyOf([...groups.values()][0]) }];
+  const props = lines.slice(counts + 1 + na + nb).filter((line) => /^M {2}(CHG|RAD|ISO)/.test(line));
+  return [...groups.values()].map((members) => {
+    const at = new Map(members.map((i, k) => [i, k + 1]));
+    const bonds = bondLines.filter((line) => at.has(ends(line)[0]));
+    const kept = props.flatMap((line) => {
+      const values = line.slice(9).trim().split(/\s+/).map(Number);
+      const pairs = [];
+      for (let k = 0; k + 1 < values.length; k += 2) if (at.has(values[k] - 1)) pairs.push([at.get(values[k] - 1), values[k + 1]]);
+      return pairs.length ? [`${line.slice(0, 6)}${String(pairs.length).padStart(3)}${pairs.map(([i, v]) => `${String(i).padStart(4)}${String(v).padStart(4)}`).join('')}`] : [];
+    });
+    const block = ['', lines[1] ?? '', '', `${String(members.length).padStart(3)}${String(bonds.length).padStart(3)}${lines[counts].slice(6)}`,
+      ...members.map((i) => atomLines[i]),
+      ...bonds.map((line) => `${String(at.get(ends(line)[0])).padStart(3)}${String(at.get(ends(line)[1])).padStart(3)}${line.slice(6)}`),
+      ...kept, 'M  END'];
+    return { molfile: block.join('\n'), heavy: heavyOf(members) };
+  });
+}
+
+// 2D molfiles of the molecules of one record (`heavy`: each one's atoms' indexes in the record) as one, side by side
+// left to right, a little apart, its atoms in the record's order
+function joinedFlat(flats, heavy) {
+  const order = heavy.flat().sort((a, b) => a - b);
+  const index = new Map(order.map((i, k) => [i, k + 1]));
+  const atoms = new Array(order.length);
+  const bonds = [];
+  const props = { CHG: [], RAD: [], ISO: [] };
+  let x = 0;
+  flats.forEach((flat, f) => {
+    const lines = flat.replace(/\r/g, '').split('\n');
+    const counts = lines.findIndex((line) => /V2000/.test(line));
+    const [na, nb] = [Number.parseInt(lines[counts].slice(0, 3), 10) || 0, Number.parseInt(lines[counts].slice(3, 6), 10) || 0];
+    const atomLines = lines.slice(counts + 1, counts + 1 + na);
+    const xs = atomLines.map((line) => Number(line.slice(0, 10)));
+    const bondLines = lines.slice(counts + 1 + na, counts + 1 + na + nb);
+    const ends = (line) => [Number.parseInt(line.slice(0, 3), 10) - 1, Number.parseInt(line.slice(3, 6), 10) - 1];
+    // (a little apart: two bond lengths)
+    const lengths = bondLines.map((line) => {
+      const [a, b] = ends(line);
+      return Math.hypot(xs[a] - xs[b], Number(atomLines[a].slice(10, 20)) - Number(atomLines[b].slice(10, 20)));
+    }).sort((p, q) => p - q);
+    const gap = 2 * (lengths[Math.floor(lengths.length / 2)] || 1.5);
+    const shift = x - Math.min(...xs);
+    const to = (k) => index.get(heavy[f][k]);
+    atomLines.forEach((line, k) => {
+      atoms[to(k) - 1] = `${(Number(line.slice(0, 10)) + shift).toFixed(4).padStart(10)}${line.slice(10)}`;
+    });
+    for (const line of bondLines) bonds.push(`${String(to(ends(line)[0])).padStart(3)}${String(to(ends(line)[1])).padStart(3)}${line.slice(6)}`);
+    for (const line of lines.slice(counts + 1 + na + nb)) {
+      const kind = line.match(/^M {2}(CHG|RAD|ISO)/)?.[1];
+      if (!kind) continue;
+      const values = line.slice(9).trim().split(/\s+/).map(Number);
+      for (let k = 0; k + 1 < values.length; k += 2) props[kind].push([to(values[k] - 1), values[k + 1]]);
+    }
+    x = Math.max(...xs) + shift + gap;
+  });
+  const out = ['', '  olomol          2D', '', `${String(atoms.length).padStart(3)}${String(bonds.length).padStart(3)}  0  0  1  0  0  0  0  0999 V2000`, ...atoms, ...bonds];
+  for (const [kind, pairs] of Object.entries(props)) {
+    for (let k = 0; k < pairs.length; k += 8) {
+      const some = pairs.slice(k, k + 8);
+      out.push(`M  ${kind}${String(some.length).padStart(3)}${some.map(([i, v]) => `${String(i).padStart(4)}${String(v).padStart(4)}`).join('')}`);
+    }
+  }
+  out.push('M  END');
+  return out.join('\n');
+}
+
+// A 3D model of a record's own coordinates (every atom, its hydrogens too, as the file has them: no conformer
+// sought), beside its drawing (`atomIds`: the drawing's atoms, the record's other atoms in their order) and tied to
+// it as one from Turn in 3D is. { id, right } or null (the drawing not the record's atoms: none).
+function fileModel(doc, molfile, atomIds) {
+  const read = records3D(molfile);
+  if (!read) return null;
+  const { atoms, bonds } = read;
+  const heavy = atoms.map((_, i) => i).filter((i) => atoms[i].el !== 'H');
+  if (heavy.length !== atomIds.length || heavy.some((i, k) => doc.atoms.get(atomIds[k])?.el !== atoms[i].el)) return null;
+  const order = [...heavy, ...atoms.map((_, i) => i).filter((i) => atoms[i].el === 'H')];
+  const at = new Map(order.map((i, k) => [i, k]));
+  const sticks = {
+    elements: order.map((i) => atoms[i].el), base: order.map((i) => atoms[i].p), groups: [], drawn: heavy.length,
+    bonds: bonds.filter(([a, b]) => at.has(a) && at.has(b)).map(([a, b, kind]) => [at.get(a), at.get(b), kind >= 1 && kind <= 3 ? kind : 1, null]),
+  };
+  const item = addModel(doc, 0, 0, { rotation: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], atoms: [...atomIds], model: keptModel(sticks), signature: moleculeSignature(doc, atomIds), look: {} });
+  // (its left edge a bond and a half beyond the molecule's right end, level with it)
+  const drawn = atomIds.map((id) => doc.atoms.get(id));
+  const box = modelBox(item);
+  const middle = (Math.min(...drawn.map((a) => a.y)) + Math.max(...drawn.map((a) => a.y))) / 2;
+  Object.assign(item, { x: Math.max(...drawn.map((a) => a.x)) + 1.5 - box.x1, y: middle - (box.y1 + box.y2) / 2 });
+  return { id: item.id, right: item.x + box.x2 };
 }
 
 // The molfiles of a V2000 RXN by role: { reactants, products, agents }, or null (V3000, or not one)

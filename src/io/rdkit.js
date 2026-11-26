@@ -58,8 +58,14 @@ function onGrid(molfile) {
 }
 
 // The double bonds whose E or Z a molecule says: keys 'i-j' of their atoms (0-based, i < j).
+// (RDKit's labelling can give up on a large molecule, many centres and stereogenic P atoms, a strand of DNA: then none
+// said, the drawing as it is)
 function doubleBondsSaid(mol) {
-  return new Set(JSON.parse(mol.get_stereo_tags()).CIP_bonds.map(([i, j]) => `${Math.min(i, j)}-${Math.max(i, j)}`));
+  try {
+    return new Set(JSON.parse(mol.get_stereo_tags()).CIP_bonds.map(([i, j]) => `${Math.min(i, j)}-${Math.max(i, j)}`));
+  } catch {
+    return new Set();
+  }
 }
 
 // `molfile` (a drawing of a molecule) with its double bonds marked "either" (stereo 3) where the drawing would say
@@ -128,10 +134,26 @@ export async function layoutOf(RDKit, mol) {
     const { overlaps, crossings } = layoutProblems(atomIds.map((id) => [doc.atoms.get(id).x, doc.atoms.get(id).y]), [...doc.bonds.values()].map((b) => [atomIds.indexOf(b.a), atomIds.indexOf(b.b)]));
     return { molfile, doc, atomIds, overlaps, crossings };
   };
-  const firstMolfile = laidOut(macrocycle);
+  // (a layout that fails on its way is no layout: CoordGen crashed inside RDKit on a strand of twelve nucleotides, and
+  // the file didn't open at all; the other engine instead, or what is left)
+  const tryLaidOut = (coordGen, straighten = true) => {
+    try {
+      return laidOut(coordGen, straighten);
+    } catch {
+      return null;
+    }
+  };
+  const tryJudged = (molfile) => {
+    try {
+      return judged(molfile);
+    } catch {
+      return null;
+    }
+  };
+  const firstMolfile = tryLaidOut(macrocycle) ?? laidOut(!macrocycle);
   // (over 999 atoms no molfile of olomol's holds it to check: RDKit's own, as it is)
   if (mol.get_num_atoms() > 999 || mol.get_num_bonds() > 999) return firstMolfile;
-  const first = judged(firstMolfile);
+  const first = tryJudged(firstMolfile);
   if (first && !first.overlaps && !first.crossings) return first.molfile;
   const { drawingScore } = await import('../layout/relayout.js');
   const { templateLayout } = await import('../layout/ringTemplates.js');
@@ -143,8 +165,8 @@ export async function layoutOf(RDKit, mol) {
       return null;
     }
   };
-  let kept = [first, judged(laidOut(!macrocycle)), judged(await templated())].filter(Boolean);
-  if (!kept.length) kept = [judged(laidOut(macrocycle, false)), judged(laidOut(!macrocycle, false))].filter(Boolean);
+  let kept = [first, tryJudged(tryLaidOut(!macrocycle)), tryJudged(await templated())].filter(Boolean);
+  if (!kept.length) kept = [tryJudged(tryLaidOut(macrocycle, false)), tryJudged(tryLaidOut(!macrocycle, false))].filter(Boolean);
   if (!kept.length) return firstMolfile;
   for (const l of kept) l.score = drawingScore(l.doc, { molecules: [{ atomIds: l.atomIds }] }, l).score;
   // (atoms on top of each other worst of all: fewest of them first)

@@ -20,7 +20,8 @@
         "chemical/x-cdx": [".cdx"],
         "chemical/x-cml": [".cml"],
         "chemical/x-daylight-smiles": [".smi", ".smiles"],
-        "chemical/x-xyz": [".xyz"]
+        "chemical/x-xyz": [".xyz"],
+        "chemical/x-pdb": [".pdb", ".ent"]
       }
     }
   ],
