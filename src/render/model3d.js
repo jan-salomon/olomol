@@ -4,7 +4,8 @@
 // molecule as it was (its atoms, charges and bonds). The molecule's colours and highlights are read from the drawing
 // each time; a change to the molecule itself (an atom, a bond, a wedge) makes the picture out of date: it stays as it
 // was, marked, until Update builds the model again (the 3D builder takes a moment: not at every keystroke).
-import { stickMarkup, VDW } from './sticks.js';
+import { DEPTH } from './style.js';
+import { SMALL_SPACEFILL, smallSpacefillReach, spacefillLabelBalls, stickMarkup, VDW } from './sticks.js';
 import { conformationOf } from '../chem/conformation.js';
 
 // how a model is shown, unless it says otherwise: see stickMarkup
@@ -22,7 +23,7 @@ const round = (v) => Math.round(v * 1000) / 1000;
 export function keptModel(sticks) {
   const { elements, bonds, groups = [], drawn, base } = sticks;
   const middle = [0, 1, 2].map((k) => base.reduce((s, p) => s + p[k], 0) / base.length);
-  const lengths = bonds.filter(([a, b]) => elements[a] !== 'H' && elements[b] !== 'H')
+  const lengths = bonds.filter(([a, b, , kind]) => elements[a] !== 'H' && elements[b] !== 'H' && kind !== 'hbond')
     .map(([a, b]) => Math.hypot(...base[a].map((v, k) => v - base[b][k]))).sort((p, q) => p - q);
   const unit = lengths.length ? lengths[Math.floor(lengths.length / 2)] : 1;
   return {
@@ -151,9 +152,12 @@ export function modelMarks(doc, item) {
 export const turnedPoints = (item) => item.model.points.map((p) => turn(item.rotation ?? IDENTITY, p).map((v) => v * (item.size ?? 1)));
 
 const look = (item) => ({ ...MODEL_LOOK, ...(item.look ?? {}) });
-const stickOptions = (item, dark) => {
-  const { style, hydrogens, groups, fade } = look(item);
-  return { dark, style, hydrogens, collapsed: groups === 'balls', fade };
+// (back paler as much as the drawing's Depth says (Settings), where its molecule's depth cue is on: the panel's
+// Depth cue, one switch for the molecule and its model; off on any of its atoms: even)
+export const depthCueOn = (doc, ids) => !(ids ?? []).some((id) => doc?.atoms.get(id)?.mist === false);
+const stickOptions = (doc, item, dark, depth) => {
+  const { style, hydrogens, groups } = look(item);
+  return { dark, style, hydrogens, collapsed: groups === 'balls', fade: depthCueOn(doc, item.atoms) ? depth : 0 };
 };
 
 // The box round the model on the page (drawing units, y down): its atoms shown, each with its ball (as stickMarkup
@@ -165,8 +169,25 @@ export function modelBox(item) {
   const hidden = new Set(groups === 'balls' ? item.model.groups.flatMap(({ atoms }) => atoms.slice(1)) : []);
   if (hydrogens === 'none') elements.forEach((el, i) => i >= drawn && el === 'H' && hidden.add(i));
   const size = item.size ?? 1;
-  const radius = (i) => size * (0.12 + (balls.has(i) ? 0.42 : style === 'spacefill' ? (VDW[elements[i]] ?? 1.8) / 1.5 : elements[i] === 'H' ? 0.16 : 0.24));
-  const shown = turnedPoints(item).map((p, i) => [p, radius(i)]).filter((_, i) => !hidden.has(i));
+  const points = turnedPoints(item);
+  // (space-filling, a small hydrogen out on its atom's surface, as stickMarkup puts it: its ball within one round
+  // where it is, as large as it and as far as it moves out)
+  const out = new Map();
+  if (style === 'spacefill' && hydrogens === 'small') {
+    for (const [a, b, , kind] of item.model.bonds) {
+      for (const [h, heavy] of [[a, b], [b, a]]) {
+        if (kind === 'hbond' || h < drawn || elements[h] !== 'H' || elements[heavy] === 'H') continue;
+        const heavyR = balls.has(heavy) ? 0.42 : (VDW[elements[heavy]] ?? 1.8) / 1.5;
+        const away = Math.hypot(...points[h].map((v, k) => v - points[heavy][k])) / size;
+        out.set(h, Math.max(0, smallSpacefillReach(heavyR) - away) + ((VDW.H ?? 1.2) / 1.5) * SMALL_SPACEFILL.radius);
+      }
+    }
+  }
+  // (space-filling, a label's ball round its group's middle, as large as the group: spacefillLabelBalls)
+  const labelBalls = groups === 'balls' && style === 'spacefill' ? spacefillLabelBalls(elements, points, item.model.groups, size) : new Map();
+  const radius = (i) => (labelBalls.has(i) ? labelBalls.get(i).r + 0.12 * size
+    : size * (0.12 + (out.has(i) ? out.get(i) : balls.has(i) ? 0.42 : style === 'spacefill' ? (VDW[elements[i]] ?? 1.8) / 1.5 : elements[i] === 'H' ? 0.16 : 0.24)));
+  const shown = points.map((p, i) => [labelBalls.get(i)?.c ?? p, radius(i)]).filter((_, i) => !hidden.has(i));
   if (!shown.length) return { x1: item.x - size, y1: item.y - size, x2: item.x + size, y2: item.y + size };
   return {
     x1: Math.min(...shown.map(([p, r]) => item.x + p[0] - r)), y1: Math.min(...shown.map(([p, r]) => item.y - p[1] - r)),
@@ -177,12 +198,13 @@ export function modelBox(item) {
 // The model's SVG markup at `k` units per bond length, in place (stickMarkup's, moved to the model's middle), with the
 // drawing's colours (`doc`). Worked out once for the same model, look, colours and size.
 const cache = new Map();
-export function modelMarkup(doc, item, k, { dark = false } = {}) {
+export function modelMarkup(doc, item, k, { dark = false, depth = DEPTH } = {}) {
   const marks = modelMarks(doc, item);
-  const key = JSON.stringify([item.model, item.rotation, item.size, item.look, k, dark, [...marks.atomColour], [...marks.atomHighlight], [...marks.bondColour], [...marks.bondHighlight]]);
+  const cue = depthCueOn(doc, item.atoms);
+  const key = JSON.stringify([item.model, item.rotation, item.size, item.look, k, dark, depth, cue, [...marks.atomColour], [...marks.atomHighlight], [...marks.bondColour], [...marks.bondHighlight]]);
   let inner = cache.get(key);
   if (inner === undefined) {
-    inner = stickMarkup({ ...item.model, points: turnedPoints(item), marks }, k, stickOptions(item, dark));
+    inner = stickMarkup({ ...item.model, points: turnedPoints(item), marks }, k, stickOptions(doc, item, dark, depth));
     if (cache.size > 200) cache.clear();
     cache.set(key, inner);
   }

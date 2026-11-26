@@ -520,4 +520,321 @@ export default async function run() {
       && flipped.half && Math.abs(flipped.det - 1) < 1e-9 && flipped.moved && flipped.current && spun,
       `a 3D model with the drawing: Align left edges (${lined.n} things, left edges ${lined.lefts.map((x) => x.toFixed(2)).join(', ')}, the model's balls at ${lined.model.toFixed(2)}); grouped with its molecule (${grouped.holds}), the group picks it (${grouped.picks}); in the Objects panel (${JSON.stringify(row.replace(/\s+/g, ' ').slice(0, 80))}); the group in a picture (${filed.inGroup}) and an .olom file (${filed.file}); flipped: turned half round (${flipped.half}, determinant ${flipped.det.toFixed(3)}), moved across (${flipped.moved}), still up to date (${flipped.current}); turned 90° with the handle (${spun})`);
   }
+  // --- a drawing from Turn in 3D keeps its shape: Turn in 3D opens on it as drawn (its view used at once: the same
+  // drawing), the panel's sliders turn it on (the same molecule, one undo step); a 3D model hides its drawing ---
+  {
+    await clear();
+    await paste('CC(C)Cc1ccc(cc1)[C@@H](C)C(=O)O');
+    const before = await drawnSmiles();
+    const pos = () => state(() => [...olomol.doc.atoms.values()].map((a) => [a.x, a.y]));
+    const apart = (p, q) => Math.max(...p.map((a, k) => Math.hypot(a[0] - q[k][0], a[1] - q[k][1])));
+    await state(() => olomol.selectAll());
+    await page.getByTestId('turn3d').click();
+    await page.getByTestId('turn3d-stage').waitFor({ timeout: 60_000 });
+    for (let k = 0; k < 4; k++) await page.getByTestId('turn3d-stage').press('ArrowLeft');
+    await page.getByTestId('turn3d-stage').press('ArrowUp');
+    await page.getByTestId('turn3d-use').click();
+    await page.waitForTimeout(300);
+    const kept = await state(() => [...olomol.doc.atoms.values()].every((a) => typeof a.z === 'number'));
+    const drawn = await pos();
+    await state(() => olomol.selectAll());
+    await page.getByTestId('turn3d').click();
+    await page.getByTestId('turn3d-stage').waitFor({ timeout: 60_000 });
+    // (its stick model at once: the shape with its hydrogens placed on it, the same each time)
+    const sticksAtOnce = await page.getByTestId('turn3d-sticks').count();
+    await page.getByTestId('turn3d-sticks').click();
+    const picture = await page.getByTestId('turn3d-stage').innerHTML();
+    await page.getByTestId('turn3d-sticks').click();
+    await page.waitForTimeout(200);
+    await page.getByTestId('turn3d-use').click();
+    await page.waitForTimeout(300);
+    const reopened = apart(drawn, await pos());
+    await state(() => olomol.selectAll());
+    await page.getByTestId('turn3d').click();
+    await page.getByTestId('turn3d-stage').waitFor({ timeout: 60_000 });
+    await page.getByTestId('turn3d-sticks').click();
+    const again = (await page.getByTestId('turn3d-stage').innerHTML()) === picture;
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(200);
+    check(kept && reopened < 0.01 && sticksAtOnce === 1 && again, `a drawing from Turn in 3D keeps its shape (${kept}); Turn in 3D opens on it as drawn (its view used at once: atoms ${reopened.toFixed(3)} from where they were), its stick model there at once (${sticksAtOnce}) and the same each time (${again})`);
+
+    await state(() => olomol.selectAll());
+    const slider = page.getByTestId('shape-turn-y');
+    const box = await slider.boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.7, box.y + box.height / 2, { steps: 10 });
+    await page.waitForTimeout(600);
+    await page.mouse.move(box.x + box.width * 0.72, box.y + box.height / 2, { steps: 2 });
+    await page.mouse.up();
+    await page.waitForTimeout(1000);
+    const turned = apart(drawn, await pos());
+    const same = (await drawnSmiles()) === before;
+    const value = Number(await slider.inputValue());
+    await page.keyboard.press('Control+z');
+    await page.waitForTimeout(300);
+    const back = apart(drawn, await pos());
+    check(value > 40 && turned > 0.5 && same && back < 0.01,
+      `the panel's left–right slider turns a drawing from 3D on (${value}°, atoms moved up to ${turned.toFixed(2)}), the same molecule (${same}); one undo back (${back.toFixed(4)})`);
+
+    await state(() => olomol.selectAll());
+    await page.getByTestId('turn3d').click();
+    await page.getByTestId('turn3d-sticks').waitFor({ timeout: 60_000 });
+    await page.getByTestId('turn3d-sticks').click();
+    await page.getByTestId('turn3d-put').click();
+    await page.waitForTimeout(300);
+    await page.getByTestId('model-hide-drawing').click();
+    await page.waitForTimeout(200);
+    const hidden = await state(() => ({ drawn: olomol.scene.atoms.size, atoms: olomol.doc.atoms.size, models: olomol.scene.models.size }));
+    const svg = await state(() => document.querySelectorAll('.canvas .drawing text').length);
+    // (Fit, and so presenting, frames what is shown: the model, not the hidden drawing beside it)
+    const fitted = await state(() => {
+      const el = document.querySelector('[data-testid="canvas"]').getBoundingClientRect();
+      olomol.fit(el.width, el.height);
+      const box = olomol.scene.models.get([...olomol.doc.models.keys()][0]).box;
+      const { scale, tx, ty } = olomol.view;
+      return Math.hypot(((box.x1 + box.x2) / 2) * scale + tx - el.width / 2, ((box.y1 + box.y2) / 2) * scale + ty - el.height / 2);
+    });
+    await page.getByTestId('model-hide-drawing').click();
+    await page.waitForTimeout(200);
+    const shown = await state(() => olomol.scene.atoms.size);
+    check(hidden.drawn === 0 && hidden.atoms === 15 && hidden.models === 1 && svg === 0 && shown === 15 && fitted < 2,
+      `a 3D model hides its drawing (atoms drawn ${hidden.drawn} of ${hidden.atoms}, labels ${svg}, the model ${hidden.models}), Fit frames the model alone (${fitted.toFixed(1)} px off the middle), shows it again (${shown})`);
+  }
+  // --- hydrogen bonds in 3D and in Redraw; several molecules in Turn in 3D; files in 3D; presenting shows no outlines ---
+  {
+    // a molfile of `smiles` with hydrogen bonds (bond type 10) between these atoms (1-based)
+    const withHBonds = async (smiles, pairs) => {
+      await clear();
+      await paste(smiles);
+      const mol = await state(() => window.olomolTest.molfile());
+      const lines = mol.split('\n');
+      const counts = lines.findIndex((l) => /V2000/.test(l));
+      const [na, nb] = [Number(lines[counts].slice(0, 3)), Number(lines[counts].slice(3, 6))];
+      lines[counts] = String(na).padStart(3) + String(nb + pairs.length).padStart(3) + lines[counts].slice(6);
+      lines.splice(counts + 1 + na + nb, 0, ...pairs.map(([a, b]) => `${String(a).padStart(3)}${String(b).padStart(3)} 10  0`));
+      await clear();
+      await paste(lines.join('\n'));
+    };
+    const putModelOfAll = async () => {
+      await state(() => olomol.selectAll());
+      await page.getByTestId('turn3d').click();
+      await page.getByTestId('turn3d-sticks').waitFor({ timeout: 120_000 });
+      await page.getByTestId('turn3d-sticks').click();
+      await page.getByTestId('turn3d-put').click();
+      await page.waitForTimeout(300);
+    };
+    // the newest model's hydrogen bonds: H···A in Å (C–H bonds the ruler, 1.09 Å) and D–H···A; and how flat its two
+    // molecules lie together (the angle between their planes), `first` the first molecule's atoms
+    const geometry = (first) => state((first) => {
+      const m = [...olomol.doc.models.values()].at(-1);
+      const P = m.model.points, E = m.model.elements;
+      const far = (i, j) => Math.hypot(...P[i].map((v, q) => v - P[j][q]));
+      const ch = m.model.bonds.filter(([a, b, , k]) => !k && ((E[a] === 'C' && E[b] === 'H') || (E[a] === 'H' && E[b] === 'C'))).map(([a, b]) => far(a, b)).sort((p, q) => p - q);
+      const unit = ch[Math.floor(ch.length / 2)] / 1.09;
+      const bonds = m.model.bonds.filter(([, , , k]) => k === 'hbond').map(([a, b]) => {
+        const [h, x] = E[a] === 'H' ? [a, b] : [b, a];
+        const d = m.model.bonds.filter(([p, q, , k]) => !k && (p === h || q === h)).map(([p, q]) => (p === h ? q : p))[0];
+        const u = P[d].map((v, q) => v - P[h][q]), w = P[x].map((v, q) => v - P[h][q]);
+        return { length: far(h, x) / unit, angle: Math.acos((u[0] * w[0] + u[1] * w[1] + u[2] * w[2]) / Math.hypot(...u) / Math.hypot(...w)) * 180 / Math.PI };
+      });
+      const normal = (idx) => {
+        const c = [0, 1, 2].map((q) => idx.reduce((s, i) => s + P[i][q], 0) / idx.length);
+        let n = [0, 0, 0];
+        for (let a = 0; a < idx.length; a++) for (let b = a + 1; b < idx.length; b++) {
+          const u = P[idx[a]].map((v, q) => v - c[q]), v = P[idx[b]].map((w, q) => w - c[q]);
+          let x = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+          if (x[0] * n[0] + x[1] * n[1] + x[2] * n[2] < 0) x = x.map((v2) => -v2);
+          n = n.map((v2, q) => v2 + x[q]);
+        }
+        return n.map((v2) => v2 / Math.hypot(...n));
+      };
+      const total = m.atoms.length;
+      const [pa, pb] = [normal([...Array(first).keys()]), normal([...Array(total - first).keys()].map((k) => k + first))];
+      return { bonds, planes: Math.acos(Math.min(1, Math.abs(pa[0] * pb[0] + pa[1] * pb[1] + pa[2] * pb[2]))) * 180 / Math.PI, stale: olomol.scene.models.get(m.id).stale };
+    }, first);
+
+    // within one molecule, drawn heavy to heavy: salicylaldehyde's O–H···O=C made
+    await withHBonds('Oc1ccccc1C=O', [[1, 9]]);
+    await putModelOfAll();
+    const salicyl = await geometry(9);
+    const [intra] = salicyl.bonds;
+    check(intra && intra.length > 1.7 && intra.length < 2.1 && intra.angle > 130,
+      `a hydrogen bond within a molecule (salicylaldehyde): the conformer that makes it, H···O ${intra?.length.toFixed(2)} Å, O–H···O ${intra?.angle.toFixed(0)}°`);
+
+    // between molecules: a G–C base pair (guanine O6···N4, N1···N3, N2···O2 of cytosine), flat, its bonds straight
+    await withHBonds('Nc1nc2[nH]cnc2c(=O)[nH]1.Nc1cc[nH]c(=O)n1', [[10, 12], [11, 19], [1, 18]]);
+    const gcSmiles = await drawnSmiles();
+    await state(() => olomol.selectAll());
+    await page.getByTestId('turn3d').click();
+    await page.getByTestId('turn3d-stage').waitFor({ timeout: 120_000 });
+    await page.getByTestId('turn3d-use').click();
+    await page.waitForTimeout(300);
+    const used = (await drawnSmiles()) === gcSmiles;
+    // (the panel's sliders turn the pair on, together, held by their hydrogen bonds)
+    await state(() => olomol.selectAll());
+    const pairBefore = await state(() => [...olomol.doc.atoms.values()].map((a) => [a.x, a.y]));
+    const pairSlider = page.getByTestId('shape-turn-y');
+    const sliderThere = await pairSlider.count();
+    if (sliderThere) {
+      const box = await pairSlider.boundingBox();
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(box.x + box.width * 0.65, box.y + box.height / 2, { steps: 8 });
+      await page.waitForTimeout(800);
+      await page.mouse.move(box.x + box.width * 0.67, box.y + box.height / 2, { steps: 2 });
+      await page.mouse.up();
+      await page.waitForTimeout(1000);
+    }
+    const pairMoved = Math.max(...(await state(() => [...olomol.doc.atoms.values()].map((a) => [a.x, a.y]))).map((p, k) => Math.hypot(p[0] - pairBefore[k][0], p[1] - pairBefore[k][1])));
+    const pairSame = (await drawnSmiles()) === gcSmiles;
+    check(sliderThere === 1 && pairMoved > 0.5 && pairSame, `a hydrogen-bonded pair drawn from 3D: the panel's sliders there (${sliderThere}), turning both together (atoms moved up to ${pairMoved.toFixed(2)}), the same molecules (${pairSame})`);
+    await putModelOfAll();
+    const gc = await geometry(11);
+    check(used && gc.bonds.length === 3 && gc.planes < 5 && gc.bonds.every((b) => b.length > 1.7 && b.length < 2.05 && b.angle > 160),
+      `two molecules in Turn in 3D (a G–C pair): its view used, the same molecules (${used}); docked flat (planes ${gc.planes.toFixed(1)}° apart), H···A ${gc.bonds.map((b) => b.length.toFixed(2)).join(', ')} Å, D–H···A ${gc.bonds.map((b) => b.angle.toFixed(0)).join(', ')}°`);
+
+    // its model updated after a change: built again where it was (not "changed while built")
+    await state(() => { const c = [...olomol.doc.atoms.values()].find((a) => a.el === 'C' && [...olomol.doc.bonds.values()].filter((b) => (b.a === a.id || b.b === a.id) && !b.kind).length === 2 && [...olomol.doc.bonds.values()].some((b) => (b.a === a.id || b.b === a.id) && b.order === 2)); olomol.select([c.id]); });
+    await page.getByTestId('draw-h').click();
+    await page.waitForTimeout(800);
+    await state(() => olomol.select([[...olomol.doc.models.keys()].at(-1)]));
+    await page.getByTestId('model-update').click();
+    await page.waitForFunction(() => !olomol.scene.models.get([...olomol.doc.models.keys()].at(-1)).stale, null, { timeout: 120_000 }).catch(() => {});
+    const updated = await geometry(12);
+    check(!updated.stale && updated.bonds.length === 3 && updated.bonds.every((b) => b.length > 1.6 && b.length < 2.1),
+      `a model of two molecules updated after a change: up to date (${!updated.stale}), its hydrogen bonds kept (${updated.bonds.map((b) => b.length.toFixed(2)).join(', ')} Å)`);
+
+    // Redraw: the two put together along their hydrogen bonds, each about a bond and a half
+    await withHBonds('Nc1nc2[nH]cnc2c(=O)[nH]1.Nc1cc[nH]c(=O)n1', [[10, 12], [11, 19], [1, 18]]);
+    const redrawn = await state(async () => {
+      const { prepare, relayoutTargets, runEngines, withCandidate } = await import('/src/layout/relayout.js');
+      const job = await prepare(olomol, relayoutTargets(olomol));
+      const view = await runEngines(olomol, job, () => {}, () => false);
+      const doc = withCandidate(olomol.doc, job, view.candidates[0]);
+      return [...doc.bonds.values()].filter((b) => b.kind === 'hbond').map((b) => Math.hypot(doc.atoms.get(b.a).x - doc.atoms.get(b.b).x, doc.atoms.get(b.a).y - doc.atoms.get(b.b).y));
+    });
+    check(redrawn.length === 3 && redrawn.every((d) => d > 1.2 && d < 2.2), `Redraw of a G–C pair: put together along its hydrogen bonds (${redrawn.map((d) => d.toFixed(2)).join(', ')} bonds long)`);
+
+    // Redraw of a hydrogen bond within a molecule: salicylaldehyde's O–H turned to its C=O (the pseudo-ring)
+    await clear();
+    await paste('Oc1ccccc1C=O');
+    await state(() => { const o = [...olomol.doc.atoms.values()].find((x) => x.el === 'O' && [...olomol.doc.bonds.values()].filter((b) => b.a === x.id || b.b === x.id).every((b) => b.order === 1)); olomol.select([o.id]); });
+    await page.getByTestId('draw-h').click();
+    await page.waitForFunction(() => [...olomol.doc.atoms.values()].some((x) => x.el === 'H'), null, { timeout: 30_000 });
+    await state(() => olomol.change((doc) => {
+      const h = [...doc.atoms.values()].find((x) => x.el === 'H');
+      const o = [...doc.atoms.values()].find((x) => x.el === 'O' && [...doc.bonds.values()].some((b) => (b.a === x.id || b.b === x.id) && b.order === 2));
+      const id = doc.nextId++;
+      doc.bonds.set(id, { id, a: h.id, b: o.id, order: 1, stereo: '', kind: 'hbond', color: null });
+    }));
+    const pseudoRing = await state(async () => {
+      const { prepare, relayoutTargets, runEngines, withCandidate } = await import('/src/layout/relayout.js');
+      olomol.selectAll();
+      const job = await prepare(olomol, relayoutTargets(olomol));
+      const view = await runEngines(olomol, job, () => {}, () => false);
+      return view.candidates.map((c) => { const doc = withCandidate(olomol.doc, job, c); const b = [...doc.bonds.values()].find((x) => x.kind === 'hbond'); return Math.hypot(doc.atoms.get(b.a).x - doc.atoms.get(b.b).x, doc.atoms.get(b.a).y - doc.atoms.get(b.b).y); });
+    });
+    check(pseudoRing.length && pseudoRing.every((d) => d < 1.5), `Redraw of a hydrogen bond within a molecule (salicylaldehyde): its H and C=O turned to each other (H···O ${pseudoRing.map((d) => d.toFixed(2)).join(', ')} bonds)`);
+
+    // a carbonyl accepts at its lone pairs: acetone–water, C=O···H about 120°, in the carbonyl's plane; the pair drawn far
+    // from the page's middle still shown in Turn in 3D's drawing pane
+    await withHBonds('CC(C)=O.O', [[5, 4]]);
+    await state(() => olomol.change((doc) => { for (const atom of doc.atoms.values()) { atom.x += 40; atom.y += 25; } }));
+    await state(() => olomol.selectAll());
+    await page.getByTestId('turn3d').click();
+    await page.getByTestId('turn3d-stage').waitFor({ timeout: 120_000 });
+    await page.waitForTimeout(200);
+    const inView = await state(() => { const xs = [...document.querySelector('[data-testid="turn3d-stage"]').innerHTML.matchAll(/x1="(-?[0-9.]+)"/g)].map((m) => Math.abs(Number(m[1]))); return xs.length > 0 && Math.max(...xs) < 600; });
+    await page.getByTestId('turn3d-sticks').click();
+    await page.getByTestId('turn3d-put').click();
+    await page.waitForTimeout(300);
+    const carbonyl = await state(() => {
+      const m = [...olomol.doc.models.values()].at(-1);
+      const P = m.model.points, E = m.model.elements;
+      const hb = m.model.bonds.find(([, , , k]) => k === 'hbond');
+      const [h, o] = E[hb[0]] === 'H' ? [hb[0], hb[1]] : [hb[1], hb[0]];
+      const c = m.model.bonds.filter(([a, b, order, k]) => !k && order === 2 && (a === o || b === o)).map(([a, b]) => (a === o ? b : a))[0];
+      const u = P[c].map((v, q) => v - P[o][q]), w = P[h].map((v, q) => v - P[o][q]);
+      return Math.acos((u[0] * w[0] + u[1] * w[1] + u[2] * w[2]) / Math.hypot(...u) / Math.hypot(...w)) * 180 / Math.PI;
+    });
+    check(inView && carbonyl > 110 && carbonyl < 160, `acetone–water: the drawing pane shows them though drawn far off (${inView}); C=O···H ${carbonyl.toFixed(0)}° (at a lone pair, not along C=O)`);
+
+    // three waters in a ring: each gives one hydrogen bond and takes one, O···O about 2.8 Å, O–H···O bent to about 150°
+    await withHBonds('O.O.O', [[1, 2], [2, 3], [3, 1]]);
+    await putModelOfAll();
+    const ring = await state(() => {
+      const m = [...olomol.doc.models.values()].at(-1);
+      const P = m.model.points, E = m.model.elements;
+      const covalent = m.model.bonds.filter(([, , , k]) => !k);
+      const unit = covalent.reduce((s, [a, b]) => s + Math.hypot(...P[a].map((v, q) => v - P[b][q])), 0) / covalent.length / 0.96;
+      const giver = (h) => covalent.filter(([a, b]) => a === h || b === h).map(([a, b]) => (a === h ? b : a))[0];
+      return m.model.bonds.filter(([, , , k]) => k === 'hbond').map(([a, b]) => {
+        const [h, o] = E[a] === 'H' ? [a, b] : [b, a];
+        const d = giver(h);
+        const u = P[d].map((v, q) => v - P[h][q]), w = P[o].map((v, q) => v - P[h][q]);
+        return { d, o, oo: Math.hypot(...P[d].map((v, q) => v - P[o][q])) / unit, angle: Math.acos((u[0] * w[0] + u[1] * w[1] + u[2] * w[2]) / Math.hypot(...u) / Math.hypot(...w)) * 180 / Math.PI };
+      });
+    });
+    const givers = new Set(ring.map((r) => r.d));
+    check(ring.length === 3 && givers.size === 3 && ring.every((r) => r.oo > 2.6 && r.oo < 3.0 && r.angle > 135 && r.angle < 175),
+      `three waters in a ring: each gives one hydrogen bond (${givers.size} givers), O···O ${ring.map((r) => r.oo.toFixed(2)).join(', ')} Å, O–H···O ${ring.map((r) => r.angle.toFixed(0)).join(', ')}°`);
+
+    // four waters in a ring: the force field's ring, each hydrogen bond's stick from the hydrogen that gives it (none
+    // across the ring: H···O under 2.2 Å)
+    await withHBonds('O.O.O.O', [[1, 2], [2, 3], [3, 4], [4, 1]]);
+    await putModelOfAll();
+    const square = await state(() => {
+      const m = [...olomol.doc.models.values()].at(-1);
+      const P = m.model.points, E = m.model.elements;
+      const covalent = m.model.bonds.filter(([, , , k]) => !k);
+      const unit = covalent.reduce((s, [a, b]) => s + Math.hypot(...P[a].map((v, q) => v - P[b][q])), 0) / covalent.length / 0.96;
+      return m.model.bonds.filter(([, , , k]) => k === 'hbond').map(([a, b]) => ({ fromH: E[a] === 'H' || E[b] === 'H', length: Math.hypot(...P[a].map((v, q) => v - P[b][q])) / unit }));
+    });
+    check(square.length === 4 && square.every((b) => b.fromH && b.length < 2.2), `four waters in a ring: every hydrogen bond's stick from its hydrogen (${square.map((b) => `${b.fromH ? 'H' : 'O'}···O ${b.length.toFixed(2)}`).join(', ')} Å)`);
+
+    // an XYZ file: drawn, and a 3D model of its own coordinates beside it
+    await clear();
+    await paste('CC(C)Cc1ccc(cc1)[C@@H](C)C(=O)O');
+    const ibuprofen = await drawnSmiles();
+    const xyz = await state(() => window.olomolTest.writeAs('xyz'));
+    await clear();
+    await paste(xyz);
+    const opened = await state(() => { const m = [...olomol.doc.models.values()][0]; return { atoms: olomol.doc.atoms.size, model: m?.model.elements.length, stale: m ? olomol.scene.models.get(m.id).stale : null }; });
+    check(opened.atoms === 15 && opened.model === 33 && opened.stale === false && (await drawnSmiles()) === ibuprofen,
+      `an XYZ file opened: drawn (${opened.atoms} atoms, the same molecule) and a 3D model of its coordinates (${opened.model} atoms, its hydrogens too) beside it`);
+
+    // presenting: nothing of the editor over the drawing (no selection, no frames)
+    await state(() => olomol.selectAll());
+    await page.getByTestId('show').click();
+    await page.waitForFunction(() => document.body.classList.contains('showing'), null, { timeout: 3000 }).catch(() => {});
+    const overlays = await state(() => document.querySelectorAll('.canvas .selection, .canvas .halos, .canvas .frame, .canvas [class*="stale"]').length);
+    // a 3D model dragged while presenting turns, for the presentation only: the drawing (and its undo) as it was;
+    // the bar's button turns it back, and leaving does too
+    const modelId = await state(() => [...olomol.doc.models.keys()][0]);
+    const before = await state((id) => ({ rotation: JSON.stringify(olomol.doc.models.get(id).rotation), undo: olomol.undoStack.length, version: olomol.docVersion }), modelId);
+    const dragModel = async () => {
+      const at = await state((id) => { const b = olomol.scene.models.get(id).box; const { scale, tx, ty } = olomol.view; const r = document.querySelector('[data-testid="canvas"]').getBoundingClientRect(); return [r.left + ((b.x1 + b.x2) / 2) * scale + tx, r.top + ((b.y1 + b.y2) / 2) * scale + ty]; }, modelId);
+      await page.mouse.move(at[0], at[1]);
+      await page.mouse.down();
+      await page.mouse.move(at[0] + 80, at[1] + 30, { steps: 8 });
+      await page.mouse.up();
+      await page.waitForTimeout(150);
+    };
+    await dragModel();
+    const shownTurned = await state((id) => JSON.stringify(olomol.scene.models.get(id).item.rotation), modelId);
+    const docAfter = await state((id) => ({ rotation: JSON.stringify(olomol.doc.models.get(id).rotation), undo: olomol.undoStack.length, version: olomol.docVersion }), modelId);
+    const resetThere = await page.getByTestId('show-as-drawn').count();
+    if (resetThere) await page.getByTestId('show-as-drawn').click();
+    await page.waitForTimeout(150);
+    const afterReset = await state((id) => JSON.stringify(olomol.scene.models.get(id).item.rotation), modelId);
+    await dragModel();
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(200);
+    const afterShow = await state((id) => ({ shown: JSON.stringify(olomol.scene.models.get(id).item.rotation), rotation: JSON.stringify(olomol.doc.models.get(id).rotation), undo: olomol.undoStack.length }), modelId);
+    check(overlays === 0, `presenting: no selection or frames drawn over the drawing (${overlays})`);
+    check(shownTurned !== before.rotation && docAfter.rotation === before.rotation && docAfter.undo === before.undo && docAfter.version === before.version && resetThere === 1 && afterReset === before.rotation
+      && afterShow.shown === before.rotation && afterShow.rotation === before.rotation && afterShow.undo === before.undo,
+      `presenting: a 3D model dragged turns (${shownTurned !== before.rotation}), the drawing unchanged (rotation, undo, version: ${docAfter.rotation === before.rotation}, ${docAfter.undo === before.undo}, ${docAfter.version === before.version}); the bar's button (${resetThere}) and leaving turn it back (${afterReset === before.rotation}, ${afterShow.shown === before.rotation})`);
+  }
 }

@@ -590,6 +590,20 @@ export function spreadLigands(points, complex) {
   return out;
 }
 
+// The six-membered rings of a molecule (atom indices in ring order), from each atom's neighbours; each once
+function sixRings(neighbours) {
+  const rings = new Map();
+  const walk = (path) => {
+    if (path.length === 6) {
+      if (neighbours[path[5]].includes(path[0])) rings.set([...path].sort((p, q) => p - q).join(), [...path]);
+      return;
+    }
+    for (const next of neighbours[path.at(-1)]) if (next > path[0] && !path.includes(next)) walk([...path, next]);
+  };
+  neighbours.forEach((list, i) => { if (list.length >= 2) walk([i]); });
+  return [...rings.values()];
+}
+
 // Views of 3D points, the clearest first: [{ points (2D, y down), depth
 // (towards the viewer), turned: [ψ, χ] }]. Tried: turns about the vertical
 // and the horizontal axis (after the main axes, for `axes`); scored by
@@ -610,6 +624,16 @@ export function views(points3, pairs, { axes = true, flat = false, prefer = null
   // atoms with two bonds that are bent in 3D: [atom, one neighbour, the other]
   const neighbours = points3.map((_, i) => pairs.flatMap(([a, b]) => (a === i ? [b] : b === i ? [a] : [])));
   const corners = neighbours.flatMap((list, c) => (list.length === 2 && angle(sub(base[list[0]], base[c]), sub(base[list[1]], base[c])) < 150 * DEG ? [[c, ...list]] : []));
+  // six-membered rings that pucker (a chair, a boat; not a benzene): a chemist reads one as seen from above, its upper
+  // edge on the page the far one; seen from below, true to the model, the depth (wedges, a bond broken behind another,
+  // the back paler) looks the wrong way round. Views from below cost more.
+  const puckered = sixRings(neighbours).filter((ring) => {
+    const middle = centroid(ring.map((i) => base[i]));
+    const [a, b] = [sub(base[ring[0]], middle), sub(base[ring[2]], middle)];
+    const normal = cross(a, b);
+    const n = norm(normal) || 1;
+    return ring.some((i) => Math.abs(dot(sub(base[i], middle), normal) / n) > 0.2);
+  });
   const tried = [];
   // (near the textbook view first; further round where that one is crowded)
   for (const psi of [0, 12, -12, 25, -25, 40, -40, 55, -55, 70, -70, 90]) {
@@ -633,8 +657,16 @@ export function views(points3, pairs, { axes = true, flat = false, prefer = null
         }
       }
       const away = prefer ? Math.abs(psi - prefer[0]) + Math.abs(chi - prefer[1]) : Math.abs(psi) + Math.abs(chi);
+      // (a ring seen from below: its upper half on the page, larger y here, nearer than its lower half)
+      const below = puckered.filter((ring) => {
+        const midY = ring.reduce((s, i) => s + turned[i][1], 0) / ring.length;
+        const upper = ring.filter((i) => turned[i][1] > midY);
+        const lower = ring.filter((i) => turned[i][1] <= midY);
+        const depthOf = (list) => list.reduce((s, i) => s + turned[i][2], 0) / (list.length || 1);
+        return upper.length && lower.length && depthOf(upper) > depthOf(lower) + 0.05;
+      }).length;
       // (a crossing is drawn with a gap in the bond behind, so it reads: it costs less than atoms on top of each other)
-      const cost = 4 * crossings + 5 * crowded + 8 * short + 2 * straight + (flat || prefer ? 0.03 : 0.004) * away;
+      const cost = 4 * crossings + 5 * crowded + 8 * short + 2 * straight + 3 * below + (flat || prefer ? 0.03 : 0.004) * away;
       tried.push({ points, points3: turned, depth: turned.map((p) => p[2]), turned: [psi, chi], cost });
     }
   }

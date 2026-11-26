@@ -2,12 +2,13 @@
 // worker each), so the page doesn't freeze: RDKit's (moleculeIn3DByRDKit), OpenChemLib's where RDKit has
 // none. Messages, one at a time: { molfile, seed } -> { points, energy } (points null: none), for a model;
 // { input, seed } -> { made } (conformerAtoms), for a file; { complex } (a molecule) -> { complex }
-// (buildComplex's result: a metal complex optimised by UFF); or { error }.
+// (buildComplex's result: a metal complex optimised by UFF); { minimise } (a 3D molfile) -> { minimised } (MMFF94s+, conformer.js);
+// or { error }.
 import { loadRDKit } from 'megane-rdkit';
 import wasm from 'megane-rdkit/dist/megane-rdkit.wasm?url';
 import OCL from 'openchemlib';
 import resources from '../../node_modules/openchemlib/dist/resources.json?url';
-import { conformerAtoms, moleculeIn3D, moleculeIn3DByRDKit } from './conformer.js';
+import { conformerAtoms, minimised, moleculeIn3D, moleculeIn3DByRDKit } from './conformer.js';
 import { buildComplex } from './threeD.js';
 
 const ready = OCL.Resources.registerFromUrl(resources);
@@ -16,9 +17,13 @@ const rdkit = loadRDKit({ locateFile: () => wasm }).catch(() => null); // (it ca
 // What RDKit made nothing of, not asked again: its next seeds would fail the same way, one after the other.
 let refused = null;
 
-self.onmessage = async ({ data: { molfile, input, seed, complex } }) => {
+self.onmessage = async ({ data: { molfile, input, seed, complex, minimise } }) => {
   try {
     await ready;
+    if (minimise !== undefined) {
+      self.postMessage({ minimised: minimised(OCL, minimise) });
+      return;
+    }
     if (complex !== undefined) {
       self.postMessage({ complex: buildComplex(complex, { OCL }) });
       return;
@@ -34,7 +39,7 @@ self.onmessage = async ({ data: { molfile, input, seed, complex } }) => {
     const byRDKit = RDKit3D && moleculeIn3DByRDKit(RDKit3D, OCL, molfile, seed);
     if (RDKit3D && !byRDKit) refused = molfile;
     const points = byRDKit ?? moleculeIn3D(OCL, molfile, seed);
-    self.postMessage({ points: points && [...points], energy: points?.energy ?? null, hydrogens: points?.hydrogens ?? [] });
+    self.postMessage({ points: points && [...points], energy: points?.energy ?? null, hydrogens: points?.hydrogens ?? [], angstrom: points?.angstrom ?? null });
   } catch (error) {
     self.postMessage({ error: String(error?.message ?? error) });
   }

@@ -12,7 +12,8 @@ const norm = (a) => Math.hypot(...a);
 function inBondLengths(points, molfile, energy, hydrogens = []) {
   const { bonds } = parseMolfile(molfile);
   const mean = bonds.reduce((sum, { a, b }) => sum + norm(sub(points[a], points[b])), 0) / (bonds.length || 1);
-  return Object.assign(points.map((p) => times(p, 1 / (mean || 1))), { energy, hydrogens: hydrogens.map((p) => times(p, 1 / (mean || 1))) });
+  // (`angstrom`: how long its unit is, its mean bond, in Å: a scene of several puts them in one unit, scene3d.js)
+  return Object.assign(points.map((p) => times(p, 1 / (mean || 1))), { energy, hydrogens: hydrogens.map((p) => times(p, 1 / (mean || 1))), angstrom: mean || 1 }); // (no bonds, water: left in Å)
 }
 
 // The molfile with its chiral flag set: R/S as drawn, not "or its mirror image".
@@ -137,3 +138,25 @@ export function moleculeIn3DByRDKit(RDKit3D, OCL, molfile, seed = 42) {
     made.atoms.slice(n).filter(({ el }) => el === 'H').map(({ x, y, z }) => [x, y, z]));
 }
 
+// A molecule or a complex of several (a V2000 molfile, every hydrogen an atom, coordinates in Å) minimised by
+// OpenChemLib's MMFF94s+, every atom free: { points (Å, the molfile's order), energy }, or null (no MMFF94 atom
+// types for an atom). Molecules held by hydrogen bonds find them by the force field's own electrostatics and van der
+// Waals terms (scene3d.js).
+export function minimised(OCL, molfile) {
+  let mol;
+  try {
+    mol = OCL.Molecule.fromMolfile(withMapNumbers(molfile));
+    const field = new OCL.ForceFieldMMFF94(mol, OCL.ForceFieldMMFF94.MMFF94SPLUS);
+    field.minimise({ maxIts: 20000 });
+    const n = Number.parseInt(molfile.split('\n')[3].slice(0, 3), 10);
+    const points = new Array(n);
+    for (let i = 0; i < mol.getAllAtoms(); i++) {
+      const k = mol.getAtomMapNo(i);
+      if (k) points[k - 1] = [mol.getAtomX(i), mol.getAtomY(i), mol.getAtomZ(i)];
+    }
+    if (points.some((p) => !p)) return null;
+    return { points, energy: field.getTotalEnergy() };
+  } catch {
+    return null;
+  }
+}

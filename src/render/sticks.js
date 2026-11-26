@@ -47,20 +47,28 @@ const hash = (text) => {
 // `evenodd` when the region is the ball outside an ellipse (the sphere taking the larger part of it; `inner` that
 // ellipse). `beyond`: how far outside the outline it reaches (its line, half outside it: 2 px). Exact, and
 // changing smoothly as the two turn: used where one ball is in front of another (space-filling) and where a ball
-// is seen through a highlight's sphere. Its curves in short straight runs: `fine`, enough for any zoom; else no longer
-// than CHORD on the screen (off the true curve by less than a twentieth of a pixel), quicker.
+// is seen through a highlight's sphere. Its curves as SVG's own arcs (the circle seen at a slant an ellipse's, the
+// outline a circle's): exact at any zoom, a few commands where points along them were a hundred numbers.
 const CHORD = 4;
 const segments = (radius, angle, fine, most) => (fine ? most : Math.min(most, Math.max(6, Math.ceil((radius * angle) / CHORD))));
 export function capInside(F, S, scale, beyond = 2 / scale, fine = true) {
-  const screen = ([px, py]) => `${f(px * scale)},${f(-py * scale)}`;
+  const at = ([px, py]) => `${f(px * scale)},${f(-py * scale)}`;
   const axis = sub(S.c, F.c);
   const d = norm(axis);
   if (d >= F.r + S.r) return null;
-  const onLimb = (angle, out = 0) => [F.c[0] + (F.r + out) * Math.cos(angle), F.c[1] + (F.r + out) * Math.sin(angle), F.c[2]];
+  const onLimb = (angle, out = 0) => [F.c[0] + (F.r + out) * Math.cos(angle), F.c[1] + (F.r + out) * Math.sin(angle)];
+  // the outline's arc (radius F.r + beyond) from angle a by `span` (anticlockwise, as the points lie and as seen: SVG's
+  // sweep 0, its angles growing clockwise on the screen), drawn on from where the path is
+  const R = f((F.r + beyond) * scale);
+  const outline = (a, span) => {
+    let path = '';
+    const pieces = Math.max(1, Math.ceil(Math.abs(span) / (Math.PI / 2))); // (each less than a half turn: no doubt which way)
+    for (let k = 1; k <= pieces; k++) path += `A${R},${R} 0 0,${span > 0 ? 0 : 1} ${at(onLimb(a + (span * k) / pieces, beyond))}`;
+    return path;
+  };
   if (d <= S.r - F.r) {
     // the ball all inside the sphere: all of it
-    const n = segments(F.r * scale, 2 * Math.PI, fine, 48);
-    return { d: `M${Array.from({ length: n }, (_, k) => screen(onLimb((2 * Math.PI * k) / n, beyond))).join('L')}Z`, evenodd: false };
+    return { d: `M${at(onLimb(0, beyond))}${outline(0, 2 * Math.PI)}Z`, evenodd: false };
   }
   if (d <= F.r - S.r || d < 1e-9) return null; // (the sphere inside the ball: none of its surface in it)
   const u = times(axis, 1 / d);
@@ -69,39 +77,44 @@ export function capInside(F, S, scale, beyond = 2 / scale, fine = true) {
   const middle = add(F.c, times(u, along));
   const v = unitOf(Math.abs(u[2]) < 0.9 ? cross(u, [0, 0, 1]) : cross(u, [1, 0, 0]));
   const w = cross(u, v);
-  const N = segments(rho * scale, 2 * Math.PI, fine, 64);
-  const circle = Array.from({ length: N }, (_, k) => {
-    const [cos, sin] = [rho * Math.cos((2 * Math.PI * k) / N), rho * Math.sin((2 * Math.PI * k) / N)];
-    return [middle[0] + v[0] * cos + w[0] * sin, middle[1] + v[1] * cos + w[1] * sin, middle[2] + v[2] * cos + w[2] * sin];
-  });
-  const front = circle.map((q) => q[2] >= F.c[2]);
-  if (!front.some(Boolean)) return null;
-  if (front.every(Boolean)) {
+  // the circle: middle + rho (v cos t + w sin t); seen, an ellipse: its half axes rho across u (as seen) and rho |u_z|
+  // along it; t growing clockwise on the screen where v and w as seen turn that way (SVG's sweep 1)
+  const point = (t) => add(middle, add(times(v, rho * Math.cos(t)), times(w, rho * Math.sin(t))));
+  const flat = Math.hypot(u[0], u[1]);
+  const tilt = flat < 1e-9 ? 0 : (Math.atan2(-u[0], -u[1]) * 180) / Math.PI; // (its long axis on the screen: (−u_y, u_x) up)
+  const [rx, ry] = [f(rho * scale), f(rho * Math.abs(u[2]) * scale)];
+  const sweep = v[0] * w[1] - v[1] * w[0] < 0 ? 1 : 0;
+  const ellipseArc = (t0, t1) => {
+    // (from point(t0), t growing, to point(t1))
+    let path = '';
+    const pieces = Math.max(1, Math.ceil((t1 - t0) / (Math.PI / 2)));
+    for (let k = 1; k <= pieces; k++) path += `A${rx},${ry} ${f(tilt)} 0,${sweep} ${at(point(t0 + ((t1 - t0) * k) / pieces))}`;
+    return path;
+  };
+  // in front where z(t) ≥ F's middle's: cos(t − φ) ≥ k
+  const A = Math.hypot(v[2], w[2]) * rho;
+  const k = A < 1e-12 ? (middle[2] >= F.c[2] ? -2 : 2) : (F.c[2] - middle[2]) / A;
+  if (k >= 1) return null;
+  if (k <= -1) {
     // the whole circle in front: the part inside the sphere is inside the ellipse (or, the sphere taking the larger
     // part of the ball, outside it)
-    const ellipse = `M${circle.map(screen).join('L')}Z`;
+    const ellipse = `M${at(point(0))}${ellipseArc(0, 2 * Math.PI)}Z`;
     if (along >= 0) return { d: ellipse, evenodd: false };
     const [x0, y0, size] = [F.c[0] * scale - F.r * scale - 2, -F.c[1] * scale - F.r * scale - 2, 2 * F.r * scale + 4];
     return { d: `M${f(x0)},${f(y0)}h${f(size)}v${f(size)}h${f(-size)}Z${ellipse}`, evenodd: true, inner: ellipse };
   }
-  // the front run of the circle, from where it comes over the outline to where it goes behind it
-  const start = front.findIndex((q, k) => q && !front[(k + N - 1) % N]);
-  const run = [];
-  for (let k = start; front[k % N]; k++) run.push(circle[k % N]);
-  // its two ends on the outline (between the last front and first back points), and the outline between them that
-  // lies inside the sphere
-  const limb = (q, back) => {
-    const t = (q[2] - F.c[2]) / (q[2] - back[2] || 1e-9);
-    const e = add(q, times(sub(back, q), t));
-    return Math.atan2(e[1] - F.c[1], e[0] - F.c[0]);
-  };
-  const a0 = limb(run[0], circle[(start + N - 1) % N]);
-  const a1 = limb(run.at(-1), circle[(start + run.length) % N]);
+  // the front run of the circle, from where it comes over the outline to where it goes behind it (both on the
+  // outline: on the ball, level with its middle), and the outline between them that lies inside the sphere
+  const phi = Math.atan2(w[2], v[2]);
+  const alpha = Math.acos(k);
+  const [t0, t1] = [phi - alpha, phi + alpha];
+  const [e0, e1] = [point(t0), point(t1)];
+  const a0 = Math.atan2(e0[1] - F.c[1], e0[0] - F.c[0]);
+  const a1 = Math.atan2(e1[1] - F.c[1], e1[0] - F.c[0]);
   let span = ((a0 - a1) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI); // from a1 on to a0, anticlockwise
-  if (!(norm(sub(onLimb(a1 + span / 2), S.c)) < S.r)) span -= 2 * Math.PI; // (the other way round)
-  const steps = Math.max(2, fine ? Math.ceil(Math.abs(span) / (Math.PI / 24)) : segments(F.r * scale, Math.abs(span), false, 48));
-  const arc = Array.from({ length: steps + 1 }, (_, k) => onLimb(a1 + (span * k) / steps, beyond));
-  return { d: `M${[...run, ...arc].map(screen).join('L')}Z`, evenodd: false };
+  const halfway = onLimb(a1 + span / 2);
+  if (!(norm(sub([halfway[0], halfway[1], F.c[2]], S.c)) < S.r)) span -= 2 * Math.PI; // (the other way round)
+  return { d: `M${at(e0)}${ellipseArc(t0, t1)}L${at(onLimb(a1, beyond))}${outline(a1, span)}Z`, evenodd: false };
 }
 
 // a colour (#rrggbb) mixed towards another by t
@@ -149,10 +162,10 @@ const linearOf = (hex) => rgbOf(hex).map((v) => linear(v / 255));
 // every one of them within a level of the gradient (Douglas–Peucker: the stop where the straight run between two is
 // furthest off, until none is more than a level off). Where the shading is smooth a few, round a bright spot more.
 const STOP_TOLERANCE = 2; // in sRGB levels (of 255): not to be seen
-function fewestStops(samples) {
+function fewestStops(samples, tolerance = STOP_TOLERANCE) {
   const keep = [0, samples.length - 1];
   const split = (i, j) => {
-    let [worst, at] = [STOP_TOLERANCE, -1];
+    let [worst, at] = [tolerance, -1];
     const [[ti, ci], [tj, cj]] = [samples[i], samples[j]];
     for (let k = i + 1; k < j; k++) {
       const [tk, ck] = samples[k];
@@ -195,7 +208,34 @@ function ballGradient(id, colour, count) {
 // one edge to the other) of the colours as lit, a cylinder's surface facing the viewer at its middle and turned
 // away at its edges, seen through `haze` of `behind`; each highlight colour in `over` laid over it. From `count`
 // colours.
-function stickGradient(id, { colour, haze, behind }, over, axis, from, to, count) {
+// In the stick's own frame (see stickFrame: across it from -0.5 to 0.5), so that every stick lit alike shares it: its
+// direction and haze rounded to a hundredth (not to be seen). The stops kept: turning a large model, the same ones come again and again. { id, markup }
+const stickStops = new Map();
+function stickGradient(look, over, axis, count) {
+  const quantum = 0.01;
+  const tolerance = STOP_TOLERANCE;
+  const round = (v) => Math.round(v / quantum) * quantum;
+  const [a, haze] = [unitOf(axis.map(round)), round(look.haze)];
+  const key = `${look.colour}|${look.behind}|${haze.toFixed(3)}|${over.join()}|${count}|${tolerance}|${a.map((v) => v.toFixed(3)).join()}`;
+  let made = stickStops.get(key);
+  if (!made) {
+    const id = `st${hash(key)}`;
+    made = { id, markup: `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="0" y1="-0.5" x2="0" y2="0.5">${workStickStops({ ...look, haze }, over, a, count, tolerance)}</linearGradient>` };
+    if (stickStops.size > 20000) stickStops.clear();
+    stickStops.set(key, made);
+  }
+  return made;
+}
+// A stick's frame on the page: x along it in pixels from `o` (its start), y across it in its widths (-0.5 to 0.5, on
+// its `side`'s side positive): its transform, and a page point in it
+function stickFrame(o, dir, n, w) {
+  const g = (v) => (Math.round(v * 10000) / 10000).toString();
+  return {
+    transform: `matrix(${g(dir[0])} ${g(dir[1])} ${g(n[0] * w)} ${g(n[1] * w)} ${f(o[0])} ${f(o[1])})`,
+    local: (px, py) => [(px - o[0]) * dir[0] + (py - o[1]) * dir[1], ((px - o[0]) * n[0] + (py - o[1]) * n[1]) / w],
+  };
+}
+function workStickStops({ colour, haze, behind }, over, axis, count, tolerance) {
   const side = unitOf([axis[1], -axis[0], 0]);
   const front = unitOf(sub([0, 0, 1], times(axis, axis[2])));
   const [base, tints, back] = [linearOf(colour), over.map(rgbOf), rgbOf(behind)];
@@ -204,7 +244,7 @@ function stickGradient(id, { colour, haze, behind }, over, axis, from, to, count
     const u = -1 + (2 * k) / (count - 1);
     return [k / (count - 1), lit(base, add(times(side, u), times(front, Math.sqrt(Math.max(0, 1 - u * u)))), tints, haze, back)];
   });
-  return `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${f(from[0])}" y1="${f(from[1])}" x2="${f(to[0])}" y2="${f(to[1])}">${fewestStops(samples)}</linearGradient>`;
+  return fewestStops(samples, tolerance);
 }
 
 // An element's colour in the model: as the canvas colours it, carbon grey and hydrogen white
@@ -237,12 +277,35 @@ const plainHighlight = (colour) => /^(hatch|lines|dots):(.+)$/.exec(String(colou
 // as an atom stays as it is) drawn small and near their atom, so that the skeleton shows and they still do: a small
 // ball (`radius`, in bond lengths) on a short thinner stick, `reach` out from its atom along the bond.
 const SMALL_H = { reach: 0.42, radius: 0.072, stick: 0.58 };
+// (space-filling, a small hydrogen: its sphere `radius` of its own, out on its atom's surface, its centre `out` of its
+// own radius outside it, so that it shows as a ball, not as a cap hardly out of the atom it is buried in)
+export const SMALL_SPACEFILL = { radius: 0.55, out: 0.3 };
 // `style`: 'balls' (ball and stick), 'sticks' (thick sticks, each atom only the round end of its sticks) or
 // 'spacefill' (each atom a ball as large as the atom itself, its van der Waals radius: the bonds hidden inside);
 // `hydrogens`: 'all', 'small' (as smallHydrogens) or 'none' (the model's own left out; an H drawn as an atom stays);
 // `fade`: the back of the molecule paler (a depth cue), or every atom in its full colour.
 // van der Waals radii (Å; Bondi), over a C–C bond's 1.5 Å: an atom's radius in bond lengths, for 'spacefill'
 export const VDW = { H: 1.2, C: 1.7, N: 1.55, O: 1.52, F: 1.47, P: 1.8, S: 1.8, Cl: 1.75, Br: 1.85, I: 1.98, B: 1.92, Si: 2.1, Se: 1.9 };
+// Space-filling, each label shown as one ball ({ name, atoms: [its own atom, the rest of its group] }): the room its
+// group takes, a ball round the middle of its atoms (each weighed by its size) as large as their space-filling balls
+// together, overlapping as bonded atoms do (LABEL_PACKING of their volumes). Map(its own atom -> { c, r }), r in the
+// points' units (`unit`: their bond length). So it lies among the other atoms at its depth, as large as what it stands
+// for: a tBu as large as one, behind what is nearer, not a small ball drawn over everything to stay seen.
+const LABEL_PACKING = 0.7;
+export function spacefillLabelBalls(elements, points, groups, unit = 1) {
+  const balls = new Map();
+  for (const { atoms } of groups) {
+    const volumes = atoms.map((i) => ((VDW[elements[i]] ?? 1.8) / 1.5) ** 3);
+    const total = volumes.reduce((s, v) => s + v, 0);
+    const c = [0, 1, 2].map((k) => atoms.reduce((s, i, n) => s + volumes[n] * points[i][k], 0) / total);
+    balls.set(atoms[0], { c, r: Math.cbrt(LABEL_PACKING * total) * unit });
+  }
+  return balls;
+}
+
+// A small hydrogen's distance from its atom, space-filling (in bond lengths): the atom's radius (`heavy`) and part of
+// its own (SMALL_SPACEFILL)
+export const smallSpacefillReach = (heavy) => heavy + SMALL_SPACEFILL.out * ((VDW.H ?? 1.2) / 1.5) * SMALL_SPACEFILL.radius;
 const LICORICE = 0.26; // a stick's width in 'sticks', in bond lengths
 const THROUGH = 0.6; // how opaque a highlight is: what lies behind it shows through, tinted
 
@@ -259,7 +322,7 @@ const THROUGH = 0.6; // how opaque a highlight is: what lies behind it shows thr
 // its length, in pixels }.
 function jointParts(x, y, r, sticks, fine = true) {
   const N = 2 * Math.ceil(segments(r, Math.PI, fine, 16) / 2); // (even: one point in the middle)
-  return [...sticks].sort((m, n) => m.d[2] - n.d[2]).map(({ d, stroke, half }) => {
+  return [...sticks].sort((m, n) => m.d[2] - n.d[2]).map(({ d, stroke, half, frame }) => {
     const L = Math.hypot(d[0], d[1]);
     if (L < 0.05) return ''; // (seen end on: the ball covers it)
     const side = [d[1] / L, -d[0] / L, 0];
@@ -272,7 +335,9 @@ function jointParts(x, y, r, sticks, fine = true) {
     const point = (sx, a) => {
       const h = Math.sqrt(Math.max(0, r * r - sx * sx));
       // (on its surface, from the middle: a along it, sx across, h towards the viewer)
-      return `${f(x + d[0] * a + side[0] * sx + front[0] * h)},${f(y - (d[1] * a + side[1] * sx + front[1] * h))}`;
+      // (in the stick's frame, its paint's: see stickFrame)
+      const [lx, ly] = frame.local(x + d[0] * a + side[0] * sx + front[0] * h, y - (d[1] * a + side[1] * sx + front[1] * h));
+      return `${f(lx)},${(Math.round(ly * 10000) / 10000).toString()}`;
     };
     const across = Array.from({ length: N + 1 }, (_, k) => {
       const sx = r * (-1 + (2 * k) / N);
@@ -281,12 +346,46 @@ function jointParts(x, y, r, sticks, fine = true) {
       for (const [so, fo, denom] of others) a = Math.max(a, (sx * so + h * fo) / denom);
       return point(sx, Math.min(end, a));
     });
-    return `<path d="M${[...across, point(r, end), point(-r, end)].join('L')}Z" fill="${stroke}"/>`;
+    return `<path transform="${frame.transform}" d="M${[...across, point(r, end), point(-r, end)].join('L')}Z" fill="${stroke}"/>`;
   }).join('');
 }
 
-export function stickMarkup({ elements, points: given, bonds, groups = [], marks = {}, drawn = Infinity }, scale, { dark = false, collapsed = false, smallHydrogens = false, style = 'balls', hydrogens = smallHydrogens ? 'small' : 'all', fade = true, fine = true } = {}) {
+// The drawing's marks (colours, highlights) with the atoms the model adds (the hydrogens the drawing leaves out, a
+// label's group drawn out: after the first `drawn`) marked as the drawn atom they hang on is, and the bonds between
+// them and it: a highlighted CH3 is highlighted with its hydrogens, as its label is in the drawing.
+function withAdded(marks, bonds, drawn, count) {
+  if (!(drawn < count) || !(marks.atomColour?.size || marks.atomHighlight?.size)) return marks;
+  const owner = new Map();
+  const near = Array.from({ length: count }, () => []);
+  for (const [a, b] of bonds) {
+    near[a].push(b);
+    near[b].push(a);
+  }
+  for (let i = 0; i < drawn && i < count; i++) {
+    const queue = [i];
+    while (queue.length) {
+      const k = queue.shift();
+      for (const j of near[k]) if (j >= drawn && !owner.has(j)) { owner.set(j, i); queue.push(j); }
+    }
+  }
+  const out = { ...marks, atomColour: new Map(marks.atomColour ?? []), atomHighlight: new Map(marks.atomHighlight ?? []), bondHighlight: new Map(marks.bondHighlight ?? []) };
+  for (const [j, i] of owner) {
+    if (marks.atomColour?.has(i) && !out.atomColour.has(j)) out.atomColour.set(j, marks.atomColour.get(i));
+    if (marks.atomHighlight?.has(i) && !out.atomHighlight.has(j)) out.atomHighlight.set(j, marks.atomHighlight.get(i));
+  }
+  for (const [a, b] of bonds) {
+    if (a < drawn && b < drawn) continue;
+    const i = a < drawn ? a : owner.get(a);
+    if (i === undefined || i !== (b < drawn ? b : owner.get(b)) || !marks.atomHighlight?.has(i)) continue;
+    const key = `${Math.min(a, b)}-${Math.max(a, b)}`;
+    if (!out.bondHighlight.has(key)) out.bondHighlight.set(key, marks.atomHighlight.get(i));
+  }
+  return out;
+}
+
+export function stickMarkup({ elements, points: given, bonds, groups = [], marks: drawnMarks = {}, drawn = Infinity }, scale, { dark = false, collapsed = false, smallHydrogens = false, style = 'balls', hydrogens = smallHydrogens ? 'small' : 'all', fade = true, fine = true } = {}) {
   const background = dark ? '#1f2125' : '#ffffff';
+  const marks = withAdded(drawnMarks, bonds, drawn, elements.length);
   const { byAtom } = labelColours(groups);
   const label = new Map(collapsed ? groups.map(({ name, atoms }) => [atoms[0], name]) : []); // the label's own atom: its name
   const hidden = new Set(collapsed ? groups.flatMap(({ atoms }) => atoms.slice(1)) : []);
@@ -302,7 +401,7 @@ export function stickMarkup({ elements, points: given, bonds, groups = [], marks
   const groupBond = (a, b) => (byAtom.has(a) && byAtom.has(b) && byAtom.get(a) === byAtom.get(b) ? byAtom.get(a) : null);
   const key = (a, b) => `${Math.min(a, b)}-${Math.max(a, b)}`;
   // the model's bond length (the median, hydrogens left out), so that balls and sticks fit any units
-  const lengths = bonds.filter(([a, b]) => elements[a] !== 'H' && elements[b] !== 'H')
+  const lengths = bonds.filter(([a, b, , kind]) => elements[a] !== 'H' && elements[b] !== 'H' && kind !== 'hbond')
     .map(([a, b]) => norm(sub(given[a], given[b]))).sort((p, q) => p - q);
   const unit = lengths.length ? lengths[Math.floor(lengths.length / 2)] : 1;
   // (the added hydrogens, smaller and nearer: each on the line from its atom, `reach` bond lengths out)
@@ -311,25 +410,37 @@ export function stickMarkup({ elements, points: given, bonds, groups = [], marks
   let points = given;
   if (small) {
     points = given.map((p) => p);
-    for (const [a, b] of bonds) {
+    for (const [a, b, , kind] of bonds) {
+      // (along its own bond: a hydrogen bond's stick moves nothing; space-filling, out on its atom's surface)
+      if (kind === 'hbond') continue;
       for (const [h, heavy] of [[a, b], [b, a]]) {
         if (h < drawn || elements[h] !== 'H' || elements[heavy] === 'H') continue;
         const direction = unitOf(sub(given[h], given[heavy]));
-        points[h] = add(given[heavy], times(direction, small.reach * unit));
+        const reach = style === 'spacefill' ? smallSpacefillReach(label.has(heavy) ? LABEL : (VDW[elements[heavy]] ?? 1.8) / 1.5) : small.reach;
+        points[h] = add(given[heavy], times(direction, reach * unit));
         shrunk.add(h);
       }
     }
   }
-  const radius = (i) => (shrunk.has(i) ? small.radius : label.has(i) ? LABEL
-    : style === 'spacefill' ? (VDW[elements[i]] ?? 1.8) / 1.5 : style === 'sticks' ? LICORICE / 2 : elements[i] === 'H' ? HYDROGEN : BALL) * unit;
+  // (space-filling, a label's ball the room its group takes, round its group's middle: spacefillLabelBalls)
+  const labelBalls = collapsed && style === 'spacefill' ? spacefillLabelBalls(elements, given, groups, unit) : new Map();
+  if (labelBalls.size) {
+    if (points === given) points = given.map((q) => q);
+    for (const [i, { c }] of labelBalls) points[i] = c;
+  }
+  const radius = (i) => (labelBalls.has(i) ? labelBalls.get(i).r : (shrunk.has(i) ? (style === 'spacefill' ? ((VDW.H ?? 1.2) / 1.5) * SMALL_SPACEFILL.radius : small.radius) : label.has(i) ? LABEL
+    : style === 'spacefill' ? (VDW[elements[i]] ?? 1.8) / 1.5 : style === 'sticks' ? LICORICE / 2 : elements[i] === 'H' ? HYDROGEN : BALL) * unit);
   const shown = points.map((_, i) => !hidden.has(i));
   const zs = points.filter((_, i) => shown[i]).map((p) => p[2]);
   const [near, far] = [Math.max(...zs), Math.min(...zs)];
   // (in 128ths: steps too small to see, and the same colours again as the model turns, their shading kept)
-  const back = (z) => (fade && near - far > 1e-6 ? Math.round((128 * FADE * (near - z)) / (near - far)) / 128 : 0);
+  // (fade: true as FADE, or how much paler the very back is, the drawing's Depth; false or 0: even)
+  const strength = fade === true ? FADE : Number(fade) || 0;
+  const back = (z) => (strength > 0 && near - far > 1e-6 ? Math.round((128 * strength * (near - z)) / (near - far)) / 128 : 0);
   const at = (p) => [p[0] * scale, -p[1] * scale];
   const neighbours = points.map(() => []);
-  for (const [a, b] of bonds) {
+  for (const [a, b, , kind] of bonds) {
+    if (kind === 'hbond') continue;
     neighbours[a].push(b);
     neighbours[b].push(a);
   }
@@ -365,7 +476,8 @@ export function stickMarkup({ elements, points: given, bonds, groups = [], marks
     const [p, q] = [at(pa), at(pb)];
     glow(colour, `<line x1="${f(p[0])}" y1="${f(p[1])}" x2="${f(q[0])}" y2="${f(q[1])}" stroke="${colour}" stroke-width="${f(2 * r * scale)}" stroke-linecap="round"/>`);
   }
-  for (const [colour, markup] of glows) items.push({ z: -Infinity, markup: `<g opacity="${THROUGH}">${markup}</g>` });
+  // (behind everything: under the balls drawn whole too, so that no edge between two balls lets it through)
+  const glowMarkup = [...glows].map(([colour, markup]) => `<g opacity="${THROUGH}">${markup}</g>`).join('');
   // a stick from 3D point s to e (`a`, `b` its bond's atoms): the stretches of it behind highlights' spheres' fronts,
   // by colour, as [from, to] along it (0 to 1), joined where they overlap
   const stretches = (s, e, a, b) => {
@@ -450,20 +562,12 @@ export function stickMarkup({ elements, points: given, bonds, groups = [], marks
     // holds: the same stick of the same model twice on a page shares it, two models never mix theirs)
     const axis = unitOf(sub(e, s));
     const side = unitOf([axis[1], -axis[0], 0]);
-    const [from, to] = [-1, 1].map((k) => [ss[0] + (k * side[0] * width) / 2, ss[1] - (k * side[1] * width) / 2]);
-    const where = `${f(from[0])},${f(from[1])},${f(to[0])},${f(to[1])},${f(axis[2])}`;
-    const paints = new Map();
+    const frame = stickFrame(ss, [(se[0] - ss[0]) / along, (se[1] - ss[1]) / along], [side[0], -side[1]], width);
     const count = samplesFor(width, fine, 33);
     const paint = (look, over) => {
-      const key = `${look.colour}${look.haze}${over.join('')}`;
-      let url = paints.get(key);
-      if (!url) {
-        const id = `st${hash(`${key}${where}${count}`)}`;
-        if (!gradients.has(id)) gradients.set(id, stickGradient(id, look, over, axis, from, to, count));
-        url = `url(#${id})`;
-        paints.set(key, url);
-      }
-      return url;
+      const { id, markup } = stickGradient(look, over, axis, count);
+      if (!gradients.has(id)) gradients.set(id, markup);
+      return `url(#${id})`;
     };
     const [ta, tb] = [norm(sub(s, points[a])), norm(sub(points[b], points[a]))]; // (where s is along the bond)
     const reach = norm(sub(e, s));
@@ -477,8 +581,8 @@ export function stickMarkup({ elements, points: given, bonds, groups = [], marks
     const same = coloured || own(a) === own(b);
     const halfColour = (k) => ({ colour: coloured ?? own(k ? b : a), haze: back(zAt(same ? 0.5 : k ? (1 + turnsAt) / 2 : turnsAt / 2)), behind: background });
     const line = (u, v, stroke) => {
-      const [p, q] = (forwards ? [Math.max(0, u - overlap), v] : [u, Math.min(1, v + overlap)]).map(point);
-      return `<line x1="${f(p[0])}" y1="${f(p[1])}" x2="${f(q[0])}" y2="${f(q[1])}" stroke="${stroke}" stroke-width="${f(width)}"/>`;
+      const [p, q] = forwards ? [Math.max(0, u - overlap), v] : [u, Math.min(1, v + overlap)];
+      return `<rect transform="${frame.transform}" x="${f(p * along)}" y="-0.5" width="${f((q - p) * along)}" height="1" fill="${stroke}"/>`;
     };
     // In pieces so that what lies between its ends in depth is drawn in between: as many as keep each piece within
     // an eighth of a bond in depth (a stick across the page one piece, one going straight back eight); a dashed one
@@ -508,8 +612,8 @@ export function stickMarkup({ elements, points: given, bonds, groups = [], marks
         // (in 'sticks', its ends at its atoms' joints, as wide as their balls: see jointParts)
         if (style === 'sticks' && !dashed) {
           const half = (norm(sub(e, s)) * scale) / 2;
-          if (u === 0 && Math.abs(width / 2 - radius(a) * scale) < 1e-6) joints.set(a, [...(joints.get(a) ?? []), { d: axis, stroke, half }]);
-          if (v === 1 && Math.abs(width / 2 - radius(b) * scale) < 1e-6) joints.set(b, [...(joints.get(b) ?? []), { d: times(axis, -1), stroke, half }]);
+          if (u === 0 && Math.abs(width / 2 - radius(a) * scale) < 1e-6) joints.set(a, [...(joints.get(a) ?? []), { d: axis, stroke, half, frame }]);
+          if (v === 1 && Math.abs(width / 2 - radius(b) * scale) < 1e-6) joints.set(b, [...(joints.get(b) ?? []), { d: times(axis, -1), stroke, half, frame }]);
         }
       }
       items.push({ z, markup });
@@ -530,7 +634,8 @@ export function stickMarkup({ elements, points: given, bonds, groups = [], marks
     const lines = kind ? 1 : Math.max(1, Math.min(3, Math.round(order)));
     const toSmall = shrunk.has(a) || shrunk.has(b);
     if (lines === 1) {
-      stick(s, e, a, b, (kind === 'dative' ? 0.6 : 1) * (toSmall ? small.stick : 1) * (style === 'sticks' ? LICORICE : STICK) * unit * scale, kind === 'partial', drawnColour);
+      // (a coordination bond thinner, a partial one dashed, a hydrogen bond dashed and thinner still)
+      stick(s, e, a, b, (kind === 'dative' ? 0.6 : kind === 'hbond' ? 0.45 : 1) * (toSmall ? small.stick : 1) * (style === 'sticks' ? LICORICE : STICK) * unit * scale, kind === 'partial' || kind === 'hbond', drawnColour);
       continue;
     }
     // the sticks of a double or triple bond side by side: in the plane of a neighbour, unless that plane is seen
@@ -565,6 +670,46 @@ export function stickMarkup({ elements, points: given, bonds, groups = [], marks
     }
     return shapes.length ? shapes.join('') : null;
   };
+  // Space-filling, a label's name: on top of the model, where its ball shows, in the middle of the largest round space
+  // of it no nearer ball covers (its disc sampled: a point is seen where no other ball's front is nearer there), as
+  // large as fits there; none where hardly anything of the ball shows. { x, y, room } in the points' units, or null.
+  const poleOf = (i) => {
+    const [cx, cy] = points[i];
+    const r = radius(i);
+    const n = fine ? 26 : 20;
+    const frontAt = (j, x, y) => {
+      const d2 = radius(j) ** 2 - (x - points[j][0]) ** 2 - (y - points[j][1]) ** 2;
+      return d2 > 0 ? points[j][2] + Math.sqrt(d2) : -Infinity;
+    };
+    const others = order.filter((j) => j !== i && Math.hypot(points[j][0] - cx, points[j][1] - cy) < radius(j) + r);
+    const seen = [];
+    const covered = [];
+    for (let a = 0; a <= n; a++) {
+      for (let b = 0; b <= n; b++) {
+        const [x, y] = [cx - r + (2 * r * a) / n, cy - r + (2 * r * b) / n];
+        if (Math.hypot(x - cx, y - cy) > r) continue;
+        const own = frontAt(i, x, y);
+        (others.some((j) => frontAt(j, x, y) > own) ? covered : seen).push([x, y]);
+      }
+    }
+    // (not the one roomiest sample, which jumps from one to the next as the model turns, but the middle of all of
+    // them weighed by their room, the roomiest by far the most, and their room so weighed: it moves smoothly)
+    let [sx, sy, sroom, sw] = [0, 0, 0, 0];
+    for (const [x, y] of seen) {
+      let room = r - Math.hypot(x - cx, y - cy);
+      for (const [hx, hy] of covered) room = Math.min(room, Math.hypot(x - hx, y - hy));
+      if (room <= 0) continue;
+      const w = room ** 4;
+      sx += w * x;
+      sy += w * y;
+      sroom += w * room;
+      sw += w;
+    }
+    if (!sw) return null;
+    const best = { x: sx / sw, y: sy / sw, room: sroom / sw };
+    return best.room > 0.2 * r ? best : null;
+  };
+  const under = []; // (space-filling: the balls whole, under the exact ones)
   points.forEach((p, i) => {
     if (hidden.has(i)) return;
     const [x, y] = at(p);
@@ -578,6 +723,10 @@ export function stickMarkup({ elements, points: given, bonds, groups = [], marks
     const id = `ball${own(i).slice(1)}${fine ? '' : `n${count}`}`;
     if (!gradients.has(id)) gradients.set(id, ballGradient(id, own(i), count));
     const hazy = (radius) => (haze ? `<circle cx="${f(x)}" cy="${f(y)}" r="${f(radius)}" fill="${background}" opacity="${+haze.toFixed(3)}"/>` : '');
+    // (space-filling: each ball first drawn whole, back to front, under the balls cut exactly where others are in
+    // front of them: where the smoothing of a cut edge would let something through, a thin light line of the page
+    // seen on a white one, the ball behind shows instead)
+    if (style === 'spacefill') under.push({ z: p[2], markup: `<circle cx="${f(x)}" cy="${f(y)}" r="${f(r)}" fill="url(#${id})"/>${hazy(r)}` });
     // seen through highlights' spheres (its own too: it is inside it): where a sphere's front is nearer than its own,
     // tinted (seeThrough), each colour's parts together (where tube spheres overlap, no darker)
     const tints = new Map();
@@ -587,36 +736,45 @@ export function stickMarkup({ elements, points: given, bonds, groups = [], marks
     }
     const tinted = [...tints].map(([colour, shapes]) => {
       const id3 = `ht${hash(`${x},${y},${r},${shapes}`)}`;
-      gradients.set(id3, `<mask id="${id3}" maskUnits="userSpaceOnUse" x="${f(x - r - 3)}" y="${f(y - r - 3)}" width="${f(2 * r + 6)}" height="${f(2 * r + 6)}">${shapes}</mask>`);
+      // (opened: what is thinner than two pixels, a rim along the edge of a tint, which read as a stray line, taken
+      // off, the rest as it was)
+      if (style === 'spacefill') gradients.set('tintOpen', '<filter id="tintOpen" x="-5%" y="-5%" width="110%" height="110%"><feMorphology operator="erode" radius="1"/><feMorphology operator="dilate" radius="1"/></filter>');
+      gradients.set(id3, `<mask id="${id3}" maskUnits="userSpaceOnUse" x="${f(x - r - 3)}" y="${f(y - r - 3)}" width="${f(2 * r + 6)}" height="${f(2 * r + 6)}">${style === 'spacefill' ? `<g filter="url(#tintOpen)">${shapes}</g>` : shapes}</mask>`);
       // (the ball again over its tinted part, the highlight over it: solid, so that it doesn't darken where a stick's
       // tinted end lies over it)
       return `<g mask="url(#${id3})"><circle cx="${f(x)}" cy="${f(y)}" r="${f(r)}" fill="url(#${id})"/>${hazy(r)}<circle cx="${f(x)}" cy="${f(y)}" r="${f(r + 0.5)}" fill="${colour}" opacity="${THROUGH}"/></g>`;
     }).join('');
     // its name on it, as large as fits
-    const name = () => {
+    const name = (tx = x, ty = y, room = r) => {
       const text = label.get(i);
-      const size = Math.min(r * 0.95, (2.6 * r) / Math.max(2, text.length));
-      return `<text x="${f(x)}" y="${f(y + size * 0.36)}" font-size="${f(size)}" font-weight="700" text-anchor="middle" fill="#ffffff" stroke="${mix(colour, '#000000', 0.45)}" stroke-width="${f(size * 0.12)}" paint-order="stroke">${text.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</text>`;
+      const size = Math.min(room * 0.95, (2.6 * room) / Math.max(2, text.length));
+      return `<text x="${f(tx)}" y="${f(ty + size * 0.36)}" font-size="${f(size)}" font-weight="700" text-anchor="middle" fill="#ffffff" stroke="${mix(colour, '#000000', 0.45)}" stroke-width="${f(size * 0.12)}" paint-order="stroke">${text.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</text>`;
     };
     // (in 'sticks' a ball is the rounded joint of its sticks, as wide as they are, at the depth of
     // its front, so that it caps their ends there, a stick coming towards the viewer not showing its cut end across it)
     const joint = style === 'sticks';
     if (style === 'spacefill') {
+      // (a label's ball at its depth as any other; its name over the model, where the ball shows: poleOf)
+      if (label.has(i)) {
+        const pole = poleOf(i);
+        if (pole) items.push({ z: Infinity, markup: name(...at([pole.x, pole.y]), pole.room * scale) });
+      }
       // (masked where a ball drawn before it is in front of it: see frontOf; the mask's id from what it holds, so
       // that the same model twice on a page shares it and two models never mix theirs)
       const hidden = frontOf(i);
       if (hidden) {
         const id2 = `sfm${hash(hidden)}`;
         gradients.set(id2, `<mask id="${id2}" maskUnits="userSpaceOnUse" x="${f(x - r - 2)}" y="${f(y - r - 2)}" width="${f(2 * r + 4)}" height="${f(2 * r + 4)}"><circle cx="${f(x)}" cy="${f(y)}" r="${f(r + 2)}" fill="#fff"/>${hidden}</mask>`);
-        items.push({ z: p[2], markup: `<g mask="url(#${id2})"><circle cx="${f(x)}" cy="${f(y)}" r="${f(r)}" fill="url(#${id})"/>${hazy(r)}${tinted}${label.has(i) ? name() : ''}</g>` });
+        items.push({ z: p[2], markup: `<g mask="url(#${id2})"><circle cx="${f(x)}" cy="${f(y)}" r="${f(r)}" fill="url(#${id})"/>${hazy(r)}${tinted}${label.has(i) && style !== 'spacefill' ? name() : ''}</g>` });
         return;
       }
     }
-    const ball = `<circle cx="${f(x)}" cy="${f(y)}" r="${f(r)}" fill="url(#${id})"/>${hazy(r)}${tinted}${label.has(i) ? name() : ''}`;
+    const ball = `<circle cx="${f(x)}" cy="${f(y)}" r="${f(r)}" fill="url(#${id})"/>${hazy(r)}${tinted}${label.has(i) && style !== 'spacefill' ? name() : ''}`;
     items.push({ z: p[2] + (joint ? radius(i) : 0), markup: ball + (joint ? jointParts(x, y, r, joints.get(i) ?? [], fine) : '') });
   });
   items.sort((p, q) => p.z - q.z);
-  return `<defs>${[...gradients.values()].join('')}</defs>${items.map((item) => item.markup).join('')}`;
+  under.sort((p, q) => p.z - q.z);
+  return `<defs>${[...gradients.values()].join('')}</defs>${glowMarkup}${under.map((item) => item.markup).join('')}${items.map((item) => item.markup).join('')}`;
 }
 
 // The stick model as a picture file: an SVG of its own, as large as it needs (its balls, halos and a margin),

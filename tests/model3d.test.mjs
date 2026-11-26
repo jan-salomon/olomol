@@ -140,7 +140,11 @@ test('a joint of the sticks style as it is: two sticks at right angles meet on t
   // a carbon with sticks right (x) and up (y), in the page's plane; drawn 100 px to a bond
   const model = { elements: ['C', 'C', 'C'], points: [[0, 0, 0], [1, 0, 0], [0, 1, 0]], bonds: [[0, 1, 1], [0, 2, 1]] };
   const markup = stickMarkup(model, 100, { style: 'sticks', fade: false });
-  const parts = [...markup.matchAll(/<path d="M([^"]*)Z" fill="url\(#st/g)].map((m) => m[1].split('L').map((pt) => pt.split(',').map(Number)));
+  // (each in its stick's frame: back on the page through its transform)
+  const parts = [...markup.matchAll(/<path transform="matrix\(([^)]*)\)" d="M([^"]*)Z" fill="url\(#st/g)].map((m) => {
+    const [a, b, c, d, e, f] = m[1].split(' ').map(Number);
+    return m[2].split('L').map((pt) => pt.split(',').map(Number)).map(([x, y]) => [a * x + c * y + e, b * x + d * y + f]);
+  });
   // the middle joint's two parts (each through the middle, where the two sticks and the ball meet)
   const middle = parts.filter((part) => part.some(([x, y]) => Math.hypot(x, y) < 0.02));
   assert.equal(middle.length, 2, 'each stick its part of the joint');
@@ -197,4 +201,13 @@ test('a 3D model\'s fingerprint is what the drawing means: flipped (its wedges s
   const dot = rel[0] * ux + rel[1] * uy;
   [d3.x, d3.y] = [B.x + 2 * dot * ux - rel[0], B.y + 2 * dot * uy - rel[1]];
   assert.equal(outOfDate(doc, item), true, 'cis made trans');
+});
+
+test("a 3D model's hydrogen bonds stay hydrogen bonds in an .olom file", () => {
+  const doc = emptyDoc();
+  const ids = [addAtom(doc, 0, 0, 'O').id, addAtom(doc, 3, 0, 'O').id];
+  addModel(doc, 5, 0, { atoms: ids, model: { elements: ['O', 'H', 'O'], points: [[0, 0, 0], [0.62, 0, 0], [1.85, 0, 0]], bonds: [[0, 1, 1, null], [1, 2, 1, 'hbond']], groups: [], drawn: 2 }, signature: null });
+  const { doc: back } = readOlom(writeOlom(doc));
+  const [model] = [...back.models.values()];
+  assert.deepEqual(model.model.bonds.map((b) => b[3]), [null, 'hbond']);
 });

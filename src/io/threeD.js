@@ -5,7 +5,7 @@ import { countedBody, progress } from './download.js';
 import { getRDKit, layoutOf } from './rdkit.js';
 import { readMol } from './readMol.js';
 import { conformersXyz, sameStereo, xyzMolfile } from './xyz.js';
-import { conformerAtoms, moleculeIn3D } from '../layout/conformer.js';
+import { conformerAtoms, minimised, moleculeIn3D } from '../layout/conformer.js';
 import { asDrawn, buildComplex, hasMetal } from '../layout/threeD.js';
 import { t } from '../i18n/i18n.js';
 
@@ -70,7 +70,8 @@ function startWorker() {
     if (data.error) job?.reject(new Error(data.error));
     else if ('made' in data) job?.resolve(data.made);
     else if ('complex' in data) job?.resolve(data.complex);
-    else job?.resolve(data.points && Object.assign(data.points, { energy: data.energy, hydrogens: data.hydrogens ?? [] }));
+    else if ('minimised' in data) job?.resolve(data.minimised);
+    else job?.resolve(data.points && Object.assign(data.points, { energy: data.energy, hydrogens: data.hydrogens ?? [], angstrom: data.angstrom ?? null }));
     next(slot);
   };
   worker.onerror = (event) => {
@@ -158,6 +159,11 @@ export const complexIn3D = ({ elements, points, links, molfile, lonePairs, hydro
   const molecule = { elements, points, links, molfile, lonePairs, hydrogens };
   return inWorker({ complex: molecule }, () => openChemLib().then((OCL) => buildComplex(molecule, { OCL })), group);
 };
+
+// A molecule or complex (a 3D molfile, its hydrogens atoms, in Å) minimised by MMFF94s+ in a worker: { points, energy }
+// or null (conformer.js's minimised)
+export const minimisedIn3D = (molfile, group = null) => inWorker({ minimise: molfile },
+  () => openChemLib().then((OCL) => minimised(OCL, molfile)), group);
 
 // A try for a file in a worker (see conformerAtoms): the atoms with their hydrogens, or null.
 const atomsIn3D = (input, seed, group = null) => inWorker({ input, seed },

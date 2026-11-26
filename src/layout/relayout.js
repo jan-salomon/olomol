@@ -3,6 +3,9 @@
 // never the molecule: every candidate is checked by RDKit canonical SMILES
 // (stereo included) against the molecule as drawn, and dropped if it
 // differs. Lone pairs and curved arrows follow, being tied to their atoms.
+import { relaxed } from './scene3d.js';
+import { hydrogenBonded2D } from './hbonds2d.js';
+import { shortenedEnds } from './shape3d.js';
 import { electronsByAtom } from '../chem/valence.js';
 import { readMol } from '../io/readMol.js';
 import { indigoClean, indigoLayout } from '../io/indigo.js';
@@ -18,7 +21,7 @@ import { faceOf, hybridIn3D, planeNormals, uprightOnPage } from './orbitals3D.js
 import { gridTurn, layoutProblems, rmsdAfterRotation, turnedPoints } from './geometry.js';
 import { keepHandedness, parseMolfile } from './molfile.js';
 import { templateLayout } from './ringTemplates.js';
-import { asDrawn, buildComplex, drawingOfModel, hasMetal, molfile3D, transitionDrawing, views } from './threeD.js';
+import { asDrawn, bestRotation, buildComplex, drawingOfModel, hasMetal, molfile3D, transitionDrawing, views } from './threeD.js';
 import { stereoFits } from '../io/xyz.js';
 import { complexIn3D, conformerBatch, conformerIn3D, openChemLib, stopConformers } from '../io/threeD.js';
 import { labelAtom } from './complex3D.js';
@@ -80,9 +83,15 @@ export function model3D(job, molecule) {
       }
       // (a transition state with a five-bonded centre, SN2, is one too: buildComplex finds it, UFF builds it on a
       // trigonal bipyramid, the bonds forming and breaking axial)
-      if (!complex && molecule.links.some((l) => l.kind === 'partial' || l.kind === 'hbond')) return { reason: t('partial or hydrogen bonds outside a transition state or a metal complex') };
+      if (!complex && molecule.links.some((l) => l.kind === 'partial')) return { reason: t('partial bonds outside a transition state or a metal complex') };
+      // hydrogen bonds within the molecule: the conformer that makes them best (hydrogenBondsOff); between molecules
+      // (an acid's dimer, a base pair) each is built on its own and they are put together (scene3d.js)
+      const inside = (i) => i >= 0 && i < molecule.elements.length;
+      const hbonds = molecule.links.filter((l) => l.kind === 'hbond' && inside(l.a) && inside(l.b));
+      if (!complex && hbonds.length && apart(molecule)) return { reason: t('hydrogen bonds between molecules: each molecule is built on its own') };
       let points = complex?.points;
       let full = null; // the conformer's every atom (its hydrogens and groups drawn out after the molecule's own)
+      let angstrom = null; // (its unit in Å, where known: the conformer's mean bond)
       let conformationLost = false; // no conformer with the drawn conformation found: another one
       if (!points) {
         try {
@@ -97,7 +106,7 @@ export function model3D(job, molecule) {
           const seeds = conformation?.checks.length ? MORE_SEEDS : SEEDS;
           let unshaped = null;
           const large = molecule.elements.length > LARGE;
-          const wanted = large ? 2 : 4;
+          const wanted = large ? 2 : hbonds.length ? 8 : 4; // (more to choose from where a hydrogen bond is to be made)
           const found = [];
           // the tries in workers (a large molecule takes a second or two), as many at once as there are workers,
           // taken in order, not as they finish: RDKit's result for a seed is the same in every browser and
@@ -126,7 +135,7 @@ export function model3D(job, molecule) {
               if (gone || job.cancelled?.()) return { reason: 'cancelled' };
               if (error) throw error;
               if (tried) {
-                const mirrored = Object.assign(tried.map(([x, y, z]) => [x, y, -z]), { energy: tried.energy, hydrogens: (tried.hydrogens ?? []).map(([x, y, z]) => [x, y, -z]) }); // every centre the other way round
+                const mirrored = Object.assign(tried.map(([x, y, z]) => [x, y, -z]), { energy: tried.energy, hydrogens: (tried.hydrogens ?? []).map(([x, y, z]) => [x, y, -z]), angstrom: tried.angstrom }); // every centre the other way round
                 const right = [tried, mirrored].filter(shaped).find(fits);
                 if (right) found.push({ points: right, energy: tried.energy ?? Infinity });
                 else if (conformation && (!unshaped || (tried.energy ?? Infinity) < unshaped.energy)) {
@@ -146,8 +155,11 @@ export function model3D(job, molecule) {
             conformationLost = true;
           }
           if (!found.length) return { reason: t('no 3D structure with the drawn R/S and E/Z') };
-          const chosen = found.reduce((best, f) => (f.energy < best.energy ? f : best)).points;
+          // the lowest energy; with hydrogen bonds drawn, those that make them best first (within a tenth of a bond)
+          const off = (f) => (hbonds.length ? Math.round(hydrogenBondsOff(molecule, f.points, f.points.angstrom ?? 1.54) * 10) : 0);
+          const chosen = found.reduce((best, f) => (off(f) < off(best) || (off(f) === off(best) && f.energy < best.energy) ? f : best)).points;
           full = [...chosen, ...(chosen.hydrogens ?? [])];
+          angstrom = chosen.angstrom ?? null;
           points = chosen.slice(0, molecule.atomIds.length);
           // no force field types (P with five bonds): built round that atom by VSEPR, if there is one; else as generated (boron)
           if (found[0].energy === Infinity) {
@@ -171,15 +183,169 @@ export function model3D(job, molecule) {
       }
       if (drawnOut) full = drawnOut.map(([x, y, z]) => [x, y, mirrored ? -z : z]);
       const atoms = modelAtoms(molecule, points, full, complex?.points === undefined ? null : complex.hydrogens, mirrored);
+      const labels3D = readMolfile(molecule.molfile).atoms; // (each atom's charge, for the force field)
+      // (a hydrogen bond's hydrogen the model added, on an OH or NH: turned to point at its acceptor)
+      if (hbonds.length) towardAcceptors(atoms, molecule.elements.length, hbonds.map((l) => [l.a, l.b]));
+      // (and then minimised by the force field from there: the hydrogen bond as MMFF94s+ has it, not as turned)
+      if (hbonds.length && !complex) {
+        const own = molecule.elements.length;
+        const charges = atoms.elements.map((_, i) => (i < own ? labels3D[i]?.charge ?? 0 : 0));
+        const scale = (angstrom ?? 1.45) / 1.54;
+        const minimisedPoints = await relaxed({ elements: atoms.elements, base: atoms.points.map((p) => p.map((v) => v * scale)), bonds: atoms.bonds }, charges);
+        if (minimisedPoints) {
+          atoms.points = minimisedPoints.map((p) => p.map((v) => v / scale));
+          points = atoms.points.slice(0, own);
+        }
+      }
+      if (hbonds.length) pointHydrogenBonds(atoms);
       // a Newman projection of a chain: its back turned to the dihedral drawn (gauche, eclipsed), the hydrogens with it
       if (!complex && molecule.conformation?.sets.length) {
         setTorsions(molecule.conformation, atoms.points, atoms.bonds);
         points = atoms.points.slice(0, molecule.elements.length);
       }
-      return { points, pairs: molecule.links.map((l) => [l.a, l.b]), complex, metal: complex?.metal ?? null, axial: complex?.axial ?? null, atoms, conformationLost };
+      return { points, pairs: molecule.links.map((l) => [l.a, l.b]), complex, metal: complex?.metal ?? null, axial: complex?.axial ?? null, atoms, conformationLost, angstrom };
     })());
   }
   return job.model3D.get(molecule);
+}
+
+// --- hydrogen bonds in 3D ---
+
+export const HBOND = { hydrogen: 1.9 / 1.54, heavy: 2.85 / 1.54 }; // H···A and D···A, in bond lengths (C–C, 1.54 Å)
+
+// Are the molecule's atoms more than one molecule once its hydrogen bonds are left out (a dimer held by them)?
+function apart(molecule) {
+  const n = molecule.elements.length;
+  const seen = new Set([0]);
+  const queue = [0];
+  while (queue.length) {
+    const i = queue.shift();
+    for (const l of molecule.links) {
+      if (l.kind === 'hbond' || (l.a !== i && l.b !== i)) continue;
+      const j = l.a === i ? l.b : l.a;
+      if (!seen.has(j)) { seen.add(j); queue.push(j); }
+    }
+  }
+  return seen.size < n;
+}
+
+// How far a conformer's points (the molecule's atoms, in its bonds of `angstrom` Å) are from making its hydrogen bonds: each one
+// too long by how much, squared (H···A from a hydrogen drawn as an atom, else donor···acceptor)
+export function hydrogenBondsOff(molecule, points, angstrom = 1.54) {
+  const scale = 1.54 / angstrom; // (the targets are in C–C bonds; these points in bonds of `angstrom` Å)
+  let off = 0;
+  for (const l of molecule.links) {
+    if (l.kind !== 'hbond' || !points[l.a] || !points[l.b]) continue;
+    const hydrogen = molecule.elements[l.a] === 'H' || molecule.elements[l.b] === 'H';
+    const d = Math.hypot(...points[l.a].map((v, q) => v - points[l.b][q]));
+    off += Math.max(0, d - (hydrogen ? HBOND.hydrogen : HBOND.heavy) * scale) ** 2;
+  }
+  return off;
+}
+
+// A stick model's added hydrogens (after the first `own`) on an OH or NH donor of a hydrogen bond ([a, b]: the atoms
+// it joins) turned round the donor's bond to the rest of the molecule until one points at the acceptor
+export function towardAcceptors(atoms, own, pairs) {
+  const { points, bonds, elements } = atoms;
+  const near = points.map(() => []);
+  for (const [a, b, , kind] of bonds) {
+    if (kind === 'hbond') continue;
+    near[a].push(b);
+    near[b].push(a);
+  }
+  for (const [a, b] of pairs) {
+    for (const [donor, acceptor] of [[a, b], [b, a]]) {
+      if (elements[donor] === 'H' || !points[acceptor]) continue;
+      const hs = near[donor].filter((j) => j >= own && elements[j] === 'H');
+      const heavy = near[donor].filter((j) => elements[j] !== 'H');
+      if (!hs.length || heavy.length !== 1) continue;
+      // (about the axis from its neighbour through the donor: the angle that brings a hydrogen nearest the acceptor)
+      const [o, x] = [points[heavy[0]], points[donor]];
+      const axis = x.map((v, q) => v - o[q]);
+      const length = Math.hypot(...axis) || 1;
+      const u = axis.map((v) => v / length);
+      const spun = (p, angle) => {
+        const v = p.map((w, q) => w - x[q]);
+        const [c, s] = [Math.cos(angle), Math.sin(angle)];
+        const along = u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+        const cross = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+        return v.map((w, q) => x[q] + w * c + cross[q] * s + u[q] * along * (1 - c));
+      };
+      let best = { angle: 0, d: Infinity };
+      for (let k = 0; k < 72; k++) {
+        const angle = (k * Math.PI) / 36;
+        const d = Math.min(...hs.map((h) => Math.hypot(...spun(points[h], angle).map((v, q) => v - points[acceptor][q]))));
+        if (d < best.d) best = { angle, d };
+      }
+      for (const h of hs) points[h] = spun(points[h], best.angle);
+    }
+  }
+}
+
+// A stick model's hydrogen bonds drawn between heavy atoms each as a stick from the donor's hydrogen, H···A, as books
+// draw them: whichever hydrogen of either end is nearest the other end, where the atoms are now (after the force
+// field: which molecule gives the hydrogen is its, known only then). Once only, on the bonds as drawn.
+export function pointHydrogenBonds(atoms) {
+  const { points, bonds, elements } = atoms;
+  const near = points.map(() => []);
+  for (const [a, b, , kind] of bonds) {
+    if (kind === 'hbond') continue;
+    near[a].push(b);
+    near[b].push(a);
+  }
+  for (const bond of bonds) {
+    if (bond[3] !== 'hbond') continue;
+    let best = null;
+    for (const [donor, acceptor] of [[bond[0], bond[1]], [bond[1], bond[0]]]) {
+      if (elements[donor] === 'H' || elements[acceptor] === 'H') continue;
+      for (const h of near[donor].filter((j) => elements[j] === 'H')) {
+        const d = Math.hypot(...points[h].map((v, q) => v - points[acceptor][q]));
+        if (!best || d < best.d) best = { d, h, acceptor };
+      }
+    }
+    const heavy = Math.hypot(...points[bond[0]].map((v, q) => v - points[bond[1]][q]));
+    if (best && best.d < heavy - 0.3) [bond[0], bond[1]] = [best.h, best.acceptor];
+  }
+}
+
+// A 3D model as built, or its mirror image, whichever lies better on `reference` ([atom index, [x, y, z]]: where the
+// molecule's atoms were in 3D, in an earlier model of it or a drawing from a 3D view): a molecule whose handedness
+// only its shape says (a helicene's helix, an atropisomer's twist: no R/S or E/Z to check it by) comes out of the
+// conformer search either way round, and an Update or Turn in 3D would turn it into the other one. The mirror image
+// only where it is still the same molecule: one with no R/S (a mirror keeps every E/Z and turns every R into S); not a
+// complex (its Λ/Δ).
+// Has the molecule (its molfile, labels as "A" with their alias) an R or S centre? (unsure: yes)
+function hasCentres(RDKit, molfile) {
+  const mol = RDKit.get_mol(molfile, JSON.stringify({ removeHs: true }));
+  if (!mol) return true;
+  try {
+    return (JSON.parse(mol.get_stereo_tags()).CIP_atoms ?? []).some((entry) => !String(entry.at(-1)).includes('?'));
+  } catch {
+    return true;
+  } finally {
+    mol.delete();
+  }
+}
+
+export function handedLike(job, molecule, model, reference) {
+  if (!model.points || model.complex || reference.length < 4 || hasCentres(job.RDKit, molecule.sidedMolfile ?? molecule.molfile)) return model;
+  const mirror = (points) => points.map(([x, y, z]) => [x, y, -z]);
+  const centred = (points) => {
+    const middle = [0, 1, 2].map((q) => points.reduce((sum, p) => sum + p[q], 0) / points.length);
+    const moved = points.map((p) => p.map((v, q) => v - middle[q]));
+    const size = Math.sqrt(moved.reduce((sum, p) => sum + p[0] ** 2 + p[1] ** 2 + p[2] ** 2, 0) / moved.length) || 1;
+    return moved.map((p) => p.map((v) => v / size));
+  };
+  const target = centred(reference.map(([, p]) => p));
+  // (how far the points lie from the reference, turned onto it as well as they can be; sizes made the same)
+  const off = (points) => {
+    const own = centred(reference.map(([k]) => points[k]));
+    const r = bestRotation(own, target);
+    return own.reduce((sum, p, i) => sum + r.reduce((s, row, q) => s + (row[0] * p[0] + row[1] * p[1] + row[2] * p[2] - target[i][q]) ** 2, 0), 0);
+  };
+  const flipped = mirror(model.points);
+  if (off(flipped) >= 0.8 * off(model.points)) return model; // (as built, unless the mirror image is clearly closer)
+  return { ...model, points: flipped, atoms: model.atoms && { ...model.atoms, points: mirror(model.atoms.points) } };
 }
 
 // A 3D model's every atom, for showing it as it is (a stick model): { elements, points, bonds: [[a, b]] }, the
@@ -194,7 +360,8 @@ function modelAtoms(molecule, points, full, hydrogens, mirrored) {
   const elements = molecule.elements.map((el, i) => (el === '*' ? labelAtom(labels[i]?.alias, labels[i]?.charge ?? 0) : el));
   const all = points.map((p) => [...p]);
   // [a, b, order, kind]: double and triple bonds shown as such, a coordination bond (dative) and a partial one their own way
-  const bonds = molecule.links.filter((l) => l.kind !== 'hbond').map((l) => [l.a, l.b, l.order ?? 1, l.kind ?? null]);
+  // (a hydrogen bond too: a dashed stick, the model's shape not held by it)
+  const bonds = molecule.links.map((l) => [l.a, l.b, l.order ?? 1, l.kind ?? null]);
   if (full && full.length > own) {
     // the molfile the conformer was made from: its atoms (the molecule's, then a label's groups) and bonds
     const source = (molecule.full3D?.for3D ?? molecule.molfileFor3D ?? molecule.molfile).split('\n');
@@ -571,7 +738,8 @@ async function drawnOutFor3D(doc, molecule) {
 export function describeMolecule(doc, members, electrons = electronsByAtom(doc)) {
   const { molfile, atomIds } = writeMolfile(doc, members);
   const atomSet = new Set(atomIds);
-  const bonds = [...doc.bonds.values()].filter((b) => atomSet.has(b.a) && b.kind !== 'link');
+  // (both ends in it: a hydrogen bond to another molecule is the scene's, scene3d.js)
+  const bonds = [...doc.bonds.values()].filter((b) => atomSet.has(b.a) && atomSet.has(b.b) && b.kind !== 'link');
   return {
     atomIds,
     bondIds: bonds.map((b) => b.id),
@@ -675,6 +843,8 @@ function stereoTags(RDKit, molfile) {
   const mol = readMol(RDKit, molfile);
   try {
     return new Map(JSON.parse(mol.get_stereo_tags()).CIP_atoms.filter(([, label]) => /^\([RSrs]\)$/.test(label)));
+  } catch {
+    return new Map(); // (RDKit's labelling gave up: a large molecule)
   } finally {
     mol.delete();
   }
@@ -776,6 +946,8 @@ export function placed(molecule, drawing) {
 // crosses over itself. An atom that moves is no longer in a Fischer projection.
 export function putDrawing(doc, molecule, drawing) {
   const moved = new Set();
+  // (an end atom drawn further out than seen: how long its bond is seen, for the shape read back: shape3d.js)
+  const shortened = drawing.points3 ? shortenedEnds(drawing.points3, drawing.points, molecule.links) : null;
   molecule.atomIds.forEach((id, k) => {
     const atom = doc.atoms.get(id);
     const [x, y] = drawing.points[k];
@@ -784,6 +956,11 @@ export function putDrawing(doc, molecule, drawing) {
       delete atom.projection;
     }
     [atom.x, atom.y] = [x, y];
+    // (and from 3D its depth, towards the viewer: the mist, scene.js, and with where it is the shape turned on from)
+    if (drawing.depth) atom.z = Math.round(drawing.depth[k] * 1000) / 1000;
+    else if (moved.has(id)) delete atom.z;
+    if (shortened?.has(k)) atom.seenLength = shortened.get(k);
+    else if (drawing.depth || moved.has(id)) delete atom.seenLength;
   });
   molecule.bondIds.forEach((id, k) => {
     const bond = doc.bonds.get(id);
@@ -1009,10 +1186,15 @@ export async function runEngines(ed, job, onUpdate, cancelled) {
       } else {
         for (const [i, r] of results.entries()) if (!found(r)) results[i] = asResult(await engine.fallback(job, job.molecules[i].layoutMolfile, job.molecules[i]));
         let drawings = results.map((r, i) => (r.inPlace ? r.drawing : r.drawing ? placed(job.molecules[i], r.drawing) : fromMolfile(job.molecules[i], r.molfile)));
+        // molecules held by hydrogen bonds (a dimer, a base pair): put together along them (the engines lay them out anyhow)
+        if (!engine.part) drawings = drawings.map((d, i) => ({ ...d, points: hydrogenBonded2D(d.points, job.molecules[i], d.stereo ?? []) }));
         // a whole molecule's drawing lined up with the page: turned by up to 15° so that the most bonds lie on the
         // 30° grid (a part redrawn stays as it fits onto the rest; a view of a 3D model keeps the view chosen for it,
         // an octahedron's axis up)
         if (!engine.part && !engine.view) drawings = drawings.map((d, i) => ({ ...d, points: turnedPoints(d.points, gridTurn(d.points, job.molecules[i].pairs)) }));
+        // (and, turned about its centroid or put together along hydrogen bonds, where the molecule was again: the middle
+        // of its box where that one's was, so that Redraw after Redraw doesn't walk it across the page)
+        if (!engine.part) drawings = drawings.map((d, i) => (results[i].inPlace ? d : placed(job.molecules[i], d)));
         const candidate = { id: engine.label, label: engine.label, part: engine.part, rule: engine.rule, detail: [...new Set(results.map((r) => r.detail).filter(Boolean))].join(', '), drawings };
         // the check: the molecule, drawn this way, must still be the same molecule
         let copy = withCandidate(base, job, candidate);
@@ -1078,10 +1260,15 @@ export function applyCandidate(ed, job, candidate) {
         const atom = doc.atoms.get(id);
         Object.assign(atom, { x: copy.atoms.get(id).x, y: copy.atoms.get(id).y });
         if (!copy.atoms.get(id).projection) delete atom.projection;
+        if (typeof copy.atoms.get(id).z === 'number') atom.z = copy.atoms.get(id).z;
+        else delete atom.z;
+        if (copy.atoms.get(id).seenLength) atom.seenLength = copy.atoms.get(id).seenLength;
+        else delete atom.seenLength;
       }
       for (const id of molecule.bondIds) {
         const { a, b, stereo, z } = copy.bonds.get(id);
         Object.assign(doc.bonds.get(id), { a, b, stereo });
+        delete doc.bonds.get(id).sawhorse; // (drawn anew: no longer a sawhorse projection)
         if (z === undefined) delete doc.bonds.get(id).z;
         else doc.bonds.get(id).z = z;
       }
