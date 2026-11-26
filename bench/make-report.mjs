@@ -15,7 +15,7 @@ const findings = new URL('FINDINGS.md', HERE);
 const DATA = new URL('report/data/', HERE);
 const CHUNK = 200;
 // the benchmarks in the order the report shows them (each a results file and a view)
-const ORDER = ['b1', 'b2a', 'b2b', 'b2c', 'b2d', 'b3', 'b4', 'b5', 'b6', 'xredraw'];
+const ORDER = ['b1', 'b2a', 'b2b', 'b2c', 'b2d', 'b3', 'b4', 'b5', 'b6', 'b7', 'xredraw'];
 
 rmSync(DATA, { recursive: true, force: true });
 mkdirSync(DATA, { recursive: true });

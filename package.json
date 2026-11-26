@@ -29,6 +29,7 @@
     "bench:b5": "node --import ./bench/lib/setup.mjs bench/b5-conformations.mjs",
     "bench:b2d": "node --import ./bench/lib/setup.mjs bench/b2d-fischer.mjs",
     "bench:b6": "node --import ./bench/lib/setup.mjs bench/b6-canonical.mjs",
+    "bench:b7": "node --import ./bench/lib/setup.mjs bench/b7-roundtrips.mjs",
     "bench:report": "node bench/make-report.mjs",
     "report:other-programs": "node scripts/other-programs-report.mjs",
     "manual:web": "node scripts/manual-web.mjs"

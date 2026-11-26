@@ -3,7 +3,7 @@
 import { execFileSync } from 'node:child_process';
 
 const started = Date.now();
-for (const script of ['b1-valence.mjs', 'b2-projections.mjs', 'b2d-fischer.mjs', 'b5-conformations.mjs', 'b3-redraw.mjs', 'b4-arrows.mjs', 'b6-canonical.mjs']) {
+for (const script of ['b1-valence.mjs', 'b2-projections.mjs', 'b2d-fischer.mjs', 'b5-conformations.mjs', 'b3-redraw.mjs', 'b4-arrows.mjs', 'b6-canonical.mjs', 'b7-roundtrips.mjs']) {
   const t = Date.now();
   console.log(`\n=== ${script}`);
   execFileSync('node', ['--import', './bench/lib/setup.mjs', `bench/${script}`], { stdio: 'inherit', cwd: new URL('../', import.meta.url) });

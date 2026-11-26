@@ -3825,5 +3825,243 @@
     "differentInChrome": []
    }
   }
+ },
+ "b7": {
+  "title": "B7: projection round trips",
+  "environment": {
+   "olomol": "0.6.0",
+   "commit": "378753ed0bc76188f35b8e1093b9eab1403edd22",
+   "commitShort": "378753e",
+   "commitDate": "2026-11-23T20:53:54+01:00",
+   "branch": "newman",
+   "srcChanged": true,
+   "tag": null,
+   "date": "2026-11-24T12:31:54.135Z",
+   "node": "v24.22.0",
+   "chrome": "154.0.8037.97",
+   "playwright": "1.64.1",
+   "rdkitJs": "2026.9.1",
+   "rdkitCore": "2026.09.1",
+   "meganeRdkit": "0.1.0",
+   "indigo": "1.46.0",
+   "openchemlib": "9.25.1",
+   "vite": "8.3.4",
+   "machine": {
+    "cpu": "AMD Ryzen AI 7 350 w/ Radeon 860M",
+    "cores": 16,
+    "ramGB": 31,
+    "os": "Linux 7.2.8-200.fc44.x86_64 (linux x64)"
+   }
+  },
+  "seconds": 157.2,
+  "summary": {
+   "paths": {
+    "chain": 330,
+    "ring": 170
+   },
+   "molecules": 470,
+   "looked": 3930,
+   "pasteProblems": 0,
+   "stepsDone": 4486,
+   "stepsRefused": 354,
+   "changed": {
+    "k": 0,
+    "n": 4486,
+    "p": 0,
+    "lo": 0,
+    "hi": 0.0008555889681020333
+   },
+   "pathsWithAChange": 0,
+   "steps": {
+    "chain.hDrawn": {
+     "n": 330,
+     "same": 330,
+     "refused": 0,
+     "changed": 0,
+     "reasons": {}
+    },
+    "chain.hHidden": {
+     "n": 330,
+     "same": 330,
+     "refused": 0,
+     "changed": 0,
+     "reasons": {}
+    },
+    "chain.newman": {
+     "n": 330,
+     "same": 302,
+     "refused": 28,
+     "changed": 0,
+     "reasons": {
+      "ringEnd": 11,
+      "ring": 12,
+      "stereo": 5
+     }
+    },
+    "chain.otherSide": {
+     "n": 330,
+     "same": 302,
+     "refused": 28,
+     "changed": 0,
+     "reasons": {
+      "notNewman": 28
+     }
+    },
+    "chain.turned1": {
+     "n": 330,
+     "same": 302,
+     "refused": 28,
+     "changed": 0,
+     "reasons": {
+      "noTurn": 28
+     }
+    },
+    "chain.turned2": {
+     "n": 330,
+     "same": 302,
+     "refused": 28,
+     "changed": 0,
+     "reasons": {
+      "noTurn": 28
+     }
+    },
+    "chain.turned3": {
+     "n": 330,
+     "same": 302,
+     "refused": 28,
+     "changed": 0,
+     "reasons": {
+      "noTurn": 28
+     }
+    },
+    "chain.sawhorse": {
+     "n": 330,
+     "same": 302,
+     "refused": 28,
+     "changed": 0,
+     "reasons": {
+      "ringEnd": 11,
+      "ring": 12,
+      "stereo": 5
+     }
+    },
+    "chain.newmanAgain": {
+     "n": 330,
+     "same": 302,
+     "refused": 28,
+     "changed": 0,
+     "reasons": {
+      "ringEnd": 11,
+      "ring": 12,
+      "stereo": 5
+     }
+    },
+    "ring.hDrawn": {
+     "n": 170,
+     "same": 170,
+     "refused": 0,
+     "changed": 0,
+     "reasons": {}
+    },
+    "ring.hHidden": {
+     "n": 170,
+     "same": 170,
+     "refused": 0,
+     "changed": 0,
+     "reasons": {}
+    },
+    "ring.chair": {
+     "n": 170,
+     "same": 155,
+     "refused": 15,
+     "changed": 0,
+     "reasons": {
+      "fused": 12,
+      "stereo": 3
+     }
+    },
+    "ring.ringFlip": {
+     "n": 170,
+     "same": 155,
+     "refused": 15,
+     "changed": 0,
+     "reasons": {
+      "bonds": 8,
+      "shape": 7
+     }
+    },
+    "ring.chairTurn": {
+     "n": 170,
+     "same": 155,
+     "refused": 15,
+     "changed": 0,
+     "reasons": {
+      "bonds": 8,
+      "shape": 7
+     }
+    },
+    "ring.turnOver": {
+     "n": 170,
+     "same": 170,
+     "refused": 0,
+     "changed": 0,
+     "reasons": {}
+    },
+    "ring.ringNewman": {
+     "n": 170,
+     "same": 155,
+     "refused": 15,
+     "changed": 0,
+     "reasons": {
+      "ring": 15
+     }
+    },
+    "ring.haworth": {
+     "n": 170,
+     "same": 147,
+     "refused": 23,
+     "changed": 0,
+     "reasons": {
+      "fused": 3,
+      "stereo": 17,
+      "double": 3
+     }
+    },
+    "ring.haworthTurn": {
+     "n": 170,
+     "same": 141,
+     "refused": 29,
+     "changed": 0,
+     "reasons": {
+      "fused": 3,
+      "notHaworth": 17,
+      "stereo": 6,
+      "double": 3
+     }
+    },
+    "ring.haworthOver": {
+     "n": 170,
+     "same": 147,
+     "refused": 23,
+     "changed": 0,
+     "reasons": {
+      "fused": 3,
+      "notHaworth": 17,
+      "double": 3
+     }
+    },
+    "ring.flat": {
+     "n": 170,
+     "same": 147,
+     "refused": 23,
+     "changed": 0,
+     "reasons": {
+      "fused": 3,
+      "stereo": 17,
+      "double": 3
+     }
+    }
+   }
+  }
  }
 }

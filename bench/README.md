@@ -8,7 +8,7 @@ olomol's own code. Every case can be looked at in an HTML report.
 
 ```
 npm run bench          # every benchmark, then the report
-npm run bench:b1       # one benchmark (b1 … b5, b2d, b6)
+npm run bench:b1       # one benchmark (b1 … b5, b2d, b6, b7)
 npm run bench:report   # the report again from the saved results, nothing rerun
 ```
 
@@ -434,3 +434,24 @@ what was written, and the step's string unchanged.
 bridge's `get('canonicalForms')` in Chrome: an `<olomol-editor>`
 (public/embed.js) in a page, the step `set()` as .olom, the round trip
 (median of 9 after 2); the Chrome string compared with Node's.
+
+## B7: projection round trips
+
+**Claim:** the tools that draw a molecule anew (the Newman projection, the sawhorse, the chair and its ring flip,
+turn and turn-over, the Haworth projection and its turns, Draw the H) never change the molecule: each either draws
+the same stereoisomer or refuses and says why, whatever came before it.
+
+**Data:** molecules from B1's ChEMBL sample in a seeded order (20261124), those with every stereocentre given, at
+most 60 heavy atoms, one compound, and a chain bond (a single C–C bond outside rings, both ends with three groups,
+one end a stereocentre) or a six-membered ring of single bonds, not fused, with a stereocentre in it: 500 such
+paths. Each is pasted as olomol pastes a SMILES (its own drawing, with wedges); one whose pasted drawing already
+isn't the truth is left out and counted (a paste problem, not a projection's).
+
+**Paths:** a chain bond: H drawn → H hidden → Newman projection → seen from the other side → the back turned to
+three angles → sawhorse → Newman projection again. A ring: H drawn → H hidden → chair → ring flip → turned a third
+→ turned over → the chair seen along a ring bond (a branch) → Haworth → turned one place → turned over → flat
+again. Each step from the last one that kept the molecule, calling the functions the tools and panel buttons call.
+
+**Truth and verdict:** ChEMBL's SMILES, canonicalised by RDKit, against olomol's own SMILES of each step's drawing:
+the same, refused (with olomol's reason), or changed. A change is a silent error.
+
