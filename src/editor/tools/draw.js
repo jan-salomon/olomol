@@ -60,9 +60,9 @@ function finishPull(ed, g) {
 export const bond = {
   cursor: 'crosshair',
   hover(ed, point, hit, same) {
-    // (without an element: only the hover halo changes, when it does; with Shift, the bond it would add)
+    // (without an element: on an atom the bond a click would add, see-through, as with one; Shift: on its other side)
     if (ed.tool.el) atom.hover(ed, point, hit);
-    else if (ed.shiftHeld && hit?.kind === 'atom') showSprout(ed, hit.id, true);
+    else if (hit?.kind === 'atom') showSprout(ed, hit.id, ed.shiftHeld);
     else if (ed.preview) {
       ed.preview = null;
       ed.emit();
@@ -184,7 +184,7 @@ export const chain = {
       ed.checkpoint();
       g.started = true;
       g.fromNew = g.hit?.kind !== 'atom';
-      g.from = g.fromNew ? addAtom(ed.doc, g.start[0], g.start[1]).id : g.hit.id;
+      g.from = g.fromNew ? addAtom(ed.doc, g.start[0], g.start[1], ed.tool.el ?? 'C').id : g.hit.id;
       g.added = [];
     }
     deleteObjects(ed.doc, g.added);
@@ -196,8 +196,9 @@ export const chain = {
     const points = (fit(options[0]) <= fit(options[1])) !== Boolean(g.shift) ? options[0] : options[1];
     g.added = [];
     let previous = g.from;
+    // (the tool's element: Z after N, a chain of nitrogens)
     for (const [x, y] of points) {
-      const next = addAtom(ed.doc, x, y);
+      const next = addAtom(ed.doc, x, y, ed.tool.el ?? 'C');
       const b = addBond(ed.doc, previous, next.id);
       g.added.push(next.id, b.id);
       previous = next.id;

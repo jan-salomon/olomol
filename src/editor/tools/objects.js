@@ -6,6 +6,7 @@ import { fragments } from '../../model/graph.js';
 import { bracketBox } from '../../render/scene.js';
 import { rectOf } from './shared.js';
 import { atomOfHit } from './select.js';
+import { idsInRect } from '../hit.js';
 
 // --- molecules kept together (K⁺, K⁺ and SiF6²⁻ as one for a grid) ---
 
@@ -59,13 +60,22 @@ export const bracket = {
     }
     bracketAtoms(ed, fragments(ed.doc).find((members) => members.includes(start)));
   },
+  // a box dragged: brackets round the atoms it takes, as the Select tool's box would take them (lit while dragging;
+  // fitted round them and moving with them, as round a selection with K); taking none, brackets of the box's size
   drag(ed, g) {
-    ed.preview = { kind: 'rect', ...rectOf(g.start, g.point) };
+    const box = rectOf(g.start, g.point);
+    const taken = idsInRect(ed.scene, box).filter((id) => ed.doc.atoms.has(id) || ed.doc.bonds.has(id));
+    ed.preview = { kind: 'rect', ...box, taking: taken };
     ed.emit();
   },
   dragEnd(ed, g) {
     ed.preview = null;
     const box = rectOf(g.start, g.point);
+    const atoms = idsInRect(ed.scene, box).filter((id) => ed.doc.atoms.has(id));
+    if (atoms.length) {
+      bracketAtoms(ed, atoms);
+      return;
+    }
     if (box.x2 - box.x1 < 0.3 || box.y2 - box.y1 < 0.3) {
       ed.emit();
       return;

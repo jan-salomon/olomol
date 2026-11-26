@@ -292,6 +292,8 @@ export default async function run() {
   await paste('CCO');
   await state(() => olomol.selectAll());
   await page.getByTestId('draw-h').click();
+  // (drawn once RDKit has checked them: a moment later)
+  await page.waitForFunction(() => olomol.doc.atoms.size === 9, null, { timeout: 30_000 }).catch(() => {});
   check((await counts()).atoms === 9 && canonical(await state(() => window.olomolTest.molfile()), { removeHs: true }) === canonical('CCO'), `"Draw the H": ethanol with its six H drawn, the same molecule (${(await counts()).atoms} atoms)`);
   await page.getByTestId('draw-h').click();
   check((await counts()).atoms === 3, '"Hide drawn H": back to three atoms');
@@ -891,5 +893,53 @@ export default async function run() {
     check(changes && new Set(seen.slice(1)).size === 3 && seen[3] === seen[0] && auto && back[0] === null && back[1] === seen[0],
       `a double bond's second line: each click of the panel's button moves it (${seen.join(' → ')}), through all three places; Auto back to the program's choice (${back[1]})`);
     await state(() => olomol.setTool({ name: 'select' }));
+  }
+  // --- Space tapped: the select tool, again: the lasso; an atom dragged near a bond's length on a 30° step lands there,
+  // with Alt not, and dragged far it goes where it is dragged ---
+  {
+    await clear();
+    await paste('CCCC');
+    await page.waitForTimeout(1000);
+    await state(() => olomol.setTool({ name: 'bond', order: 1 }));
+    await page.mouse.move(700, 420);
+    await page.keyboard.press('Space');
+    const first = await state(() => JSON.stringify(olomol.tool));
+    await page.keyboard.press('Space');
+    const second = await state(() => JSON.stringify(olomol.tool));
+    check(first === '{"name":"select"}' && second === '{"name":"select","lasso":true}', `Space tapped: the select tool (${first}), again: the lasso (${second})`);
+    await state(() => { olomol.setTool({ name: 'select' }); olomol.clearSelection(); });
+    const end = await state(() => {
+      const d = olomol.doc;
+      const e = [...d.atoms.values()].find((a) => [...d.bonds.values()].filter((b) => b.a === a.id || b.b === a.id).length === 1);
+      const b = [...d.bonds.values()].find((x) => x.a === e.id || x.b === e.id);
+      const n = d.atoms.get(b.a === e.id ? b.b : b.a);
+      const free = [...Array(12).keys()].map((k) => k * Math.PI / 6).find((a) => [...d.atoms.values()].every((x) => x.id === e.id || Math.hypot(x.x - n.x - Math.cos(a), x.y - n.y - Math.sin(a)) > 0.8));
+      return { id: e.id, x: e.x, y: e.y, nx: n.x, ny: n.y, free };
+    });
+    const bondNow = () => state((e) => { const a = olomol.doc.atoms.get(e.id); return [Math.hypot(a.x - e.nx, a.y - e.ny), Math.atan2(a.y - e.ny, a.x - e.nx)]; }, end);
+    const near = [end.nx + 1.03 * Math.cos(end.free) + 0.02, end.ny + 1.03 * Math.sin(end.free) - 0.03];
+    const drag = async (to, alt) => {
+      const [[x1, y1], [x2, y2]] = [await screen([end.x, end.y]), await screen(to)];
+      if (alt) await page.keyboard.down('Alt');
+      await page.mouse.move(x1, y1);
+      await page.mouse.down();
+      await page.mouse.move(x2, y2, { steps: 8 });
+      const mid = await state(() => olomol.preview?.kind ?? null);
+      const [midL, midA] = await bondNow();
+      await page.mouse.up();
+      if (alt) await page.keyboard.up('Alt');
+      await page.waitForTimeout(150);
+      return { mid, midL, midA };
+    };
+    const during = await drag(near, false);
+    const [snapL, snapA] = await bondNow();
+    await page.keyboard.press('Control+z');
+    await drag(near, true);
+    const [altL, altA] = await bondNow();
+    await page.keyboard.press('Control+z');
+    await drag([end.nx + 2.2, end.ny + 0.9], false);
+    const [farL] = await bondNow();
+    check(Math.abs(during.midA - end.free) > 0.005 && during.mid === 'lines' && Math.abs(snapL - 1) < 1e-6 && Math.abs(snapA - end.free) < 1e-3 && Math.abs(altA - end.free) > 0.005 && farL > 2,
+      `an atom dragged near a bond's length on a 30° step: where dragged while dragging (${(during.midA * 180 / Math.PI).toFixed(1)}°, the target shown: ${during.mid}), there on letting go (${snapL.toFixed(3)}, ${(snapA * 180 / Math.PI).toFixed(1)}°); with Alt where let go (${altL.toFixed(3)}, ${(altA * 180 / Math.PI).toFixed(1)}°); far: where dragged (${farL.toFixed(2)})`);
   }
 }

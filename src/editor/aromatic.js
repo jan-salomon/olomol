@@ -73,3 +73,21 @@ export async function kekulize(ed) {
     }
   });
 }
+
+// The other Kekulé structure of a ring (Shift+2 over one of its bonds): the bonds of the smallest ring through
+// `bondId` that alternate single and double (an even ring, plain bonds: no wedge, no other kind, not drawn
+// delocalized) swapped, single for double; each ring atom keeps its one double bond there, so its valence. In
+// naphthalene one ring's swap gives another of its three. Returns the ring's bond ids, or null (no such ring).
+export function otherKekule(doc, ringsOf, bondId) {
+  const bond = doc.bonds.get(bondId);
+  if (!bond) return null;
+  const between = (p, q) => [...doc.bonds.values()].find((b) => (b.a === p && b.b === q) || (b.a === q && b.b === p));
+  const rings = [...ringsOf(doc).values()].filter((r) => r.includes(bond.a) && r.includes(bond.b)).sort((p, q) => p.length - q.length);
+  for (const ring of rings) {
+    if (ring.length % 2) continue;
+    const bonds = ring.map((id, k) => between(id, ring[(k + 1) % ring.length]));
+    if (!bonds.includes(bond) || bonds.some((b) => !b || b.kind || b.delocalized || b.stereo || ![1, 2].includes(b.order))) continue;
+    if (bonds.every((b, k) => b.order !== bonds[(k + 1) % bonds.length].order)) return bonds.map((b) => b.id);
+  }
+  return null;
+}

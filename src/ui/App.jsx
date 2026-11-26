@@ -302,6 +302,7 @@ export default function App() {
   useEffect(() => {
     const onKey = (e) => {
       if (e.key === 'Shift') editor.setShift(true);
+      if (e.key === 'Alt') editor.setAlt(true);
       if (e.key === 'Control' || e.key === 'Meta') editor.setCtrl(true);
       if (typing() || editor.editing || dialogOpen.current || editor.question || editor.nameRequest) return; // (a dialog holds ids of what is drawn: Delete, Ctrl+Z behind it would pull them away)
       // showing: the keys step through the drawings (or leave); none of the drawing's keys
@@ -309,10 +310,11 @@ export default function App() {
         if (showRef.current.key(e) || !(e.ctrlKey || e.metaKey)) e.preventDefault();
         return;
       }
-      if (handleKey(editor, e, { fit, help: () => setDialog('keys'), fromName: () => searchField.current?.focus(), templates: () => setDialog('templates') })) e.preventDefault();
+      if (handleKey(editor, e, { fit, help: () => setDialog('keys'), fromName: () => searchField.current?.focus(), templates: () => setDialog('templates'), redraw: () => setDialog('layout'), turn3d: () => setDialog('turn3d') })) e.preventDefault();
     };
     const onKeyUp = (e) => {
       if (e.key === 'Shift') editor.setShift(false);
+      if (e.key === 'Alt') editor.setAlt(false);
       if (e.key === 'Control' || e.key === 'Meta') editor.setCtrl(false);
     };
     const onBlur = () => editor.setCtrl(false); // (Ctrl let go in another window)

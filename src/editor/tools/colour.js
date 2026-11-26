@@ -19,7 +19,8 @@ export function paintObjects(ed, ids, color) {
 export function highlightObjects(ed, ids, color) {
   const targets = new Set();
   for (const id of ids) {
-    if (ed.doc.atoms.has(id)) targets.add(id);
+    // (a text too: a rounded box of the colour behind it)
+    if (ed.doc.atoms.has(id) || ed.doc.texts.has(id)) targets.add(id);
     const bond = ed.doc.bonds.get(id);
     if (bond) [bond.id, bond.a, bond.b].forEach((x) => targets.add(x));
   }
@@ -72,7 +73,7 @@ export function fillRing(ed, point, color) {
   return true;
 }
 
-// The highlighter: click or box atoms and bonds, or click inside a ring to
+// The highlighter: click or box atoms, bonds and texts, or click inside a ring to
 // fill it; a highlighted one clicked again with the same colour loses it.
 // Without a colour (null) it takes highlights and fills away.
 export const highlight = {
@@ -82,7 +83,7 @@ export const highlight = {
       fillRing(ed, g.start, ed.tool.color);
       return;
     }
-    if (g.hit?.kind !== 'atom' && g.hit?.kind !== 'bond') return;
+    if (!['atom', 'bond', 'text'].includes(g.hit?.kind)) return;
     const object = getObject(ed.doc, g.hit.id);
     highlightObjects(ed, [g.hit.id], object.highlight === ed.tool.color ? null : ed.tool.color);
   },

@@ -224,6 +224,9 @@ export async function newTab(ed, { always = false } = {}) {
   if (ed.keeping === 'pending') await keepDrawing(ed);
   checkUnsaved(ed);
   const own = fresh();
+  // (in the style of the drawing it was made from, its own: its sizes, charges, lone pairs, depth; drawn in one style,
+  // the next drawing too, not the one for new drawings, which a drawing that says none follows)
+  if (ed.doc.style) own.doc.style = structuredClone(ed.doc.style);
   claim(own.drawingId); // (a new drawing: no other window has it, so not waited for)
   const at = ed.tabs.findIndex((tab) => tab.id === ed.drawingId);
   const front = ed.tabs[at];

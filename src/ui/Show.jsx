@@ -31,6 +31,7 @@ export function useShow(editor) {
   const start = async () => {
     editor.select([]);
     editor.setTool({ name: 'select' });
+    editor.clearShownTurns();
     views.current = new Map();
     editor.showing = true;
     setShowing(true);
@@ -58,6 +59,13 @@ export function useShow(editor) {
     }
     if (full.current && document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
     full.current = false;
+    // (the models turned while showing: as drawn again; presenting changes nothing)
+    editor.clearShownTurns();
+    editor.emit();
+  };
+  // the 3D models of the drawing shown turned back as drawn (R)
+  const asDrawn = () => {
+    editor.clearShownTurns(editor.drawingId);
     editor.emit();
   };
   const step = async (k) => {
@@ -72,6 +80,7 @@ export function useShow(editor) {
     const steps = { ArrowRight: 1, ArrowDown: 1, PageDown: 1, ' ': 1, Enter: 1, ArrowLeft: -1, ArrowUp: -1, PageUp: -1, Backspace: -1, Home: 'first', End: 'last' };
     if (e.key === 'Escape') stop();
     else if (e.key in steps) step(steps[e.key]);
+    else if ((e.key === 'r' || e.key === 'R') && !e.ctrlKey && !e.metaKey && !e.altKey) asDrawn();
     else return false;
     return true;
   };
@@ -92,7 +101,7 @@ export function useShow(editor) {
       document.removeEventListener('fullscreenchange', screen);
     };
   }, [showing]);
-  return { showing, start, stop, step, key };
+  return { showing, start, stop, step, key, asDrawn };
 }
 
 // The small bar at the bottom while showing: there at first and while the mouse moves
@@ -119,6 +128,9 @@ export function ShowBar({ editor, show }) {
       {many && <button type="button" className="btn" title={t('The drawing before (←)')} aria-label={t('The drawing before (←)')} disabled={at <= 0} onClick={() => show.step(-1)} data-testid="show-back">{icons.chevron}</button>}
       <span className="where">{many && <b>{at + 1} / {editor.tabs.length}</b>}{shownTitle(editor.title)}</span>
       {many && <button type="button" className="btn next" title={t('The next drawing (→, Page Down, Space)')} aria-label={t('The next drawing (→, Page Down, Space)')} disabled={at >= editor.tabs.length - 1} onClick={() => show.step(1)} data-testid="show-next">{icons.chevron}</button>}
+      {editor.hasShownTurns() && (
+        <button type="button" className="btn" title={t('The 3D models as drawn again (R)')} aria-label={t('The 3D models as drawn again (R)')} onClick={show.asDrawn} data-testid="show-as-drawn">{icons.undo}</button>
+      )}
       <span className="sep" />
       <button type="button" className="btn" title={t('Back to drawing (Esc)')} aria-label={t('Back to drawing (Esc)')} onClick={show.stop} data-testid="show-stop">{icons.close}</button>
     </div>
