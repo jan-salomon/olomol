@@ -124,7 +124,7 @@ for (const [lang, page] of Object.entries(PAGES)) {
 <link rel="canonical" href="${SITE}${PAGES[lang].out.replace(/^public\//, '')}">
 ${Object.keys(PAGES).map((code) => `<link rel="alternate" hreflang="${code}" href="${SITE}${PAGES[code].out.replace(/^public\//, '')}">`).join('\n')}
 <link rel="alternate" hreflang="x-default" href="${SITE}manual.html">
-<link rel="icon" href="${page.root}favicon.ico" sizes="any">
+<link rel="icon" href="${page.root}favicon.ico" sizes="16x16 32x32 48x48 64x64 128x128 256x256">
 <link rel="icon" href="${page.root}icons/icon.svg" type="image/svg+xml">
 <style>
 ${CSS}
