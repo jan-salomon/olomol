@@ -8,71 +8,381 @@
 // to where they go (an atom, a bond's two atoms, the two atoms of a new bond), the tail bonded to its head, what kind
 // of end each is in their isotopes; then RDKit's canonical SMILES of the whole, which numbers a graph the same
 // whatever its symmetry. Not a molecule anyone could make (a carbon with five neighbours): read without RDKit's
-// checks, written as it stands. A hydrogen drawn as an atom that no arrow uses is left out, as implicit ones are
-// (for each arrow alone: one that arrow doesn't use).
+// checks, written as it stands. What goes into the graph:
+// - each atom with its element, charge, unpaired electrons, isotope and its number of H (olomol's count, an H count
+//   set by hand included: a carbene's CH2 is no CH4), as its atom map number with its stereo class (below);
+// - a hydrogen drawn as an atom that no arrow uses is left out, as implicit ones are (for each arrow alone: one that
+//   arrow doesn't use);
+// - abbreviations olomol can draw out (Ph, OMe, CO2Et) drawn out first, an arrow on the label then on the group's
+//   atom; other labels (R, Nu, X) a dummy atom with a mass of its own from its text;
+// - bonds by order; a partial bond (forming, breaking), a hydrogen bond and a dative bond (from its donor) each an
+//   atom of its own between their two atoms, so none is a plain bond; an aromatic ring system (RDKit's) whose
+//   bonds no arrow starts or ends on with aromatic bonds, either Kekulé structure the same; one an arrow uses as drawn.
 //
-// Stereo: equivalent means equivalent as drawn in 3D, not only as a graph. Where a molecule has stereo drawn (wedges,
-// a chair, a Newman or Fischer projection) or a double bond, each of its atoms gets a class: RDKit's isomeric SMILES
-// of the molecule with that atom alone labelled, or of its mirror image if that one comes first. Atoms of one class
-// are interchangeable (the three H of a methyl; C2's and C6's axial H of a bromocyclohexane chair, mirror images of
-// each other); others are not (C2's axial H, anti to an axial Br, and its equatorial one). The classes, ranked, go
-// into the graph with each atom (as its atom map number). Stereo not drawn doesn't count: the two H of a CH2 next to a flat-drawn centre
-// stay alike. (A bare cyclohexane chair's axial and equatorial H are alike too: a conformation, not a configuration.)
+// Stereo: equivalent means equivalent as drawn in 3D, not only as a graph. In a molecule with stereo drawn (wedges,
+// a chair, a Newman or Fischer projection) or a double bond, each atom gets a class: RDKit's isomeric SMILES of the
+// molecule with that atom alone labelled. Atoms of one class are interchangeable (the three H of a methyl); others
+// not (C2's axial H, anti to an axial Br, and its equatorial one). The classes count only where the stereo says
+// something: the molecule has stereo of its own (a stereocentre, an E/Z double bond, cis/trans on a ring), or its
+// classes tell apart atoms in the graph alike (a chair's axial and equatorial H) and the step has such an atom in
+// it (an atom no H; an H an arrow uses, or one drawn with a charge or isotope), its sibling H counted drawn or not.
+// So a wedge that tells nothing apart (t-BuBr drawn with wedges, the Br of 2-bromopropane wedged) changes nothing,
+// and a chair's conformation counts only where an arrow uses a ring H. A Newman projection's conformation counts
+// where it tells apart groups on one carbon that are alike otherwise: t-BuBr seen along a C–CH3 bond, the H anti to
+// Br another than the two gauche ones (each group's relations, anti, gauche, anticlinal or eclipsed, to the other
+// carbon's groups, so however the drawing is turned); with no such H in the step, the projection is t-BuBr as any
+// other drawing of it. Stereo not drawn doesn't count: the two H
+// of a CH2 next to a flat-drawn centre stay alike.
+// Mirror images: the whole step's string is the first of its own and its mirror image's (every molecule mirrored at
+// once): the same step drawn on an enantiomer the same string; atoms that are mirror images of each other in an
+// achiral molecule (C2's and C6's axial H of a bromocyclohexane chair) alike; but (R)-acid with (R)-amine not
+// (R)-acid with (S)-amine. Next to a molecule chiral as drawn (wedges; a wiggly bond's centre is no configuration)
+// that an arrow of the form uses, mirror-image atoms drawn with stereo are two answers: the pro-R and the pro-S H
+// of ethanol's CH2 drawn with a wedge and a hashed wedge, taken by (S)-1-phenylethylamine. Drawn flat, the H stay
+// alike, and so do they next to an achiral base, a racemic one drawn wiggly, or a chiral bystander no arrow uses.
 //
 // canonicalForms(doc, RDKit, sides) → { step, curvedArrows, products }; sides: { step, products }, atom ids (sides.js):
 //   step: the step's molecules (before the reaction arrow; all, without one) with every curved arrow;
 //   curvedArrows: each arrow alone on them (in get('curvedArrows') order), to say which arrows are right whatever the others;
 //   products: the molecules after the reaction arrow as canonical SMILES (RDKit's, sorted, joined by "."), or null.
 // (RDKit and the sides given: this works in Node too, for the tests)
-import { writeMolfile } from '../io/molfile.js';
+import { readMolfile, writeMolfile } from '../io/molfile.js';
 import { fragments } from '../model/graph.js';
 import { bondsByAtom } from '../model/doc.js';
 import { electronsOf } from '../chem/valence.js';
 import { atomicNumber } from '../chem/elements.js';
 import { formulaOf, formulaText } from '../chem/formula.js';
+import { abbreviationOf } from '../chem/abbreviations.js';
+import { drawOutWith, expandable, groupKey } from '../editor/groups.js';
+import { drawHydrogensIn } from '../editor/hydrogens.js';
+import { dihedralBetween, endOnBonds, groupsAround } from '../chem/newman.js';
 import { arrowsOf } from './arrows.js';
 
 const TAIL = 'Lv'; // (elements no drawing has)
 const HEAD = 'Ts';
+const BOND = 'Og'; // (a partial, hydrogen or dative bond's atom)
 const FROM = { lonePair: 1, unpairedElectron: 2, bond: 3, orbital: 4 };
 const TO = { atom: 1, bond: 2, newBond: 3, orbital: 4 };
+const KIND = { partial: 1, hbond: 2, dative: 3 };
 
-// an abbreviation or label (Ph, OMe, Nu) as an atom of its own kind: a dummy, its isotope from its text
-const labelIsotope = (text) => 1 + ([...text].reduce((h, c) => (h * 31 + c.codePointAt(0)) >>> 0, 7) % 900);
+const fnv = (text) => [...text].reduce((h, c) => Math.imul(h ^ c.codePointAt(0), 16777619) >>> 0, 2166136261);
+// a label (R, Nu, X) as a dummy atom (R#) of its own kind: its mass from its text, 1000…64999 (no isotope has one;
+// RDKit keeps 16 bits of it), and where its atom map isn't taken, a second number from its text as that
+const labelMass = (text) => 1000 + (fnv(text) % 64000);
+const labelMap = (text) => 1 + (fnv(`label ${text}`) % 2000000000);
 
 const pad = (value, width) => String(value).padStart(width);
+const pairKey = (a, b) => (a < b ? `${a}-${b}` : `${b}-${a}`);
 
 const LABEL = 900; // (an isotope no atom has: the one atom told apart)
 
-// Each atom's stereo class in its molecule (above): Map id -> rank (1, 2, …), the ranks in the order of the classes'
-// strings, so the same for every drawing of the molecule; none for molecules without stereo or RDKit couldn't read
-function stereoKeys(doc, ids, RDKit) {
-  const inStep = new Set(ids);
-  const keyed = new Map(); // id -> its key
-  for (const members of fragments(doc)) {
-    if (!members.every((id) => inStep.has(id))) continue;
-    // (only molecules with stereo drawn or a double bond: in the rest, symmetry is the graph's, which the canonical
-    // SMILES already numbers)
-    let lines;
+// A V2000 molfile (writeMolfile's) as V3000, every group label (R, Nu; an atom list) a dummy atom with a mass and
+// atom map from its text, so that a canonical SMILES tells labels apart ([12345*:678]); all else as it was
+// (charges, unpaired electrons, isotopes, valences, atom maps, wedges)
+function labelsWeighed(molfile) {
+  const lines = molfile.split('\n');
+  const count = parseInt(lines[3].slice(0, 3), 10);
+  const bondCount = parseInt(lines[3].slice(3, 6), 10);
+  const atoms = lines.slice(4, 4 + count).map((line) => ({
+    xyz: [line.slice(0, 10), line.slice(10, 20), line.slice(20, 30)].map((v) => v.trim()),
+    el: line.slice(31, 34).trim(),
+    valence: parseInt(line.slice(48, 51), 10) || 0,
+    map: parseInt(line.slice(60, 63), 10) || 0,
+    props: {},
+    alias: null,
+  }));
+  const bonds = lines.slice(4 + count, 4 + count + bondCount).map((line) => [3, 6, 9, 12].map((end) => parseInt(line.slice(end - 3, end), 10) || 0));
+  for (let k = 4 + count + bondCount; k < lines.length; k++) {
+    const line = lines[k];
+    const property = /^M {2}(CHG|RAD|ISO)/.exec(line);
+    if (property) {
+      const n = parseInt(line.slice(6, 9), 10);
+      for (let i = 0; i < n; i++) atoms[parseInt(line.slice(9 + 8 * i, 13 + 8 * i), 10) - 1].props[property[1]] = parseInt(line.slice(13 + 8 * i, 17 + 8 * i), 10);
+    } else if (line.startsWith('A  ')) atoms[parseInt(line.slice(3), 10) - 1].alias = (lines[++k] ?? '').trim();
+    else if (line.startsWith('M  ALS')) atoms[parseInt(line.slice(7, 10), 10) - 1].alias = line.slice(16).trim();
+  }
+  const out = ['', '  olomol    2D', '', '  0  0  0     0  0            999 V3000', 'M  V30 BEGIN CTAB', `M  V30 COUNTS ${count} ${bondCount} 0 0 0`, 'M  V30 BEGIN ATOM'];
+  atoms.forEach((a, k) => {
+    const label = a.alias !== null || ['A', 'L', '*', 'R#'].includes(a.el);
+    const props = [
+      a.props.CHG && `CHG=${a.props.CHG}`,
+      a.props.RAD && `RAD=${a.props.RAD}`,
+      label ? `MASS=${labelMass(a.alias ?? a.el)}` : a.props.ISO && `MASS=${a.props.ISO}`,
+      a.valence && `VAL=${a.valence === 15 ? -1 : a.valence}`,
+    ].filter(Boolean);
+    out.push(`M  V30 ${k + 1} ${label ? 'R#' : a.el} ${a.xyz.join(' ')} ${label && !a.map ? labelMap(a.alias ?? a.el) : a.map}${props.map((p) => ` ${p}`).join('')}`);
+  });
+  out.push('M  V30 END ATOM', 'M  V30 BEGIN BOND');
+  bonds.forEach(([a, b, type, stereo], k) => {
+    const cfg = type === 1 ? { 1: 1, 6: 3, 4: 2 }[stereo] : type === 2 && stereo === 3 ? 2 : 0;
+    out.push(`M  V30 ${k + 1} ${type} ${a} ${b}${cfg ? ` CFG=${cfg}` : ''}`);
+  });
+  out.push('M  V30 END BOND', 'M  V30 END CTAB', 'M  END');
+  return out.join('\n');
+}
+
+// ---------------------------------------------------------------- abbreviations drawn out
+
+// A group's drawing for drawOutWith (abbreviate.js's, without its layout: where its atoms lie doesn't count here)
+function groupDrawing(RDKit, atom, alone) {
+  const smiles = abbreviationOf(atom)?.smiles;
+  const mol = smiles && RDKit.get_mol(alone ? smiles.replace(/^\*/, '') : smiles);
+  if (!mol) return null;
+  try {
+    mol.set_new_coords();
+    return readMolfile(mol.get_molblock()).doc;
+  } catch {
+    return null;
+  } finally {
+    mol.delete();
+  }
+}
+
+// A copy of the drawing with its abbreviations (Ph, OMe, CO2Et) drawn out, curved arrows on a label then on the
+// group's atom (joinAtom); `sets`: lists of atom ids (the step's, the products'), each label's atoms in its place.
+// A label olomol can't draw out (R, Nu) stays.
+function groupsDrawnOut(doc, RDKit, sets) {
+  const targets = expandable(doc, [...new Set(sets.flat())]);
+  if (!targets.length) return { doc, sets };
+  const copy = structuredClone(doc);
+  const groups = new Map();
+  const out = sets.map((ids) => [...ids]);
+  for (const id of targets) {
+    const atom = copy.atoms.get(id);
+    if (!atom) continue;
+    const alone = !(bondsByAtom(copy).get(id) ?? []).some((b) => !['link', 'hbond', 'partial'].includes(b.kind));
+    const key = groupKey(atom.alias, atom.charge ?? 0, alone);
+    if (!groups.has(key)) groups.set(key, groupDrawing(RDKit, atom, alone));
+    if (!groups.get(key)) continue;
+    const before = new Set(copy.atoms.keys());
     try {
-      lines = writeMolfile(doc, members, '', { sided: 'wedges' }).molfile.split('\n');
+      drawOutWith(copy, [id], groups);
     } catch {
       continue;
     }
-    const count = parseInt(lines[3].slice(0, 3), 10);
-    const bondLines = lines.slice(4 + count, 4 + count + parseInt(lines[3].slice(3, 6), 10));
-    if (!bondLines.some((line) => line.slice(6, 9).trim() === '2' || line.slice(9, 12).trim() !== '0')) continue;
-    const keys = labelledKeys(doc, members, RDKit);
-    if (keys) for (const [id, key] of keys) keyed.set(id, key);
+    const added = [...copy.atoms.keys()].filter((x) => !before.has(x));
+    for (const ids of out) if (ids.includes(id)) ids.push(...added);
   }
-  return keyed;
+  return { doc: copy, sets: out.map((ids) => ids.filter((x) => copy.atoms.has(x))) };
 }
 
-// The class of each atom a form writes (`kept`) as a number of its own key, not a rank among the keys written: so
-// a drawn H left out or not leaves every other number as it is, and the one H an arrow uses keeps its own (an axial
-// H's number is never an equatorial one's, whichever other H are drawn)
-const classNumber = (key) => 1 + ([...key].reduce((h, c) => Math.imul(h ^ c.codePointAt(0), 16777619) >>> 0, 2166136261) % 2147483646);
-const classesOf = (keyed, kept) => new Map(kept.filter((id) => keyed.has(id)).map((id) => [id, classNumber(keyed.get(id))]));
+// ---------------------------------------------------------------- stereo classes
+
+// One molecule's atoms as keys: Map id -> [the isomeric SMILES with that atom labelled, its mirror image's]; null
+// if RDKit can't read it. `flat`: without wedges (a projection's included), for a molecule whose stereo says nothing
+function labelledKeys(doc, members, RDKit, { flat = false } = {}) {
+  let written;
+  try {
+    // (a chair's CH2 with its wedge too: its axial H told from its equatorial one once one of them is labelled)
+    written = writeMolfile(doc, members, '', { sided: 'wedges' });
+  } catch {
+    return null;
+  }
+  let all = written.molfile.split('\n');
+  const count = parseInt(all[3].slice(0, 3), 10);
+  if (flat) {
+    const bondCount = parseInt(all[3].slice(3, 6), 10);
+    all = all.map((line, k) => (k >= 4 + count && k < 4 + count + bondCount ? `${line.slice(0, 9)}  0${line.slice(12)}` : line));
+  }
+  const mirrored = (lines) => {
+    const n = parseInt(lines[3].slice(0, 3), 10);
+    return lines.map((line, k) => (k >= 4 && k < 4 + n ? (-parseFloat(line.slice(0, 10))).toFixed(4).padStart(10) + line.slice(10) : line));
+  };
+  const smiles = (source, at, isotope) => {
+    const label = `M  ISO  1${pad(at + 1, 4)}${pad(LABEL + isotope, 4)}`;
+    // (hydrogens wedged at a stereocentre taken off once their wedges are read, as implicit ones; the labelled one
+    // stays, an isotope)
+    const mol = RDKit.get_mol(labelsWeighed([...source.slice(0, -1), label, 'M  END'].join('\n')), JSON.stringify({ removeHs: true }));
+    if (!mol) return null;
+    try {
+      return mol.get_smiles();
+    } finally {
+      mol.delete();
+    }
+  };
+  // (every key read without the plain drawn H but the one labelled: an atom's key the same whether its H are drawn
+  // or not)
+  const base = withoutDrawnHs(all, -1);
+  const keys = written.atomIds.map((id, k) => {
+    const version = !base ? { lines: all, at: new Map([[k, k]]) } : base.at.has(k) ? base : withoutDrawnHs(all, k);
+    const at = version.at.get(k);
+    const isotope = doc.atoms.get(id).isotope ?? 0;
+    return [smiles(version.lines, at, isotope), smiles(mirrored(version.lines), at, isotope)];
+  });
+  if (keys.some(([key, mirror]) => !key || !mirror)) return null;
+  return new Map(written.atomIds.map((id, k) => [id, keys[k]]));
+}
+
+const merged = ([key, mirror]) => (key < mirror ? key : mirror);
+
+// Each group's conformation in the molecule's Newman projections, where it tells apart groups on one carbon: Map
+// atom id (a group's first atom on a carbon seen end on) -> its relations to the other carbon's groups, each as anti, gauche, anticlinal or eclipsed and
+// that group's class as a graph (`graph`: Map id -> key), sorted. t-BuBr seen along a C–CH3 bond: the H anti to Br
+// is another than the two gauche ones, which are alike. (Relations, not angles: a conformation and its mirror image
+// alike, as the canonical form wants; and however the drawing is turned.)
+const RELATION = { 0: 'eclipsed', 60: 'gauche', 120: 'anticlinal', 180: 'anti', 240: 'anticlinal', 300: 'gauche' };
+function newmanTags(doc, members, graph) {
+  const inside = new Set(members);
+  const tags = new Map();
+  for (const bond of endOnBonds(doc)) {
+    if (!inside.has(bond.a) || !inside.has(bond.b)) continue;
+    const front = groupsAround(doc, bond, 'front');
+    const back = groupsAround(doc, bond, 'back');
+    const tag = (mine, others, pair) => mine.forEach((g) => {
+      const relations = others.map((o) => `${RELATION[pair(g.atom, o.atom)] ?? '?'}:${graph.get(o.atom) ?? o.atom}`).sort();
+      tags.set(g.atom, [tags.get(g.atom), relations.join(',')].filter(Boolean).join(';'));
+    });
+    tag(front, back, (f, b) => dihedralBetween(doc, bond, f, b));
+    tag(back, front, (b, f) => dihedralBetween(doc, bond, f, b));
+  }
+  // (a conformation counts only where it tells apart groups on one carbon alike otherwise, a methyl's H: not t-BuBr's
+  // two front methyls, both gauche to the same H, nor them against the back carbon, a methyl that is no group here)
+  const kept = new Map();
+  for (const bond of endOnBonds(doc)) {
+    if (!inside.has(bond.a) || !inside.has(bond.b)) continue;
+    for (const side of ['front', 'back']) {
+      const byClass = new Map();
+      for (const g of groupsAround(doc, bond, side)) {
+        const key = graph.get(g.atom) ?? g.atom;
+        if (!byClass.has(key)) byClass.set(key, []);
+        byClass.get(key).push(g.atom);
+      }
+      for (const ids of byClass.values()) {
+        if (new Set(ids.map((id) => tags.get(id))).size > 1) for (const id of ids) kept.set(id, tags.get(id));
+      }
+    }
+  }
+  return kept;
+}
+
+// Each atom's class as a graph, stereo left out: the SMILES without stereo of the molecule (every H an atom) with
+// that atom alone labelled (an atom map); null if RDKit can't read it
+function graphKeys(doc, members, RDKit) {
+  let written;
+  try {
+    written = writeMolfile(doc, members);
+  } catch {
+    return null;
+  }
+  const lines = written.molfile.split('\n');
+  const keys = new Map();
+  for (const [k, id] of written.atomIds.entries()) {
+    const copy = [...lines];
+    copy[4 + k] = copy[4 + k].slice(0, 60).padEnd(60) + '  1' + copy[4 + k].slice(63);
+    const text = labelsWeighed(copy.join('\n'));
+    const mol = RDKit.get_mol(text, JSON.stringify({ removeHs: false })) ?? RDKit.get_mol(text, JSON.stringify({ removeHs: false, sanitize: false }));
+    if (!mol) return null;
+    try {
+      keys.set(id, mol.get_smiles(JSON.stringify({ doIsomericSmiles: false })));
+    } finally {
+      mol.delete();
+    }
+  }
+  return keys;
+}
+
+// What a molecule's stereo says (null: nothing, or RDKit couldn't read it): { keys (labelledKeys), configured (it
+// has stereo of its own: its isomeric SMILES an @, / or \, drawn H or not), chiral (configured, and not its own
+// mirror image as drawn: a wiggly bond's centre, or a meso compound, isn't), split (the atoms whose class as a graph
+// its stereo classes divide, every H drawn: a chair's ring H, axial and equatorial, an isopropyl's two methyls
+// next to a stereocentre drawn; ids of the drawing, its implicit H not among them), mirrorSplit (the same where
+// mirror images count apart too: an enantiotopic pair, the two H of ethanol's CH2 drawn with a wedge and a hashed
+// wedge; in split they are alike) }.
+function moleculeStereo(doc, members, RDKit) {
+  let lines;
+  try {
+    lines = writeMolfile(doc, members, '', { sided: 'wedges' }).molfile.split('\n');
+  } catch {
+    return null;
+  }
+  // (only molecules with stereo drawn or a double bond: in the rest, symmetry is the graph's)
+  const count = parseInt(lines[3].slice(0, 3), 10);
+  const bondLines = lines.slice(4 + count, 4 + count + parseInt(lines[3].slice(3, 6), 10));
+  const newman = endOnBonds(doc).some((bond) => members.includes(bond.a) && members.includes(bond.b));
+  if (!newman && !bondLines.some((line) => line.slice(6, 9).trim() === '2' || line.slice(9, 12).trim() !== '0')) return null;
+  const drawnKeys = labelledKeys(doc, members, RDKit);
+  if (!drawnKeys) return null;
+  // (a Newman projection's groups: their conformation with their class, labelledKeys's own and its mirror image's)
+  let tags = new Map();
+  if (newman) {
+    const flat = labelledKeys(doc, members, RDKit, { flat: true });
+    tags = flat ? newmanTags(doc, members, new Map([...flat].map(([id, k]) => [id, merged(k)]))) : new Map();
+  }
+  const keys = new Map([...drawnKeys].map(([id, [key, mirror]]) => [id, tags.has(id) ? [`${key}|${tags.get(id)}`, `${mirror}|${tags.get(id)}`] : [key, mirror]]));
+  const bare = withoutDrawnHs(lines, -1);
+  const mol = RDKit.get_mol(labelsWeighed((bare ? bare.lines : lines).join('\n')), JSON.stringify({ removeHs: true }));
+  let configured = true;
+  if (mol) {
+    try {
+      configured = /[@/\\]/.test(mol.get_smiles());
+    } finally {
+      mol.delete();
+    }
+  }
+  let chiral = false;
+  if (configured) {
+    const source = bare ? bare.lines : lines;
+    const n = parseInt(source[3].slice(0, 3), 10);
+    const mirrored = source.map((line, k) => (k >= 4 && k < 4 + n ? (-parseFloat(line.slice(0, 10))).toFixed(4).padStart(10) + line.slice(10) : line));
+    const [own, other] = [source, mirrored].map((text) => {
+      const m = RDKit.get_mol(labelsWeighed(text.join('\n')), JSON.stringify({ removeHs: true }));
+      try {
+        return m?.get_smiles() ?? null;
+      } finally {
+        m?.delete();
+      }
+    });
+    chiral = Boolean(own && other && own !== other);
+  }
+  // every H drawn (on a chair's free places, as Draw the H puts them; one that would turn a stereocentre round left
+  // implicit), to see whether stereo tells apart the H of one atom, one drawn and one not
+  const full = structuredClone(doc);
+  try {
+    drawHydrogensIn(full, members, RDKit);
+  } catch {
+    return { keys, configured, chiral, split: new Set(members), mirrorSplit: new Set(members) };
+  }
+  const all = [...members, ...[...full.atoms.keys()].filter((id) => !doc.atoms.has(id))];
+  const stereo = labelledKeys(full, all, RDKit);
+  const graph = graphKeys(full, all, RDKit);
+  // (unread: as if every atom were told apart, the stereo kept)
+  if (!stereo || !graph) return { keys, configured, chiral, split: new Set(members), mirrorSplit: new Set(members) };
+  const byGraph = new Map();
+  for (const id of all) {
+    const key = graph.get(id);
+    if (!byGraph.has(key)) byGraph.set(key, []);
+    byGraph.get(key).push(id);
+  }
+  const split = new Set();
+  const mirrorSplit = new Set();
+  for (const ids of byGraph.values()) {
+    const drawn = ids.filter((id) => doc.atoms.has(id));
+    // (a Newman projection's conformation tells apart what is alike in 3D otherwise: a methyl's H, anti or gauche)
+    const tag = (id) => tags.get(id) ?? '';
+    if (new Set(ids.map((id) => `${merged(stereo.get(id))}|${tag(id)}`)).size > 1) for (const id of drawn) split.add(id);
+    if (new Set(ids.map((id) => `${stereo.get(id)[0]}|${tag(id)}`)).size > 1) for (const id of drawn) mirrorSplit.add(id);
+  }
+  return { keys, configured, chiral, split, mirrorSplit };
+}
+
+// The class of an atom in the graph, as its atom map number: its stereo class (a key, above, or none) and its
+// number of H, as a number of its own (not a rank among the atoms written: a drawn H left out or not leaves every
+// other number as it is)
+const mapNumber = (key, hydrogens) => (key ? 10 + (fnv(`${key}|${hydrogens}`) % 2000000000) : 1 + hydrogens);
+
+// An atom's H: implicit ones (olomol's count, a count set by hand included) and those drawn as atoms
+function hydrogenCount(doc, byAtom, id) {
+  const atom = doc.atoms.get(id);
+  if (atom.el === 'H' || atom.el === '*') return 0;
+  const bonds = byAtom.get(id) ?? [];
+  let implicit = 0;
+  try {
+    implicit = electronsOf(atom, bonds).hydrogens ?? 0;
+  } catch {
+    implicit = 0;
+  }
+  return implicit + bonds.filter((b) => !b.kind && doc.atoms.get(b.a === id ? b.b : b.a)?.el === 'H').length;
+}
 
 // A hydrogen drawn as an atom that none of a form's arrows uses (`used`: their atoms), with nothing of its own (no
 // charge, isotope, unpaired electron or label) on one plain single bond to an atom not an H: left out of the graph,
@@ -88,72 +398,86 @@ function foldable(doc, byAtom, id, used) {
 // The atoms an arrow's end is at: a bond's or a new bond's two, or the one atom
 const endAtoms = (end) => end.bond ?? end.newBond ?? [end.lonePair ?? end.unpairedElectron ?? end.atom];
 
+// The aromatic ring systems (RDKit's aromaticity) of these molecules: Map bond (pairKey) -> its system's number
+function aromaticSystems(doc, molecules, RDKit) {
+  const systems = new Map();
+  let next = 0;
+  for (const members of molecules) {
+    let written;
+    try {
+      written = writeMolfile(doc, members);
+    } catch {
+      continue;
+    }
+    const mol = RDKit.get_mol(labelsWeighed(written.molfile));
+    if (!mol) continue;
+    let aromatic;
+    try {
+      aromatic = JSON.parse(mol.get_json()).molecules[0].extensions?.find((e) => e.name === 'rdkitRepresentation')?.aromaticBonds ?? [];
+    } catch {
+      aromatic = [];
+    } finally {
+      mol.delete();
+    }
+    if (!aromatic.length) continue;
+    const lines = written.molfile.split('\n');
+    const count = parseInt(lines[3].slice(0, 3), 10);
+    const pairs = aromatic.map((k) => {
+      const line = lines[4 + count + k];
+      return [written.atomIds[parseInt(line.slice(0, 3), 10) - 1], written.atomIds[parseInt(line.slice(3, 6), 10) - 1]];
+    });
+    // (bonds sharing an atom: one system, a naphthalene's two rings one)
+    const system = new Map();
+    const find = (id) => (system.get(id) === id ? id : find(system.get(id)));
+    for (const [a, b] of pairs) {
+      if (!system.has(a)) system.set(a, a);
+      if (!system.has(b)) system.set(b, b);
+      system.set(find(a), find(b));
+    }
+    const numbers = new Map();
+    for (const [a, b] of pairs) {
+      const root = find(a);
+      if (!numbers.has(root)) numbers.set(root, next++);
+      systems.set(pairKey(a, b), numbers.get(root));
+    }
+  }
+  return systems;
+}
+
 // Every atom's class, stereo as drawn, for a page asking which atoms are alike (get('atomClasses'): "click the most
 // acidic H" right whichever of equivalent H): Map id -> a short string, the same for atoms alike (the three H of a
 // methyl; mirror images in a molecule that is its own mirror image; the same atom of two molecules alike), another
 // for the rest. The string is the molecule's isomeric SMILES with that atom alone labelled (or its mirror image's,
-// whichever comes first), hashed. A molecule RDKit can't read: each of its atoms a class of its own.
+// whichever comes first), hashed; wedges that tell nothing apart (moleculeStereo) left out. A molecule RDKit can't
+// read: each of its atoms a class of its own.
 export function atomClasses(doc, RDKit) {
   const classes = new Map();
-  const hash = (text) => [...text].reduce((h, c) => Math.imul(h ^ c.codePointAt(0), 16777619) >>> 0, 2166136261).toString(36);
   for (const members of fragments(doc)) {
-    const keys = labelledKeys(doc, members, RDKit);
-    for (const id of members) classes.set(id, keys ? hash(keys.get(id)) : `atom${id}`);
+    const info = moleculeStereo(doc, members, RDKit);
+    const meaningful = info && (info.configured || members.some((id) => info.split.has(id)));
+    const keys = meaningful ? info.keys : labelledKeys(doc, members, RDKit, { flat: true });
+    for (const id of members) classes.set(id, keys ? fnv(merged(keys.get(id))).toString(36) : `atom${id}`);
   }
   return classes;
-}
-
-// One molecule's atoms as keys: Map id -> the isomeric SMILES with that atom labelled, or its mirror image's (the
-// first of the two); null if RDKit can't read it
-function labelledKeys(doc, members, RDKit) {
-  let written;
-  try {
-    // (a chair's CH2 with its wedge too: its axial H told from its equatorial one once one of them is labelled)
-    written = writeMolfile(doc, members, '', { sided: 'wedges' });
-  } catch {
-    return null;
-  }
-  const all = written.molfile.split('\n');
-  const mirrored = (lines) => {
-    const count = parseInt(lines[3].slice(0, 3), 10);
-    return lines.map((line, k) => (k >= 4 && k < 4 + count ? (-parseFloat(line.slice(0, 10))).toFixed(4).padStart(10) + line.slice(10) : line));
-  };
-  const smiles = (source, at, isotope) => {
-    const label = `M  ISO  1${pad(at + 1, 4)}${pad(LABEL + isotope, 4)}`;
-    // (hydrogens wedged at a stereocentre taken off once their wedges are read, as implicit ones; the labelled one
-    // stays, an isotope)
-    const mol = RDKit.get_mol([...source.slice(0, -1), label, 'M  END'].join('\n'), JSON.stringify({ removeHs: true }));
-    if (!mol) return null;
-    try {
-      return mol.get_smiles();
-    } finally {
-      mol.delete();
-    }
-  };
-  // (every key read without the plain drawn H but the one labelled: an atom's key the same whether its H are drawn
-  // or not)
-  const base = withoutDrawnHs(all, -1);
-  const keys = written.atomIds.map((id, k) => {
-    const version = !base ? { lines: all, at: new Map([[k, k]]) } : base.at.has(k) ? base : withoutDrawnHs(all, k);
-    const at = version.at.get(k);
-    const isotope = doc.atoms.get(id).isotope ?? 0;
-    return [smiles(version.lines, at, isotope), smiles(mirrored(version.lines), at, isotope)].sort()[0];
-  });
-  if (keys.some((key) => !key)) return null;
-  return new Map(written.atomIds.map((id, k) => [id, keys[k]]));
 }
 
 // A V2000 molfile (its lines) without its plain drawn hydrogens but the atom `keep` (an index): an H with no
 // charge, isotope or unpaired electron on one single bond to an atom not an H and without a wedge. RDKit reads such an H
 // beside an implicit one as a double bond's stereo (propene with one H of its CH2 drawn), and keeps it; left out,
 // it is an implicit H, as in the drawing without it. → { lines, at: Map old index -> new }, or null for a molfile
-// with more in it than atoms, bonds, charges, unpaired electrons and isotopes.
+// with more in it than atoms, bonds, labels, charges, unpaired electrons and isotopes.
 function withoutDrawnHs(lines, keep) {
   const count = parseInt(lines[3].slice(0, 3), 10);
   const bondCount = parseInt(lines[3].slice(3, 6), 10);
   const atomLines = lines.slice(4, 4 + count);
   const bondLines = lines.slice(4 + count, 4 + count + bondCount);
-  const rest = lines.slice(4 + count + bondCount);
+  const rest = [];
+  const aliases = []; // [index, text]
+  const after = lines.slice(4 + count + bondCount);
+  for (let k = 0; k < after.length; k++) {
+    if (after[k].startsWith('A  ')) aliases.push([parseInt(after[k].slice(3), 10) - 1, after[++k] ?? '']);
+    else rest.push(after[k]);
+  }
   if (rest.some((line) => !/^M {2}(CHG|RAD|ISO|END)/.test(line))) return null;
   const entries = (line) => Array.from({ length: parseInt(line.slice(6, 9), 10) }, (_, i) => [parseInt(line.slice(9 + 8 * i, 13 + 8 * i), 10) - 1, parseInt(line.slice(13 + 8 * i, 17 + 8 * i), 10)]);
   const named = new Set(rest.filter((line) => line !== 'M  END').flatMap((line) => entries(line).map(([atom]) => atom)));
@@ -177,6 +501,7 @@ function withoutDrawnHs(lines, keep) {
   const out = [...lines.slice(0, 3), `${pad(at.size, 3)}${pad(keptBonds.length, 3)}${lines[3].slice(6)}`];
   for (let k = 0; k < count; k++) if (at.has(k)) out.push(atomLines[k]);
   for (const [[a, b], line] of keptBonds) out.push(`${pad(at.get(a) + 1, 3)}${pad(at.get(b) + 1, 3)}${line.slice(6)}`);
+  for (const [atom, text] of aliases) if (at.has(atom)) out.push(`A  ${pad(at.get(atom) + 1, 3)}`, text);
   for (const line of rest) {
     if (line === 'M  END') continue;
     const list = entries(line).filter(([atom]) => at.has(atom));
@@ -186,8 +511,8 @@ function withoutDrawnHs(lines, keep) {
   return { lines: out, at };
 }
 
-// Each molecule's canonical SMILES (RDKit's, isomeric, hydrogens drawn out or not alike), in the drawing's order:
-// to compare molecules where bond orders and charges count (resonance forms), which InChIKeys don't tell apart
+// Each molecule's canonical SMILES (RDKit's, isomeric, hydrogens drawn out or not alike, labels told apart), in the
+// drawing's order: to compare molecules where bond orders and charges count (resonance forms), which InChIKeys don't tell apart
 export function canonicalSmilesOf(doc, RDKit) {
   return fragments(doc).map((members) => {
     try {
@@ -334,19 +659,25 @@ export function groupSmarts(doc, ids) {
   return parts.join('.');
 }
 
-// The atoms `ids` (and the bonds among them) with `arrows` (arrows.js), as a V3000 molfile RDKit reads unchecked;
-// `classes`: their stereo classes, as atom map numbers (which RDKit's canonical order counts)
-function graphMolfile(doc, ids, arrows, classes = new Map()) {
+// The atoms `ids` (and the bonds among them) with `arrows` (arrows.js), as a V3000 molfile RDKit reads unchecked.
+// `maps`: each atom's map number (mapNumber: its class and H, which RDKit's canonical order counts); `aromatic`:
+// the bonds (pairKey) written as aromatic
+function graphMolfile(doc, ids, arrows, maps, aromatic = new Set()) {
   const index = new Map(ids.map((id, k) => [id, k + 1]));
   const atoms = ids.map((id) => {
     const a = doc.atoms.get(id);
     const label = a.el === '*' || a.alias;
-    return { el: label ? '*' : a.el, charge: a.charge ?? 0, isotope: label ? labelIsotope(a.alias ?? '*') : a.isotope ?? 0, radical: a.radical ?? 0, map: classes.get(id) ?? 0 };
+    return { el: label ? 'R#' : a.el, charge: a.charge ?? 0, isotope: label ? labelMass(a.alias ?? '*') : a.isotope ?? 0, radical: a.radical ?? 0, map: label ? labelMap(a.alias ?? '*') : maps.get(id) ?? 0 };
   });
   const bonds = [];
   for (const b of doc.bonds.values()) {
     if (b.kind === 'link' || !index.has(b.a) || !index.has(b.b)) continue;
-    bonds.push([index.get(b.a), index.get(b.b), Math.min(3, Math.max(1, b.order ?? 1))]);
+    const order = Math.min(3, Math.max(1, b.order ?? 1));
+    if (b.kind) {
+      // (a partial, hydrogen or dative bond: an atom between its two, the dative one's acceptor on a double bond)
+      atoms.push({ el: BOND, charge: 0, isotope: (KIND[b.kind] ?? 9) * 10 + order, radical: 0 });
+      bonds.push([atoms.length, index.get(b.a), 1], [atoms.length, index.get(b.b), b.kind === 'dative' ? 2 : 1]);
+    } else bonds.push([index.get(b.a), index.get(b.b), aromatic.has(pairKey(b.a, b.b)) ? 4 : order]);
   }
   const ends = (end) => endAtoms(end).filter((id) => index.has(id));
   for (const arrow of arrows) {
@@ -362,7 +693,7 @@ function graphMolfile(doc, ids, arrows, classes = new Map()) {
     for (const id of ends(arrow.from)) bonds.push([tail, index.get(id), 1]);
     for (const id of ends(arrow.to)) bonds.push([head, index.get(id), 1]);
   }
-  // (V3000: an atom's class number is larger than V2000's three places hold)
+  // (V3000: a class number is larger than V2000's three places hold, a label's mass than its four)
   const lines = ['', '  olomol canonical', '', '  0  0  0     0  0            999 V3000', 'M  V30 BEGIN CTAB', `M  V30 COUNTS ${atoms.length} ${bonds.length} 0 0 0`, 'M  V30 BEGIN ATOM'];
   atoms.forEach((a, k) => {
     const props = [a.charge && `CHG=${a.charge}`, a.radical && `RAD=${a.radical}`, a.isotope && `MASS=${a.isotope}`].filter(Boolean);
@@ -375,8 +706,9 @@ function graphMolfile(doc, ids, arrows, classes = new Map()) {
   return lines.join('\n');
 }
 
+// RDKit's canonical SMILES of a molfile (a V2000 one, writeMolfile's: its labels told apart; or V3000 as it is)
 function canonicalSmiles(RDKit, molfile, details) {
-  const mol = RDKit.get_mol(molfile, JSON.stringify(details));
+  const mol = RDKit.get_mol(molfile.includes('V3000') ? molfile : labelsWeighed(molfile), JSON.stringify(details));
   if (!mol) return null;
   try {
     return mol.get_smiles();
@@ -386,18 +718,52 @@ function canonicalSmiles(RDKit, molfile, details) {
 }
 
 export function canonicalForms(doc, RDKit, { step = [...doc.atoms.keys()], products = null } = {}) {
+  const drawn = groupsDrawnOut(doc, RDKit, [step, products ?? []]);
+  const [stepIds, productIds] = drawn.sets;
+  doc = drawn.doc;
   const arrows = arrowsOf(doc);
   const raw = { sanitize: false, removeHs: false };
-  const keyed = stereoKeys(doc, step, RDKit);
   const byAtom = bondsByAtom(doc);
+  const inStep = new Set(stepIds);
+  const molecules = fragments(doc).filter((members) => members.every((id) => inStep.has(id)));
+  const stereo = new Map(); // id -> its molecule's moleculeStereo
+  for (const members of molecules) {
+    const info = moleculeStereo(doc, members, RDKit);
+    if (info) for (const id of members) stereo.set(id, info);
+  }
+  const systems = aromaticSystems(doc, molecules, RDKit);
+  const hydrogens = new Map(stepIds.map((id) => [id, hydrogenCount(doc, byAtom, id)]));
   const form = (list) => {
     const used = new Set(list.flatMap((arrow) => [...endAtoms(arrow.from), ...endAtoms(arrow.to)]));
-    const kept = step.filter((id) => !foldable(doc, byAtom, id, used));
-    return canonicalSmiles(RDKit, graphMolfile(doc, kept, list, classesOf(keyed, kept)), raw);
+    const kept = stepIds.filter((id) => !foldable(doc, byAtom, id, used));
+    // (a molecule's stereo classes where they say something in this form)
+    // (next to a molecule chiral as drawn that an arrow of this form uses, mirror-image atoms of an achiral one are
+    // two answers: a chiral base takes the pro-R or the pro-S H of ethanol's CH2, not either)
+    const handed = [...new Set([...used].map((id) => stereo.get(id)).filter((info) => info?.chiral))].length > 0;
+    const counts = new Set();
+    for (const id of kept) {
+      const info = stereo.get(id);
+      if (info && (info.configured || (handed ? info.mirrorSplit : info.split).has(id))) counts.add(info);
+    }
+    // (aromatic systems no arrow of this form starts or ends on a bond of: aromatic bonds)
+    const touched = new Set(list.flatMap((arrow) => [arrow.from, arrow.to]).filter((end) => end.bond).map((end) => systems.get(pairKey(...end.bond))));
+    const aromatic = new Set([...systems].filter(([, system]) => !touched.has(system)).map(([key]) => key));
+    const write = (side) => {
+      const maps = new Map(kept.map((id) => {
+        const info = stereo.get(id);
+        return [id, mapNumber(info && counts.has(info) ? info.keys.get(id)[side] : null, hydrogens.get(id) ?? 0)];
+      }));
+      return canonicalSmiles(RDKit, graphMolfile(doc, kept, list, maps, aromatic), raw);
+    };
+    const own = write(0);
+    if (!counts.size) return own;
+    // (the step and its mirror image, every molecule mirrored: the first of the two)
+    const mirror = write(1);
+    return own && mirror ? (own < mirror ? own : mirror) : null;
   };
   let productSmiles = null;
   if (products?.length) {
-    const inProducts = new Set(products);
+    const inProducts = new Set(productIds);
     productSmiles = fragments(doc).filter((members) => members.some((id) => inProducts.has(id))).map((members) => {
       try {
         return canonicalSmiles(RDKit, writeMolfile(doc, members).molfile, { removeHs: true }) ?? '?';
@@ -407,6 +773,6 @@ export function canonicalForms(doc, RDKit, { step = [...doc.atoms.keys()], produ
     }).sort().join('.');
   }
   const curvedArrows = arrows.map((arrow) => form([arrow]));
-  // (arrows: curvedArrows by its name before 0.6.0, for pages written then; gone with 0.6.0's release)
+  // (arrows: curvedArrows by its name before 0.6.0, for pages written then)
   return { step: form(arrows), curvedArrows, arrows: curvedArrows, products: productSmiles };
 }

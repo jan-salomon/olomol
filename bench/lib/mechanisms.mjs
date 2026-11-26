@@ -7,7 +7,7 @@ import { src } from './olomol.mjs';
 // atoms and bonds by name, as arrow-gallery.mjs's finder (its notation), and new bonds 'new:A>B'
 export function finder(doc) {
   const is = (atom, name) => {
-    const [, el, sign] = name.match(/^([A-Z][a-z]?)([+-]?)$/);
+    const [, el, sign] = name.match(/^([A-Z][a-z]?|\*)([+-]?)$/);
     return atom.el === el && (sign === '-' ? atom.charge < 0 : sign === '+' ? atom.charge > 0 : !atom.charge);
   };
   const atomOf = (spec) => {
@@ -21,8 +21,8 @@ export function finder(doc) {
       const [from, to] = spec.slice(4).split('>');
       return { atom: atomOf(to), newBond: atomOf(from) };
     }
-    const bond = spec.match(/^([A-Z][a-z]?[+-]?)([-=#])([A-Z][a-z]?[+-]?)(?:#(\d+))?$/);
-    if (bond && !/^[A-Z][a-z]?[+-]?#\d+$/.test(spec)) {
+    const bond = spec.match(/^([A-Z][a-z]?[+-]?|\*)([-=#])([A-Z][a-z]?[+-]?|\*)(?:#(\d+))?$/);
+    if (bond && !/^([A-Z][a-z]?[+-]?|\*)#\d+$/.test(spec)) {
       const order = { '-': 1, '=': 2, '#': 3 }[bond[2]];
       const list = [...doc.bonds.values()].filter((b) => {
         const [x, y] = [doc.atoms.get(b.a), doc.atoms.get(b.b)];

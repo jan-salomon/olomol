@@ -264,3 +264,234 @@ test('an arrow into an orbital is another answer than one to its atom', () => {
   assert.notEqual(orbital.step, atom.step);
   assert.notEqual(orbital.curvedArrows[0], atom.curvedArrows[0]);
 });
+
+// --- the rules of 0.6.x: wedges that tell nothing apart, mirror images, Kekulé structures, labels, bond kinds, H counts
+
+// a drawing from SMILES (RDKit's layout and wedges), its molecules side by side (fromSmiles: one molecule)
+function drawingOf(smiles) {
+  const doc = emptyDoc();
+  smiles.split('.').forEach((part, k) => {
+    const mol = RDKit.get_mol(part);
+    mol.set_new_coords();
+    const { atomIds } = readMolfile(mol.get_molblock(), doc);
+    mol.delete();
+    for (const id of atomIds) doc.atoms.get(id).x += k * 10;
+  });
+  return doc;
+}
+const ofEl = (doc, el, charged = null) => [...doc.atoms.values()].filter((a) => a.el === el && (charged === null || Boolean(a.charge) === charged)).map((a) => a.id);
+const near = (doc, id) => [...doc.bonds.values()].filter((b) => b.a === id || b.b === id).map((b) => (b.a === id ? b.b : b.a));
+const step = (doc) => canonicalForms(doc, RDKit).step;
+const wedged = (doc, a, b, stereo = 'wedge') => {
+  const copy = structuredClone(doc);
+  const bond = copy.bonds.get(bondOf(copy, a, b));
+  Object.assign(bond, { a, b, stereo });
+  return copy;
+};
+
+test('a wedge that tells nothing apart changes nothing (t-BuBr, 2-bromopropane\'s Br); one that does, does', () => {
+  // E1 on t-BuBr: the C–Br bond to Br; a wedge to its Br, or to a methyl
+  const tbu = drawingOf('CC(C)(C)Br');
+  const [c1, c2] = ofEl(tbu, 'C');
+  const [br] = ofEl(tbu, 'Br');
+  arrow(tbu, { bond: bondOf(tbu, c2, br) }, { atom: br });
+  assert.equal(step(wedged(tbu, c2, br)), step(tbu));
+  assert.equal(step(wedged(tbu, c1, c2, 'hash')), step(tbu));
+  // E2 on 2-bromopropane, its C1's H drawn: the Br wedged (a prochiral centre) or flat
+  const ipr = drawingOf('CC(C)Br.[OH-]');
+  const [m1, m2] = ofEl(ipr, 'C');
+  const [brr] = ofEl(ipr, 'Br');
+  const h = addAtom(ipr, ipr.atoms.get(m1).x - 0.5, ipr.atoms.get(m1).y - 0.8, 'H');
+  addBond(ipr, m1, h.id, 1);
+  arrow(ipr, { atom: ofEl(ipr, 'O')[0] }, { atom: h.id });
+  arrow(ipr, { bond: bondOf(ipr, m1, h.id) }, { bond: bondOf(ipr, m1, m2) });
+  arrow(ipr, { bond: bondOf(ipr, m2, brr) }, { atom: brr });
+  assert.equal(step(wedged(ipr, m2, brr)), step(ipr));
+  // (2-butanol's C3: its two H, drawn with a wedge and a hashed wedge, are not alike; drawn flat, they are)
+  const butanol = drawingOf('C[C@H](O)CC.[NH2-]');
+  const c3 = ofEl(butanol, 'C').find((id) => near(butanol, id).filter((x) => butanol.atoms.get(x).el === 'C').length === 2 && !near(butanol, id).some((x) => butanol.atoms.get(x).el === 'O'));
+  const at = butanol.atoms.get(c3);
+  const away = Math.atan2(-near(butanol, c3).reduce((s, x) => s + butanol.atoms.get(x).y - at.y, 0), -near(butanol, c3).reduce((s, x) => s + butanol.atoms.get(x).x - at.x, 0));
+  const hs = [-0.6, 0.6].map((d, k) => {
+    const hydrogen = addAtom(butanol, at.x + Math.cos(away + d), at.y + Math.sin(away + d), 'H');
+    addBond(butanol, c3, hydrogen.id, 1, { stereo: k ? 'hash' : 'wedge' });
+    return hydrogen.id;
+  });
+  const take = (doc, hydrogen) => {
+    const copy = structuredClone(doc);
+    arrow(copy, { atom: ofEl(copy, 'N')[0] }, { atom: hydrogen });
+    arrow(copy, { bond: bondOf(copy, c3, hydrogen) }, { atom: c3 });
+    return step(copy);
+  };
+  assert.notEqual(take(butanol, hs[0]), take(butanol, hs[1]), 'diastereotopic H drawn with wedges');
+  const flat = structuredClone(butanol);
+  for (const b of flat.bonds.values()) if (hs.includes(b.b)) b.stereo = '';
+  assert.equal(take(flat, hs[0]), take(flat, hs[1]), 'drawn flat: alike');
+});
+
+test('a bare chair is a ring like any other until an arrow uses one of its H', () => {
+  const chair = chairDoc({ axial: ['Br', null, null, null, null, null], equatorial: [null, null, null, null, null, null] });
+  const [br] = ofEl(chair, 'Br');
+  arrow(chair, { bond: bondOf(chair, near(chair, br)[0], br) }, { atom: br });
+  const ring = drawingOf('BrC1CCCCC1');
+  const [rbr] = ofEl(ring, 'Br');
+  arrow(ring, { bond: bondOf(ring, near(ring, rbr)[0], rbr) }, { atom: rbr });
+  assert.equal(step(chair), step(ring));
+});
+
+test('mirror images: the step drawn on an enantiomer the same; (R) with (R) not (R) with (S)', () => {
+  const amide = (amine, acid) => {
+    const doc = drawingOf(`${amine}.${acid}`);
+    const carbonyl = ofEl(doc, 'C').find((id) => near(doc, id).some((x) => doc.atoms.get(x).el === 'O'));
+    const o = ofEl(doc, 'O')[0];
+    arrow(doc, { atom: ofEl(doc, 'N')[0] }, { atom: carbonyl });
+    arrow(doc, { bond: bondOf(doc, carbonyl, o) }, { atom: o });
+    return step(doc);
+  };
+  const rr = amide('C[C@@H](N)c1ccccc1', 'C[C@@H](Cl)C(=O)Cl');
+  assert.notEqual(rr, amide('C[C@H](N)c1ccccc1', 'C[C@@H](Cl)C(=O)Cl'));
+  assert.equal(rr, amide('C[C@H](N)c1ccccc1', 'C[C@H](Cl)C(=O)Cl'));
+});
+
+test('an aromatic ring no arrow starts or ends on a bond of: either Kekulé structure; one an arrow uses: as drawn', () => {
+  const swapped = (doc) => {
+    const copy = structuredClone(doc);
+    for (const b of copy.bonds.values()) if (b.order === 2 && copy.atoms.get(b.a).el === 'C' && copy.atoms.get(b.b).el === 'C') b.flip = true;
+    // (the ring's six bonds: single ones double, double ones single)
+    const ring = new Set([...copy.bonds.values()].filter((b) => b.flip).flatMap((b) => [b.a, b.b]));
+    for (const b of copy.bonds.values()) if (ring.has(b.a) && ring.has(b.b)) b.order = b.flip ? 1 : 2;
+    for (const b of copy.bonds.values()) delete b.flip;
+    return copy;
+  };
+  // SN2 on 2-methylbenzyl bromide (a ring with no mirror symmetry through it)
+  const benzyl = drawingOf('Cc1ccccc1CBr.[OH-]');
+  const [brb] = ofEl(benzyl, 'Br');
+  const ch2 = near(benzyl, brb)[0];
+  arrow(benzyl, { atom: ofEl(benzyl, 'O')[0] }, { atom: ch2 });
+  arrow(benzyl, { bond: bondOf(benzyl, ch2, brb) }, { atom: brb });
+  assert.equal(step(swapped(benzyl)), step(benzyl));
+  // an arrow from a ring's C=C: on the other Kekulé structure that bond is single, another step
+  const xylene = drawingOf('Cc1ccccc1C.[Br+]');
+  const double = [...xylene.bonds.values()].find((b) => b.order === 2);
+  arrow(xylene, { bond: double.id }, { atom: ofEl(xylene, 'Br')[0] });
+  assert.notEqual(step(swapped(xylene)), step(xylene));
+});
+
+test('labels: an abbreviation the same as its group drawn out (an arrow on it too); other labels told apart', () => {
+  const drawn = drawingOf('COC(C)(C)C');
+  const o = ofEl(drawn, 'O')[0];
+  const tert = near(drawn, o).find((x) => near(drawn, x).length === 4);
+  arrow(drawn, { bond: bondOf(drawn, o, tert) }, { atom: o });
+  const label = drawingOf('*C(C)(C)C');
+  const star = ofEl(label, '*')[0];
+  label.atoms.get(star).alias = 'OMe';
+  arrow(label, { bond: bondOf(label, star, near(label, star)[0]) }, { atom: star });
+  assert.equal(step(label), step(drawn));
+  const named = (alias) => {
+    const doc = drawingOf('*CBr');
+    doc.atoms.get(ofEl(doc, '*')[0]).alias = alias;
+    return canonicalForms(doc, RDKit, { step: [...doc.atoms.keys()], products: [...doc.atoms.keys()] });
+  };
+  assert.notEqual(named('R').step, named('Ar').step);
+  assert.notEqual(named('R').products, named('Ar').products);
+  assert.equal(named('R').step, named('R').step);
+});
+
+test('a hydrogen, partial or dative bond is no plain bond; an H count set by hand counts', () => {
+  const kinds = ['', 'hbond', 'partial', 'dative'].map((kind) => {
+    const doc = emptyDoc();
+    const o = addAtom(doc, 0, 0, 'O');
+    const h = addAtom(doc, 1, 0, 'H');
+    const n = addAtom(doc, 2, 0, 'N');
+    addBond(doc, o.id, h.id, 1);
+    addBond(doc, h.id, n.id, 1, kind ? { kind } : {});
+    arrow(doc, { atom: n.id }, { atom: h.id });
+    return step(doc);
+  });
+  assert.equal(new Set(kinds).size, 4, kinds.join('\n'));
+  const carbene = (props) => {
+    const doc = emptyDoc();
+    const c = addAtom(doc, 0, 0, 'C', props);
+    const [a, b] = [addAtom(doc, 2, 0, 'C'), addAtom(doc, 3, 0, 'C')];
+    addBond(doc, a.id, b.id, 2);
+    arrow(doc, { atom: c.id }, { bond: bondOf(doc, a.id, b.id) });
+    return step(doc);
+  };
+  assert.notEqual(carbene({ hCount: 2 }), carbene({}), ':CH2 is no CH4');
+  assert.equal(carbene({ hCount: 4 }), carbene({}), 'CH4 with its count written');
+});
+
+// ethanol's CH2 drawn with a wedged and a hashed H (or flat), a base (SMILES) taking one of them; `extra`: another
+// molecule in the step no arrow uses; `baseStereo`: the base's stereo bonds redrawn ('hash' ↔ 'wedge', 'wavy')
+function deprotonation({ base, take, flat = false, extra = null, baseStereo = null }) {
+  const doc = drawingOf(`CCO.${base}${extra ? `.${extra}` : ''}`);
+  const c = ofEl(doc, 'C')[1];
+  const at = doc.atoms.get(c);
+  const away = Math.atan2(-near(doc, c).reduce((s, x) => s + doc.atoms.get(x).y - at.y, 0), -near(doc, c).reduce((s, x) => s + doc.atoms.get(x).x - at.x, 0));
+  const hs = [-0.6, 0.6].map((d, k) => {
+    const h = addAtom(doc, at.x + Math.cos(away + d), at.y + Math.sin(away + d), 'H');
+    addBond(doc, c, h.id, 1, { stereo: flat ? '' : k ? 'hash' : 'wedge' });
+    return h.id;
+  });
+  const n = ofEl(doc, 'N')[0];
+  if (baseStereo) {
+    const mine = new Set(near(doc, near(doc, n)[0]).concat(near(doc, n)));
+    for (const b of doc.bonds.values()) if (b.stereo && mine.has(b.a)) b.stereo = baseStereo === 'flip' ? (b.stereo === 'wedge' ? 'hash' : 'wedge') : baseStereo;
+  }
+  arrow(doc, { atom: n }, { atom: hs[take] });
+  arrow(doc, { bond: bondOf(doc, c, hs[take]) }, { atom: c });
+  return doc;
+}
+
+test('mirror-image H are two answers only next to a molecule chiral as drawn that an arrow uses', () => {
+  const chiral = 'C[C@H](N)c1ccccc1';
+  const two = (options) => [0, 1].map((take) => step(deprotonation({ ...options, take })));
+  const [a, b] = two({ base: chiral });
+  assert.notEqual(a, b, 'a chiral base: the pro-R and the pro-S H two answers');
+  assert.equal(...two({ base: '[NH2-]' }), 'an achiral base: either H');
+  assert.equal(...two({ base: chiral, baseStereo: 'wavy' }), 'a racemic base drawn with a wiggly bond: either H');
+  assert.equal(...two({ base: 'CC(N)c1ccccc1' }), 'a base drawn flat: either H');
+  assert.equal(...two({ base: chiral, flat: true }), "ethanol's H drawn flat: either H");
+  assert.equal(...two({ base: '[NH2-]', extra: 'C[C@H](O)CC' }), 'a chiral bystander no arrow uses: either H');
+  // (the step mirrored, its base's wedges flipped and the other H taken: the same answer)
+  assert.equal(step(deprotonation({ base: chiral, take: 1, baseStereo: 'flip' })), a);
+  // (each arrow alone: the one from the base tells the H apart; the C–H bond's alone, the base untouched, doesn't)
+  const [fa, fb] = [0, 1].map((take) => canonicalForms(deprotonation({ base: chiral, take }), RDKit).curvedArrows);
+  assert.notEqual(fa[0], fb[0]);
+  assert.equal(fa[1], fb[1]);
+});
+
+test('a Newman projection: a methyl\'s H anti to the leaving group is another than a gauche one, however the drawing is turned', async () => {
+  const { newmanDoc } = await import('../src/chem/newman.js');
+  const angleOf = (doc, c, g) => Math.atan2(doc.atoms.get(g).y - doc.atoms.get(c).y, doc.atoms.get(g).x - doc.atoms.get(c).x);
+  // t-BuBr seen along C(H3)–C(Br): an E2 taking the back H at `pick` degrees from the Br (180: anti), or an E1
+  const tbu = (dihedral, pick, e2 = true) => {
+    const doc = newmanDoc(['Br', 'CH3', 'CH3'], ['H', 'H', 'H'], dihedral);
+    const [front, back] = [...doc.atoms.keys()];
+    const br = near(doc, front).find((id) => doc.atoms.get(id).el === 'Br');
+    const hs = near(doc, back).filter((id) => doc.atoms.get(id).el === 'H');
+    const off = (h) => { const d = Math.abs(angleOf(doc, back, h) - angleOf(doc, front, br)) * 180 / Math.PI % 360; return d > 180 ? 360 - d : d; };
+    const h = hs.reduce((best, x) => (Math.abs(off(x) - pick) < Math.abs(off(best) - pick) ? x : best));
+    const o = addAtom(doc, 4, 0, 'O', { charge: -1 });
+    if (e2) {
+      arrow(doc, { atom: o.id }, { atom: h });
+      arrow(doc, { bond: bondOf(doc, back, h) }, { bond: bondOf(doc, front, back) });
+    }
+    arrow(doc, { bond: bondOf(doc, front, br) }, { atom: br });
+    return { doc, h };
+  };
+  const anti = step(tbu(180, 180).doc);
+  assert.notEqual(step(tbu(180, 60).doc), anti, 'a gauche H: another step');
+  assert.equal(step(tbu(60, 180).doc), anti, 'the drawing turned, the H anti to Br taken: the same');
+  // (the two gauche H: mirror images, alike; atomClasses tells the anti H apart)
+  const g = tbu(180, 60, false).doc;
+  const classes = atomClasses(g, RDKit);
+  const back = [...g.atoms.keys()][1];
+  const hClasses = near(g, back).filter((id) => g.atoms.get(id).el === 'H').map((id) => classes.get(id));
+  assert.equal(new Set(hClasses).size, 2);
+  // (no H used: the Newman projection is t-BuBr as any other drawing of it)
+  const flat = drawingOf('CC(C)(C)Br.[OH-]');
+  const [fbr] = ofEl(flat, 'Br');
+  arrow(flat, { bond: bondOf(flat, near(flat, fbr)[0], fbr) }, { atom: fbr });
+  assert.equal(step(tbu(180, 180, false).doc), step(flat));
+});

@@ -1,7 +1,7 @@
 {
- "SOURCE": "Written for this benchmark: the products of each of B4's mechanism steps (b4-mechanisms.json and the 12 of scripts/arrow-gallery.mjs), as the step's curved arrows make them, by hand; and two E2 steps on bromocyclohexane chairs (Br axial, every H drawn, hydroxide taking the H on C2 anti-periplanar to Br), in the two chair drawings. Where an arrow from a bond goes to an atom, the end of the bond that bonds to it is the chemist's: HBr addition gives the secondary cation (Markovnikov), hydroboration puts B on the terminal carbon, epoxides are opened at the CH2 by hydroxide and at the CH under acid, as the arrows' targets say. The E2 on a Newman projection gives (E)-but-2-ene: the two methyls are anti (180 degrees apart) in the drawn conformation (worked out from newmanDoc's angles in b6-canonical.mjs and checked there).",
+ "SOURCE": "Written for this benchmark: the products of each of B4's mechanism steps (b4-mechanisms.json and the 12 of scripts/arrow-gallery.mjs), as the step's curved arrows make them, by hand; and two E2 steps on bromocyclohexane chairs (Br axial, every H drawn, hydroxide taking the H on C2 anti-periplanar to Br), in the two chair drawings. Where an arrow from a bond goes to an atom, the end of the bond that bonds to it is the chemist's: HBr addition gives the secondary cation (Markovnikov), hydroboration puts B on the terminal carbon, epoxides are opened at the CH2 by hydroxide and at the CH under acid, as the arrows' targets say. The E2 on a Newman projection gives (E)-but-2-ene: the two methyls are anti (180 degrees apart) in the drawn conformation (worked out from newmanDoc's angles in b6-canonical.mjs and checked there). Rule steps (2026-11-26): small steps written for the canonical form's rules, each with something the rules are about: drawn stereo (one enantiomer of 2-bromobutane, two chiral molecules, a meso epoxide, diastereotopic H drawn with wedges, a wedge at a prochiral carbon, enantiotopic H drawn with wedges), aromatic rings (an untouched ring with no mirror symmetry, a ring an arrow starts on, a pyridine's lone pair), labels (Ph, OMe, Nu, R and R'), a dative bond, a hydrogen bond, an H count set by hand (a singlet carbene), aromatic rings no arrow uses (benzyl bromides, a phenoxide, pyridine, aniline, a benzoate, 1-phenylethyl bromide), labels on an arrow's bond (R–MgBr, O–tBu, OTs), steps with H drawn (some or every one), ethanol's mirror-image CH2 hydrogens taken by a chiral amine, the same amine drawn wiggly (racemic), an achiral base beside a chiral bystander, t-BuBr as a Newman projection, and two bare chairs; in the notation of b4-mechanisms.json, with labels (the * atoms' texts in order), wedges, hCount, kinds (a bond's kind), bonds (a new bond with its kind) and newman (a Newman projection: front, back, dihedral, with hydroxide beside it), drawH (an atom's implicit H drawn, as Draw the H draws them; 'side': two H on the open side of the atom, 35 degrees either side of its middle). No products are written for them: the products part covers B4's steps. Rule grid (2026-11-26): six substrates with a CH2 whose two H are mirror images (its carbon as `ch2`), each with its two H drawn with a wedge and a hashed wedge, and seven bases taking the wedged one (the last base takes an H drawn flat); `n`: the base's N (N#-1: the last uncharged N), `wavy`: the base's carbons (counted after the substrate's) whose bond is drawn wiggly.",
  "LICENCE": "CC0 1.0 (written for olomol's benchmarks)",
- "DATE": "2026-11-22",
+ "DATE": "2026-11-22; rule steps 2026-11-26",
  "SEED": "none",
  "products": {
   "Acyl substitution": "CC([O-])(O)Cl",
@@ -59,7 +59,75 @@
   "E2 on a bromocyclohexane chair, the other chair drawn": "C1=CCCCC1.O.[Br-]"
  },
  "chairs": [
-  { "name": "E2 on a bromocyclohexane chair", "flip": false, "note": "hydroxide takes C2's axial H, anti-periplanar to the axial Br on C1" },
-  { "name": "E2 on a bromocyclohexane chair, the other chair drawn", "flip": true, "note": "the same step, chairDoc's other chair drawing (Br still axial)" }
- ]
+  {
+   "name": "E2 on a bromocyclohexane chair",
+   "flip": false,
+   "note": "hydroxide takes C2's axial H, anti-periplanar to the axial Br on C1"
+  },
+  {
+   "name": "E2 on a bromocyclohexane chair, the other chair drawn",
+   "flip": true,
+   "note": "the same step, chairDoc's other chair drawing (Br still axial)"
+  }
+ ],
+ "ruleSteps": [
+  {"name": "SN2 on one enantiomer of 2-bromobutane", "smiles": "C[C@H](Br)CC.[OH-]", "arrows": [["O-", "new:O->C#1"], ["C-Br", "Br"]]},
+  {"name": "Amide formation from two chiral molecules", "smiles": "C[C@@H](N)c1ccccc1.C[C@@H](Cl)C(=O)Cl", "arrows": [["N", "new:N>C#10"], ["C=O", "O"]]},
+  {"name": "Meso epoxide opened by hydroxide", "smiles": "C[C@H]1O[C@@H]1C.[OH-]", "arrows": [["O-", "new:O->C#1"], ["C-O#0", "O"]]},
+  {"name": "E2 on one enantiomer of 2-bromobutane, C3's two H drawn", "smiles": "C[C@H](Br)CC.[OH-]", "wedges": [["C#2", "H#0", "wedge"], ["C#2", "H#1", "hash"]], "arrows": [["O-", "H#0"], ["C-H#0", "C-C#1"], ["C-Br", "Br"]], "drawH": [["C#2", 2, "side"]]},
+  {"name": "E2 on 2-bromopropane, Br wedged", "smiles": "C([H])([H])([H])C(Br)C.[OH-]", "wedges": [["C#1", "Br", "wedge"]], "arrows": [["O-", "H#0"], ["C-H#0", "C-C#0"], ["C-Br", "Br"]]},
+  {"name": "Hydride from ethoxide's CH2 (H drawn with wedges)", "smiles": "CC[O-].CC=O", "wedges": [["C#1", "H#0", "wedge"], ["C#1", "H#1", "hash"]], "arrows": [["O-", "C-O-"], ["C-H#0", "C#3"], ["C=O", "O"]], "drawH": [["C#1", 2, "side"]]},
+  {"name": "SN2 on 2-methylbenzyl bromide", "smiles": "Cc1ccccc1CBr.[OH-]", "arrows": [["O-", "new:O->C#7"], ["C-Br", "Br"]]},
+  {"name": "Bromination of o-xylene", "smiles": "Cc1ccccc1C.[Br+]", "arrows": [["C=C#1", "Br+"]]},
+  {"name": "3-Methylpyridine takes a proton", "smiles": "Cc1cccnc1.[H+]", "arrows": [["N", "new:N>H+"]]},
+  {"name": "SN2 on benzyl bromide, Ph as a label", "smiles": "*CBr.[OH-]", "labels": ["Ph"], "arrows": [["O-", "new:O->C#0"], ["C-Br", "Br"]]},
+  {"name": "Tetrahedral intermediate loses methoxide, OMe as a label", "smiles": "CC(O)([O-])*", "labels": ["OMe"], "arrows": [["O-", "C-O-"], ["C-*", "*"]]},
+  {"name": "A nucleophile Nu adds to acetone", "smiles": "CC(C)=O.*", "labels": ["Nu"], "arrows": [["*", "new:*>C#1"], ["C=O", "O"]]},
+  {"name": "SN2 with R groups", "smiles": "*[O-].*CBr", "labels": ["R", "R'"], "arrows": [["O-", "new:O->C#0"], ["C-Br", "Br"]]},
+  {"name": "Ammonia–borane comes apart (a dative bond)", "smiles": "NB", "hCount": [["N", 3], ["B", 3]], "kinds": [["N", "B", "dative"]], "arrows": [["N-B", "N"]]},
+  {"name": "A proton moves along a hydrogen bond", "smiles": "O.O", "bonds": [["H#1", "O#1", "hbond"]], "arrows": [["O#1", "H#1"], ["O-H#1", "O#0"]], "drawH": [["O#0", 2]]},
+  {"name": "A singlet carbene adds to ethene (its H count set)", "smiles": "C.C=C", "hCount": [["C#0", 2]], "arrows": [["C#0", "new:C#0>C#1"], ["C=C", "C#0"]]},
+  {"name": "SN2 on 4-bromobenzyl bromide", "smiles": "Brc1ccc(CBr)cc1.[OH-]", "arrows": [["O-", "new:O->C#4"], ["C-Br#1", "Br#1"]]},
+  {"name": "Phenoxide takes a methyl", "smiles": "[O-]c1ccccc1.CI", "arrows": [["O-", "new:O->C#6"], ["C-I", "I"]]},
+  {"name": "Anisole attacks a nitronium ion", "smiles": "COc1ccccc1.O=[N+]=O", "arrows": [["C=C#1", "N+"], ["N+=O", "O#1"]]},
+  {"name": "Pyridine takes a methyl", "smiles": "c1ccncc1.CI", "arrows": [["N", "new:N>C#5"], ["C-I", "I"]]},
+  {"name": "Aniline attacks acetyl chloride", "smiles": "Nc1ccccc1.CC(=O)Cl", "arrows": [["N", "new:N>C#7"], ["C=O", "O"]]},
+  {"name": "Hydroxide attacks methyl benzoate", "smiles": "COC(=O)c1ccccc1.[OH-]", "arrows": [["O-", "new:O->C#1"], ["C=O", "O#1"]]},
+  {"name": "SN2 on one enantiomer of 1-phenylethyl bromide", "smiles": "C[C@@H](Br)c1ccccc1.[OH-]", "arrows": [["O-", "new:O->C#1"], ["C-Br", "Br"]]},
+  {"name": "Hydroxide attacks methyl (S)-lactate", "smiles": "C[C@H](O)C(=O)OC.[OH-]", "arrows": [["O-", "new:O->C#2"], ["C=O", "O#1"]]},
+  {"name": "E2 on 1-bromo-2-methylcyclohexane (wedges), its C2–H drawn", "smiles": "Br[C@@H]1[C@]([H])(C)CCCC1.[OH-]", "arrows": [["O-", "H"], ["C-H", "C-C#0"], ["C-Br", "Br"]]},
+  {"name": "R–MgBr adds to acetone", "smiles": "*[Mg]Br.CC(C)=O", "labels": ["R"], "arrows": [["*-Mg", "C#1"], ["C=O", "O"]]},
+  {"name": "A tert-butyl cation leaves, tBu as a label", "smiles": "CC(=[OH+])O*", "labels": ["tBu"], "arrows": [["O-*", "O"]]},
+  {"name": "SN2 on an isopropyl tosylate, OTs as a label", "smiles": "CC(C)*.[OH-]", "labels": ["OTs"], "arrows": [["O-", "new:O->C#1"], ["C-*", "*"]]},
+  {"name": "Methanol attacks an oxocarbenium ion, its O–H drawn", "smiles": "CO[H].C=[O+]C", "arrows": [["O", "new:O>C#1"], ["C=O+", "O+"]]},
+  {"name": "Hydronium gives water a proton, every H drawn", "smiles": "[OH3+].O", "drawH": [["O+", 3], ["O", 2]], "arrows": [["O", "new:O>H#0"], ["O+-H#0", "O+"]]},
+  {"name": "Water attacks protonated acetone, its H drawn", "smiles": "CC(C)=[OH+].O", "drawH": [["O#0", 2]], "arrows": [["O", "new:O>C#1"], ["C=O+", "O+"]]},
+  {"name": "SN2 on benzyl bromide, every H drawn", "smiles": "[H]c1c([H])c([H])c(C([H])([H])Br)c([H])c1[H].[OH-]", "arrows": [["O-", "new:O->C#4"], ["C-Br", "Br"]]},
+  {"name": "A chiral amine takes ethanol's wedged H", "smiles": "CCO.C[C@H](N)c1ccccc1", "drawH": [["C#1", 2, "side"]], "wedges": [["C#1", "H#0", "wedge"], ["C#1", "H#1", "hash"]], "arrows": [["N", "H#0"], ["C-H#0", "C#1"]]},
+  {"name": "The same amine drawn wiggly (racemic) takes ethanol's wedged H", "smiles": "CCO.CC(N)c1ccccc1", "drawH": [["C#1", 2, "side"]], "wedges": [["C#1", "H#0", "wedge"], ["C#1", "H#1", "hash"], ["C#3", "C#2", "wavy"]], "arrows": [["N", "H#0"], ["C-H#0", "C#1"]]},
+  {"name": "NH2- takes ethanol's wedged H next to a chiral bystander", "smiles": "CCO.[NH2-].C[C@H](O)CC", "drawH": [["C#1", 2, "side"]], "wedges": [["C#1", "H#0", "wedge"], ["C#1", "H#1", "hash"]], "arrows": [["N-", "H#0"], ["C-H#0", "C#1"]]},
+  {"name": "A chiral amine takes an H of ethanol drawn flat", "smiles": "CCO.C[C@H](N)c1ccccc1", "drawH": [["C#1", 2, "side"]], "arrows": [["N", "H#0"], ["C-H#0", "C#1"]]},
+  {"name": "E2 on t-BuBr as a Newman projection, the H anti to Br", "newman": {"front": ["Br", "CH3", "CH3"], "back": ["H", "H", "H"], "dihedral": 180}, "arrows": [["O-", "H#0"], ["C-H#0", "C-C#0"], ["C-Br", "Br"]]},
+  {"name": "SN1 on a bare bromocyclohexane chair (Br axial)", "chair": {"axial": ["Br", null, null, null, null, null], "equatorial": [null, null, null, null, null, null]}, "arrows": [["C-Br", "Br"]]},
+  {"name": "E2 on a bromocyclohexane chair, only the H taken drawn", "chair": {"axial": ["Br", "H", null, null, null, null], "equatorial": [null, null, null, null, null, null]}, "oh": true, "arrows": [["O-", "H"], ["C-H", "C-C#0"], ["C-Br", "Br"]]}
+ ],
+ "ruleGrid": {
+  "substrates": [
+   {"name": "ethanol", "smiles": "CCO", "ch2": "C#1"},
+   {"name": "benzyl alcohol", "smiles": "OCc1ccccc1", "ch2": "C#0"},
+   {"name": "ethyl acetate", "smiles": "CC(=O)OCC", "ch2": "C#2"},
+   {"name": "butanone", "smiles": "CCC(C)=O", "ch2": "C#1"},
+   {"name": "propanoic acid", "smiles": "CCC(=O)O", "ch2": "C#1"},
+   {"name": "phenylacetonitrile", "smiles": "N#CCc1ccccc1", "ch2": "C#1"}
+  ],
+  "bases": [
+   {"name": "NH2-", "smiles": "[NH2-]", "n": "N-"},
+   {"name": "(S)-1-phenylethylamine", "smiles": "C[C@H](N)c1ccccc1", "n": "N#-1"},
+   {"name": "(R)-1-phenylethylamine", "smiles": "C[C@@H](N)c1ccccc1", "n": "N#-1"},
+   {"name": "1-phenylethylamine drawn wiggly", "smiles": "CC(N)c1ccccc1", "n": "N#-1", "wavy": [1, 0]},
+   {"name": "1-phenylethylamine drawn flat", "smiles": "CC(N)c1ccccc1", "n": "N#-1"},
+   {"name": "NH2- beside (S)-2-butanol", "smiles": "[NH2-].C[C@H](O)CC", "n": "N-"},
+   {"name": "(S)-1-phenylethylamine", "smiles": "C[C@H](N)c1ccccc1", "n": "N#-1", "flatH": true}
+  ]
+ }
 }
