@@ -29,7 +29,7 @@ export const FEATURES = {
   templates: () => t('templates'),
   'structures-from-text': () => t('structures from SMILES, InChI or molfiles, typed or pasted'),
   'structures-from-names': () => t('structures from names and PubChem'),
-  'chairs-projections': () => t('chairs and projections (ring flip, turning a chair, Fischer, zigzag)'),
+  'chairs-projections': () => t('chairs and projections (ring flip, turning a chair, Fischer, zigzag, Newman, sawhorse, Haworth)'),
   'align-flip': () => t('aligning and flipping'),
   redraw: () => t('Redraw'),
   'turn-in-3d': () => t('Turn in 3D and 3D models'),
@@ -142,7 +142,7 @@ const TOOL_PARTS = {
   charge: 'charges-electrons', radical: 'charges-electrons', pairs: 'charges-electrons',
   orbital: 'orbitals', curve: 'curved-arrows', rxn: 'reaction-arrows', plus: 'reaction-arrows',
   text: 'text', atomNumber: 'text', bracket: 'brackets', paint: 'colors', highlight: 'colors',
-  ringFlip: 'chairs-projections', chairTurn: 'chairs-projections', fischer: 'chairs-projections', zigzag: 'chairs-projections',
+  ringFlip: 'chairs-projections', fischer: 'chairs-projections', zigzag: 'chairs-projections', newman: 'chairs-projections', sawhorse: 'chairs-projections', haworth: 'chairs-projections',
   flipOver: 'align-flip', snapBond: 'align-flip',
 };
 

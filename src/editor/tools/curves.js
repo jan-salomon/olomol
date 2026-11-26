@@ -182,6 +182,21 @@ export const curve = {
   },
 };
 
+// What of a Newman projection a hit is, in words (null: none of it): its bond seen end on, its front or its back atom
+function newmanPart(scene, hit) {
+  if (!hit) return null;
+  if (hit.kind === 'bond' && scene.newmanAxles?.has(hit.id)) {
+    const bond = scene.bonds.get(hit.id);
+    const [a, b] = [scene.atoms.get(bond.a ?? bond.bond?.a), scene.atoms.get(bond.b ?? bond.bond?.b)];
+    return t('the {a}–{b} bond', { a: a?.atom.el ?? 'C', b: b?.atom.el ?? 'C' });
+  }
+  if (hit.kind === 'atom' && hit.pair === undefined && hit.radical === undefined) {
+    if (scene.newmanFronts?.has(hit.id)) return t('the front atom ({el})', { el: scene.atoms.get(hit.id)?.atom.el ?? 'C' });
+    if (scene.newmanBacks?.has(hit.id)) return t('the back atom ({el})', { el: scene.atoms.get(hit.id)?.atom.el ?? 'C' });
+  }
+  return null;
+}
+
 // While choosing where an arrow goes: over an atom or bond, the arrow just
 // as it will be drawn; elsewhere a dashed line from the start.
 function curvePreview(ed, from, target, point, shift = false) {
@@ -189,7 +204,11 @@ function curvePreview(ed, from, target, point, shift = false) {
   const gap = gapAt(ed, from, point, target, offered);
   const gaps = gapLines(ed, from, point, gap, offered);
   // (a two-electron arrow without Shift, with a new bond it could make: a badge at the pointer says how)
-  const hint = !offered && point && gapTargets(ed, from).length ? { at: [point[0] + 0.25, point[1] - 0.55], text: t('Shift: to a new bond') } : null;
+  // (over a Newman projection: which of its three it goes to, the bond seen end on and its two atoms lying on each
+  // other there; else, a two-electron arrow without Shift with a new bond it could make: how to make it)
+  const newman = newmanPart(ed.scene, target);
+  const hint = newman && point ? { at: [point[0] + 0.25, point[1] - 0.55], text: newman }
+    : !offered && point && gapTargets(ed, from).length ? { at: [point[0] + 0.25, point[1] - 0.55], text: t('Shift: to a new bond') } : null;
   if (gap || target) {
     const to = gap ? { atom: gap.b, newBond: gap.a } : endOfHit(target);
     if (!sameEnd(from, to)) {

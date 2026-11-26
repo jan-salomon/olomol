@@ -110,19 +110,21 @@ const TOP_OVERFLOW = ['view', 'chairs', 'arrange', 'anew'];
 const DOCK_OVERFLOW = ['rings', 'elements'];
 
 // The top bar in groups, | between them: the drawing's file (New, Open, Save, Export) | Undo, Redo | drawing it
-// anew (Redraw, Turn in 3D) | arranging (Align, the flips, a bond horizontal) | chairs (the projections: Ring flip, Turn a chair, Fischer, zigzag) |
+// anew (Redraw, Turn in 3D) | arranging (Align, the flips, a bond horizontal) | chairs (the projections: Fischer, zigzag, Newman, sawhorse, Haworth, Ring flip; a chair's turns in the panel) |
 // the view (zoom, fit)
 // The projection tools, one button: the one in use or last chosen, its kinds under it (a click on it in use, its
 // corner triangle or a right click), as the rail's tools have theirs
 const PROJECTIONS = () => [
-  ['ringFlip', 'ring-flip', icons.ringFlip, t('Ring flip'), t('Ring flip of a chair: then click the chair; axial and equatorial swap, each group staying up or down (cis/trans, R/S kept); Shift+click: both chairs, with ⇌. A flat six-membered ring clicked becomes a chair')],
-  ['chairTurn', 'chair-turn', icons.chairTurn, t('Turn a chair'), t('Turn a chair: then click the chair; it turns a third of the way round its axis, anticlockwise (Shift+click: clockwise), every group staying axial or equatorial, up or down: the same chair, seen turned')],
   ['fischer', 'fischer', icons.fischer, t('Fischer projection'), t('Fischer projection: then click a molecule drawn with wedges, it is drawn as its Fischer projection; or a vertical chain of crossings you drew, it is read as one (horizontal bonds towards you, vertical ones away; its spine lights up when pointed at); click again: plain lines again, no stereo')],
-  ['zigzag', 'zigzag', icons.zigzag, t('Zigzag'), t('Zigzag: then click a molecule (a Fischer projection too); its main chain is drawn as a zigzag, C1 on the left, with the wedges that keep its R/S')],
+  ['zigzag', 'zigzag', icons.zigzag, t('Zigzag'), t('Zigzag: then click a molecule (a Fischer projection too); its main chain is drawn as a zigzag, C1 on the left, with the wedges that keep its R/S; a ring (a chair, a Newman or Haworth projection) as a flat ring with wedges')],
+  ['newman', 'newman', icons.newman, t('Newman projection'), t('Newman projection: then click a single bond; the molecule is drawn as its Newman projection along it, the end nearer the click in front, staggered with the largest groups anti; the panel then turns the back carbon')],
+  ['sawhorse', 'sawhorse', icons.sawhorse, t('Sawhorse projection'), t('Sawhorse projection: then click a single bond; the molecule is drawn as its sawhorse projection along it, seen from above and to the side, the end nearer the click in front, staggered with the largest groups anti')],
+  ['haworth', 'haworth', icons.haworth, t('Haworth projection'), t('Haworth projection: then click a ring (flat with wedges, a chair, or a ring in a Newman projection); it is drawn as its Haworth projection, a ring O at the back right, each group up or down; click a Haworth projection: a flat ring with wedges again')],
+  ['ringFlip', 'ring-flip', icons.ringFlip, t('Ring flip'), t('Ring flip of a chair: then click the chair; axial and equatorial swap, each group staying up or down (cis/trans, R/S kept); Shift+click: both chairs, with ⇌. A flat six-membered ring clicked becomes a chair')],
 ];
 
 function Projections({ editor }) {
-  const [last, setLast] = useState('ringFlip');
+  const [last, setLast] = useState('fischer');
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
   const tools = PROJECTIONS();
@@ -132,6 +134,39 @@ function Projections({ editor }) {
     setLast(chosen);
     setOpen(false);
     editor.setTool({ name: chosen });
+  };
+  // (Shift+F: this menu opened, the tool on now lit, or the first; Shift+F again, ↓ ↑: the next, the one before, lit
+  // in blue as a tool that is on; Space or Enter takes it, Esc closes)
+  const menu = useRef(null);
+  const [lit, setLit] = useState(0);
+  const litRef = useRef(0);
+  litRef.current = lit;
+  const openRef = useRef(false);
+  openRef.current = open;
+  useEffect(() => {
+    const opened = (e) => {
+      e.detail.handled = true;
+      if (openRef.current) setLit((litRef.current + 1) % PROJECTIONS().length);
+      else {
+        setLit(Math.max(0, PROJECTIONS().findIndex(([n]) => n === editor.tool.name)));
+        setOpen(true);
+      }
+    };
+    window.addEventListener('olomol:projections', opened);
+    return () => window.removeEventListener('olomol:projections', opened);
+  }, [editor]);
+  useEffect(() => {
+    if (open) menu.current?.querySelectorAll('button.item')[lit]?.focus();
+  }, [open, lit]);
+  const keys = (e) => {
+    const n = tools.length;
+    // (Shift+F here too: the menu has the keys while it is open)
+    if (e.shiftKey && e.code === 'KeyF') setLit((lit + 1) % n);
+    else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') setLit((lit + (e.key === 'ArrowDown' ? 1 : n - 1)) % n);
+    else if (e.key === ' ' || e.key === 'Enter') pick(tools[lit][0]);
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
   };
   return (
     <span ref={ref}>
@@ -145,11 +180,14 @@ function Projections({ editor }) {
       </button>
       {open && (
         <Popover anchor={ref.current?.firstElementChild} side="below" className="menu" onClose={() => setOpen(false)}>
-          {tools.map(([tool, testId, toolIcon, label, tip]) => (
-            <button key={tool} type="button" className={`item${editor.tool.name === tool ? ' on' : ''}`} title={tip} data-testid={testId} onClick={() => pick(tool)}>
+          <div ref={menu} onKeyDown={keys} data-testid="projections-menu">
+          {tools.map(([tool, testId, toolIcon, label, tip], i) => (
+            <button key={tool} type="button" className={`item${editor.tool.name === tool ? ' on' : ''}${i === lit ? ' lit' : ''}`} title={tip} data-testid={testId}
+              onClick={() => pick(tool)} onPointerEnter={() => setLit(i)}>
               <span className="icon">{toolIcon}</span>{label}
             </button>
           ))}
+          </div>
         </Popover>
       )}
     </span>
@@ -193,7 +231,7 @@ export function TopBar({ editor, fit, onRelayout, onTurn3D, onVersions, onShow, 
       <KeptMark editor={editor} onVersions={onVersions} />
       <Btn title={t('New drawing')} onClick={() => newDrawing(editor)} testId="new-drawing">{icons.newDoc}</Btn>
       {/* (with recent files: a small menu, them and the computer's files; without: the computer's at once) */}
-      <span ref={openRef}><Btn title={t('Open a file (Ctrl+O): olomol drawings (.olom), KET, molfile, SDF, RXN, CDXML, CDX, SMILES, XYZ')} testId="open"
+      <span ref={openRef}><Btn title={t('Open a file (Ctrl+O): olomol drawings (.olom), KET, molfile, SDF, RXN, CDXML, CDX, SMILES, XYZ, PDB')} testId="open"
         onClick={() => (editor.recent?.length ? setMenu(menu === 'open' ? null : 'open') : openFile(editor, fit))}>{icons.open}</Btn></span>
       <Btn title={editor.file?.format === 'olom'
         ? t('Save into {file} (Ctrl+S); Save as: Ctrl+Shift+S', { file: editor.file.name })
@@ -211,8 +249,8 @@ export function TopBar({ editor, fit, onRelayout, onTurn3D, onVersions, onShow, 
       {(allowed('redraw') || allowed('turn-in-3d')) && (
       <span className="bar-group" data-group="anew">
       <span className="sep" />
-      {allowed('redraw') && <Btn title={t('Redraw: pick from several drawings of the selected molecule, or of only its selected part')} onClick={onRelayout} label={t('Redraw')} testId="relayout">{icons.layout}</Btn>}
-      {allowed('turn-in-3d') && <Btn title={t('Turn in 3D: turn the selected molecule as you like, see it as it will be drawn, then use that view')} onClick={onTurn3D} label={t('Turn in 3D')} labelClass="roomy" testId="turn3d">{icons.turn3d}</Btn>}
+      {allowed('redraw') && <Btn title={t('Redraw (Shift+R): pick from several drawings of the selected molecule, or of only its selected part')} onClick={onRelayout} label={t('Redraw')} testId="relayout">{icons.layout}</Btn>}
+      {allowed('turn-in-3d') && <Btn title={t('Turn in 3D (Shift+3): turn the selected molecule as you like, see it as it will be drawn, then use that view')} onClick={onTurn3D} label={t('Turn in 3D')} labelClass="roomy" testId="turn3d">{icons.turn3d}</Btn>}
       </span>
       )}
       {allowed('align-flip') && (
@@ -221,7 +259,7 @@ export function TopBar({ editor, fit, onRelayout, onTurn3D, onVersions, onShow, 
       <span ref={alignRef}><Btn title={t('Align: line up, space evenly, grid, reaction scheme')} onClick={() => setMenu(menu === 'align' ? null : 'align')} label={t('Align')} testId="align">{icons.align}</Btn></span>
       <Btn title={t('Flip left–right (selection, or everything)')} onClick={() => flip(editor, true)}>{icons.flipH}</Btn>
       <Btn title={t('Flip top–bottom (selection, or everything)')} onClick={() => flip(editor, false)}>{icons.flipV}</Btn>
-      <Btn title={t('Flip over a bond: then click the bond; the selection (or the smaller side) turns about it, R/S kept')} toggled={editor.tool.name === 'flipOver'}
+      <Btn title={t('Flip over a bond (V): then click the bond; the selection (or the smaller side) turns about it, R/S kept')} toggled={editor.tool.name === 'flipOver'}
         onClick={() => editor.setTool(editor.tool.name === 'flipOver' ? { name: 'select' } : { name: 'flipOver' })} testId="flip-over">{icons.flipBond}</Btn>
       <Btn title={t('Make a bond horizontal or vertical: then click the bond, the selection (or its molecule) turning; with one bond selected, its molecule at once; again: a quarter further')} toggled={editor.tool.name === 'snapBond'}
         onClick={() => snapPressed(editor)} testId="snap-bond">{icons.snap}</Btn>
@@ -329,7 +367,7 @@ const GROUPS = [
   // the soft colours, those used last, a rainbow for more and none
   { id: 'highlight', variants: () => [...HIGHLIGHTS, ...recentExtras(HIGHLIGHTS, 'highlight')].map(([color, name]) => [{ name: 'highlight', color }, <span className="marker" style={{ background: color }}>{icons.highlighter}</span>, t('{highlight}: click or box atoms and bonds to mark them, click inside a ring to fill it (again: unmark)', { highlight: name })])
     .concat([[{ name: 'highlight', pick: true }, <span className="marker custom">{icons.highlighter}</span>, t('More colours, or a colour code')],
-      [{ name: 'highlight', color: null }, <span className="marker none">{icons.highlighter}</span>, t('No highlight: click or box atoms and bonds, or click inside a filled ring, to take the colour away')]]) },
+      [{ name: 'highlight', color: null }, <span className="marker none">{icons.highlighter}</span>, t('No highlight: click or box atoms, bonds and texts, or click inside a filled ring, to take the colour away')]]) },
 ];
 
 // Each group's kinds by short name, for the hint line under the canvas: the kinds behind the corner of a
@@ -379,7 +417,7 @@ const same = (a, b) => Object.keys(a).length === Object.keys(b).length && Object
 // the active tool as the rail knows it: the bond tool whatever element it draws
 const railTool = (tool) => {
   const { el, ...rest } = tool;
-  return tool.name === 'bond' ? rest : tool;
+  return tool.name === 'bond' || tool.name === 'chain' ? rest : tool;
 };
 
 // A tool's kinds also open when the mouse rests on its button (as a click on the active tool, its corner
@@ -416,7 +454,34 @@ export function Rail({ editor }) {
   };
   const [picker, setPicker] = useState(null); // { anchor (the button), tool ('paint' | 'highlight') } while a colour picker is open
   const groups = railGroups();
+  // A tool with kinds chosen by a key (X again and again, D, 1, R…): for a moment beside its button all its kinds, the
+  // chosen one lit, and its name in words (the rail's small icon alone hardly tells ↔ from the dipole arrow). Not when
+  // picked on the rail, where they are seen.
+  const [callout, setCallout] = useState(null); // { group, index, at }
+  const lastActive = useRef(null);
+  const picked = useRef(false);
+  const calloutTimer = useRef(null);
+  useEffect(() => () => clearTimeout(calloutTimer.current), []);
+  const activeNow = groups.filter((g) => g !== 'sep' && (g.variants.length > 1 || g.id === 'plus'))
+    .map((g) => [g, g.variants.findIndex(([tool]) => same(tool, railTool(editor.tool)))]).find(([, i]) => i >= 0) ?? null;
+  const activeKey = activeNow ? `${activeNow[0].id}:${activeNow[1]}` : '';
+  useEffect(() => {
+    if (activeKey === lastActive.current) return;
+    const first = lastActive.current === null;
+    lastActive.current = activeKey;
+    const byPointer = picked.current;
+    picked.current = false;
+    if (first || byPointer || !activeNow || flyout) return;
+    const button = document.querySelector(`[data-testid="tool-${activeNow[0].id}"]`);
+    const rect = button?.getBoundingClientRect();
+    if (!rect) return;
+    clearTimeout(calloutTimer.current);
+    setCallout({ group: activeNow[0], index: activeNow[1], at: { left: rect.right + 8, top: Math.max(8, rect.top - 6) } });
+    calloutTimer.current = setTimeout(() => setCallout(null), 1400);
+  });
   const activate = (group, index, anchor) => {
+    picked.current = true;
+    setCallout(null);
     const [tool] = group.variants[index];
     if (tool.pick) {
       setPicker({ anchor, tool: tool.name });
@@ -478,6 +543,18 @@ export function Rail({ editor }) {
             );
           })}
         </Popover>
+      )}
+      {callout && !flyout && (
+        <div className="glass flyout callout" style={callout.at} aria-hidden="true" data-testid="tool-callout">
+          <div className="callout-icons">
+            {callout.group.variants.map(([tool, icon], i) => <span key={i} className={`btn${i === callout.index ? ' on' : ''}`}>{icon}</span>)}
+          </div>
+          <div className="callout-name">
+            {/* (its name: the tooltip's words before what to do, "Select", not all the ways of selecting) */}
+            {callout.group.variants[callout.index][2].split(': ')[0]}
+            {keyOf(callout.group.variants[callout.index][0]) && <kbd>{keyOf(callout.group.variants[callout.index][0])}</kbd>}
+          </div>
+        </div>
       )}
       {picker && (
         <ColorPicker anchor={picker.anchor} side="right" list={picker.tool} value={editor.tool.name === picker.tool ? editor.tool.color : null} onClose={() => setPicker(null)}

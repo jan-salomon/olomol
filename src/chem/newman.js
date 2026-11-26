@@ -14,6 +14,7 @@
 import { addAtom, addBond, bondsByAtom, deleteObjects, emptyDoc, otherEnd } from '../model/doc.js';
 import { atomicNumber, isElement } from './elements.js';
 import { ABBREVIATIONS, heavyAtomsOf } from './abbreviations.js';
+import { electronsOf } from './valence.js';
 
 export const NEWMAN_RADIUS = 0.42; // the circle, the back carbon
 export const NEWMAN_REACH = 1.05; // the bonds round it
@@ -306,9 +307,12 @@ export function dihedralBetween(doc, bond, front, back) {
 
 // Sets the dihedral (degrees, as dihedralOf counts it) by turning the back. False if it can't turn.
 export function setDihedral(doc, bond, dihedral) {
+  if (!isEndOn(doc, bond)) return false;
   const now = dihedralDrawn(doc, bond);
   if (!now || !backGroups(doc, bond)) return false;
-  return turnBack(doc, bond, drawnAt(dihedral, now.wide) - now.raw);
+  turnBack(doc, bond, drawnAt(dihedral, now.wide) - now.raw);
+  clearLabels(doc, bond);
+  return true;
 }
 
 // Is the group at `atom` on a Newman carbon a group of its own (not part of a ring through the carbon)?
@@ -480,4 +484,158 @@ export function plainNewmans(doc, { RDKit, writeMolfile, readMol, parseMolfile, 
     }
   }
   return copy;
+}
+
+// --- turning the back by any angle, labels kept apart, and the view from the other side ---
+
+// How much room a group's first atom takes on the page, as a box's half width and half height: a label as written
+// (H, Br, OH, CH3, NH2: an element with its hydrogens; a label's own text), a corner of a skeletal group (a carbon
+// with heavy atoms beyond it) a little
+export function labelHalf(doc, id, byAtom) {
+  const atom = doc.atoms.get(id);
+  const bonds = byAtom.get(id) ?? [];
+  // (as the labels are drawn: a letter about a third of a bond wide, a line with its subscripts about half a bond high;
+  // a little room round each)
+  const box = (length) => [0.14 + 0.17 * length, 0.3];
+  if (atom.alias) return box(atom.alias.replace(/[_^{}]/g, '').length);
+  const heavy = bonds.filter((b) => doc.atoms.get(otherEnd(b, id))?.el !== 'H').length;
+  if (atom.el === 'C' && heavy > 1) return [0.1, 0.1];
+  const hydrogens = electronsOf(atom, bonds).hydrogens;
+  return box(atom.el.length + (hydrogens ? (hydrogens > 1 ? 2 : 1) : 0));
+}
+
+// A group's first atom and everything beyond it, away from `centre` (null: a ring back through it)
+function groupAtoms(doc, centre, root, byAtom, core) {
+  const seen = new Set([root]);
+  for (const stack = [root]; stack.length;) {
+    const id = stack.pop();
+    for (const b of byAtom.get(id) ?? []) {
+      const to = otherEnd(b, id);
+      if (to === centre) continue;
+      if (core.has(to)) return null;
+      if (!seen.has(to)) {
+        seen.add(to);
+        stack.push(to);
+      }
+    }
+  }
+  return [...seen];
+}
+
+// The back's groups moved out along their bonds, each just far enough that its label clears the front labels it
+// comes near (the drawing lies a little, as Turn in 3D lengthens a bond seen nearly end on), and back in to the
+// usual length where none is near. Each group moves whole, its further atoms with it.
+export function clearLabels(doc, bond) {
+  const byAtom = bondsByAtom(doc);
+  const core = new Set([bond.a, bond.b]);
+  const centre = doc.atoms.get(bond.b);
+  const fronts = groupsAround(doc, bond, 'front').map((g) => {
+    const atom = doc.atoms.get(g.atom);
+    return { at: [atom.x - centre.x, atom.y - centre.y], half: labelHalf(doc, g.atom, byAtom) };
+  });
+  for (const g of groupsAround(doc, bond, 'back')) {
+    const members = groupAtoms(doc, bond.b, g.atom, byAtom, core);
+    if (!members) continue;
+    const half = labelHalf(doc, g.atom, byAtom);
+    const dir = [Math.cos(g.angle), Math.sin(g.angle)];
+    const clear = (r) => fronts.every((f) => Math.abs(r * dir[0] - f.at[0]) >= f.half[0] + half[0] || Math.abs(r * dir[1] - f.at[1]) >= f.half[1] + half[1]);
+    let reach = NEWMAN_REACH;
+    while (reach < 2.4 && !clear(reach)) reach += 0.05;
+    const atom = doc.atoms.get(g.atom);
+    const now = Math.hypot(atom.x - centre.x, atom.y - centre.y);
+    const [dx, dy] = [dir[0] * (reach - now), dir[1] * (reach - now)];
+    for (const id of members) {
+      const a = doc.atoms.get(id);
+      a.x += dx;
+      a.y += dy;
+    }
+  }
+}
+
+// The back turned so that its largest group is `degrees` round from the front's (clockwise on the page, any angle,
+// as the panel's slider sets it), its labels kept clear of the front's. False if it can't (a ring through both).
+// The panel's Back slider counts as the Dihedral buttons do: the dihedral meant, 0 … 359, its stops 0, 60 … 300 those
+// of the buttons; the back drawn at drawnAt's angle for each (an eclipsed one a little further round, its groups
+// showing), in between in proportion. `raw`: the angle as drawn (dihedralDrawn's); `wide`: a front group not H.
+const STOPS = [0, 60, 120, 180, 240, 300];
+const around = (v) => ((v % 360) + 360) % 360;
+export function meantAngle(raw, wide) {
+  const r = around(raw);
+  for (let k = 0; k < STOPS.length; k++) {
+    const [from, to] = [around(drawnAt(STOPS[k], wide)), around(drawnAt(STOPS[(k + 1) % STOPS.length], wide))];
+    const span = around(to - from) || 360;
+    const into = around(r - from);
+    if (into < span) return around(STOPS[k] + (60 * into) / span);
+  }
+  return r;
+}
+export function drawnAngle(meant, wide) {
+  const m = around(meant);
+  const k = Math.floor(m / 60) % STOPS.length;
+  const [from, to] = [drawnAt(STOPS[k], wide), drawnAt(STOPS[(k + 1) % STOPS.length], wide)];
+  return around(from + (around(to - from) * (m - STOPS[k])) / 60);
+}
+
+export function setBackAngle(doc, bond, degrees) {
+  if (!isEndOn(doc, bond)) return false;
+  const now = dihedralDrawn(doc, bond);
+  if (!now || !backGroups(doc, bond)) return false;
+  turnBack(doc, bond, degrees - now.raw);
+  clearLabels(doc, bond);
+  return true;
+}
+
+// The Newman projection seen from the other side, as it turns: half a turn in space about the vertical line through
+// the projection (arrange/align.js's turnHalf does the change itself, as a flip left to right: wedges, sides, the two
+// carbons swapped). As it turns, the molecule in depth: the front carbon half a bond towards the viewer, the back one
+// half a bond away, each one's groups further out, so that the bond swings round, seen from the side halfway (a
+// sawhorse), and closes again from the other end. { atoms: the molecule's, centre: [x, y] (the projection's point),
+// bonds: the bonds seen end on, at(t): the atoms' places as it turns, t 0…1 } or null (not a Newman projection's bond)
+export function otherSide(doc, bond) {
+  if (!isEndOn(doc, bond)) return null;
+  const byAtom = bondsByAtom(doc);
+  const molecule = new Set([bond.a]);
+  for (const stack = [bond.a]; stack.length;) {
+    const id = stack.pop();
+    for (const b of byAtom.get(id) ?? []) {
+      const to = otherEnd(b, id);
+      if (b.kind !== 'link' && !molecule.has(to)) {
+        molecule.add(to);
+        stack.push(to);
+      }
+    }
+  }
+  // depth: the carbons seen end on ±½, everything else that of the nearest of them, further out (±0.85); an atom
+  // between a front and a back one (a ring's C3, C6) as its neighbours' mean
+  const axles = endOnBonds(doc).filter((b) => molecule.has(b.a));
+  const depth = new Map();
+  for (const b of axles) depth.set(b.a, 0.5).set(b.b, -0.5);
+  const queue = [...depth.keys()];
+  const nearest = new Map(queue.map((id) => [id, id]));
+  while (queue.length) {
+    const id = queue.shift();
+    for (const b of byAtom.get(id) ?? []) {
+      const to = otherEnd(b, id);
+      if (!molecule.has(to) || nearest.has(to)) continue;
+      nearest.set(to, nearest.get(id));
+      queue.push(to);
+    }
+  }
+  for (const id of molecule) {
+    if (depth.has(id)) continue;
+    const carbons = (byAtom.get(id) ?? []).map((b) => otherEnd(b, id)).filter((n) => depth.has(n) && Math.abs(depth.get(n)) === 0.5);
+    if (carbons.length >= 2) depth.set(id, carbons.reduce((sum, n) => sum + depth.get(n), 0) / carbons.length);
+    else depth.set(id, Math.sign(depth.get(nearest.get(id)) ?? 0) * 0.85);
+  }
+  const centre = [doc.atoms.get(bond.a).x, doc.atoms.get(bond.a).y];
+  const from = new Map([...molecule].map((id) => [id, [doc.atoms.get(id).x, doc.atoms.get(id).y]]));
+  // (turned the way that brings the back carbon round on the right: halfway, seen from the side, the one on the right
+  // is the one that ends in front, as the eye reads it; eased in and out, the back carbon coming out gently, not at
+  // once)
+  const angleAt = (t) => (Math.PI * (1 - Math.cos(Math.PI * Math.min(1, Math.max(0, t))))) / 2;
+  const at = (t) => {
+    const angle = angleAt(t);
+    return new Map([...from].map(([id, [x, y]]) => [id, [centre[0] + (x - centre[0]) * Math.cos(angle) - depth.get(id) * Math.sin(angle), y]]));
+  };
+  return { atoms: [...molecule], centre, bonds: axles.map((b) => b.id), at, angleAt };
 }

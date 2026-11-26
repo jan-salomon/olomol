@@ -3,7 +3,7 @@
 
 import {
   atomXY, bondMiddle, canonical, check, clear, dragBetween, drawnSmiles, hoverAndPress, layoutDone, notice, page, paste,
-  screen, state, tool, projectionTool } from './harness.mjs';
+  screen, state, tool, projectionTool, clickAt } from './harness.mjs';
 // (its parts, in the order run:)
 //   ring flip of a chair
 //   turning a chair (a third of a turn, and back)
@@ -304,13 +304,25 @@ export default async function run() {
     await panel().locator('input.field').nth(backH).fill('Br');
     await panel().locator('input.field').nth(backH).press('Enter');
     const dibromo = await smilesNow();
-    await page.getByTestId('newman-turn').click();
+    await page.getByTestId('newman-turn').fill('75');
+    await page.waitForTimeout(200);
     const turned = await smilesNow();
+    const slid = await state(() => Number(document.querySelector('[data-testid=newman-turn]').value));
     await panel().getByRole('button', { name: '0°', exact: true }).click();
     const eclipsed = await smilesNow();
     const isomers = [canonical('C[C@@H](Br)[C@H](C)Br'), canonical('C[C@@H](Br)[C@@H](C)Br'), canonical('C[C@H](Br)[C@H](C)Br')];
-    check(shown.length === 6 && isomers.includes(dibromo) && turned === dibromo && eclipsed === dibromo,
-      `Newman panel: groups typed in (${shown.join(' ')} → ${dibromo}); Turn the back 60° and eclipsed keep it (${turned === dibromo}, ${eclipsed === dibromo})`);
+    check(shown.length === 6 && isomers.includes(dibromo) && turned === dibromo && slid === 75 && eclipsed === dibromo,
+      `Newman panel: groups typed in (${shown.join(' ')} → ${dibromo}); the back slid to 75° (${slid}) and eclipsed keep it (${turned === dibromo}, ${eclipsed === dibromo})`);
+    // seen from the other side (the panel's button, turning): the back carbon in front, the same compound, the circle where it was
+    const before = await state(() => { const b = [...olomol.doc.bonds.values()].find((x) => x.newman); const a = olomol.doc.atoms.get(b.a); return { front: b.a, at: [a.x, a.y] }; });
+    await page.getByTestId('newman-other-side').click();
+    await page.waitForTimeout(1000);
+    const after = await state(() => { const b = [...olomol.doc.bonds.values()].find((x) => x.newman); const a = olomol.doc.atoms.get(b.a); return { front: b.a, at: [a.x, a.y], steps: olomol.undoStack.length }; });
+    check(after.front !== before.front && Math.hypot(after.at[0] - before.at[0], after.at[1] - before.at[1]) < 1e-6 && (await smilesNow()) === dibromo,
+      `Newman projection from the other side: the back carbon in front (${before.front} → ${after.front}), the circle where it was, the same stereoisomer`);
+    await page.keyboard.press('Control+z');
+    await page.waitForTimeout(300);
+    check((await state(() => [...olomol.doc.bonds.values()].find((x) => x.newman).a)) === before.front, 'Newman projection from the other side undone in one step');
     // flipped left to right: the back carbon now in front, the same compound
     await state(() => olomol.selectAll());
     await page.getByTitle('Flip left–right (selection, or everything)').click();
@@ -359,6 +371,36 @@ export default async function run() {
     check(arrows.includes(`${e2.hBond}>${e2.axle}`) && arrows.includes(`${e2.brBond}>${e2.br}`) && (await smilesNow()) === canonical('BrC1CCCCC1'),
       `E2 on cyclohexane seen along two bonds: an arrow from the axial C–H to the bond seen end on, one from C–Br to Br (${arrows.join(', ')})`);
     await page.screenshot({ path: 'test-output/newman-e2.png' });
+    // which of the three an arrow goes to, clear: its head to the bond in the ring between the front carbon and the
+    // circle (not on the circle, the back carbon's); the pointer, while it is chosen, names it
+    const tipFromMiddle = await state(({ axle, at }) => {
+      const c = [...olomol.doc.curves.values()].find((x) => x.to.bond === axle);
+      return c?.drawn ? Math.hypot(c.drawn.tip[0] - at[0], c.drawn.tip[1] - at[1]) : null;
+    }, { axle: e2.axle, at: ring[0].at });
+    const named = await state(({ hBond, at }) => {
+      olomol.setTool({ name: 'curve', electrons: 2 });
+      olomol.pendingCurve = { bond: hBond };
+      const say = (dx) => {
+        olomol.pointerMove([at[0] + dx, at[1]], { buttons: 0, shiftKey: false, altKey: false, ctrlKey: false, metaKey: false });
+        return olomol.preview?.hint?.text ?? '';
+      };
+      const out = { hub: say(0.03), ring: say(0.2), circle: say(0.42) };
+      olomol.pendingCurve = null;
+      olomol.preview = null;
+      return out;
+    }, { hBond: e2.hBond, at: ring[0].at });
+    check(tipFromMiddle !== null && tipFromMiddle > 0.12 && tipFromMiddle < 0.3 && /front/.test(named.hub) && /C–C bond/.test(named.ring) && /back/.test(named.circle),
+      `E2 in a Newman projection: the arrow's head to the bond seen end on in the ring between the carbons (${tipFromMiddle?.toFixed(2)} from the middle); the pointer names what it goes to ("${named.hub}", "${named.ring}", "${named.circle}")`);
+    // and that arrow, its head over the projection, picked by a click on it (arrows are drawn over everything)
+    const picked = await state(({ axle }) => {
+      olomol.setTool({ name: 'select' });
+      const c = [...olomol.doc.curves.values()].find((x) => x.to.bond === axle);
+      const { samples } = olomol.scene.curves.get(c.id);
+      const near = samples[samples.length - 3];
+      const hit = olomol.hitAt(near);
+      return { want: c.id, got: hit?.kind === 'curve' ? hit.id : `${hit?.kind}` };
+    }, { axle: e2.axle });
+    check(picked.got === picked.want, `E2 in a Newman projection: the arrow into the bond picked by a click on it near its head, not the carbons under it (${picked.got})`);
     // in 3D (Turn in 3D, Use this view) the H the base takes stays anti to the Br, though its carbon (a CH2) is
     // no stereocentre: read with that H as ²H, before and after
     const withD = async () => {
@@ -381,6 +423,161 @@ export default async function run() {
     const antiAfter = await withD();
     check(antiBefore.includes('@') && antiAfter === antiBefore && (await axles()).length === 0,
       `Newman projection in 3D: the axial H the base takes stays anti to the Br (${antiBefore} → ${antiAfter})`);
+  }
+
+  // --- the Newman projection tool: a molecule drawn with wedges seen along the bond clicked, the end nearer the click in
+  // front, staggered with the largest groups anti, the same stereoisomer; one undo step; a double bond refused ---
+  {
+    await clear();
+    const smiles = 'C[C@@H](Br)[C@@H](Br)C';
+    await paste(smiles);
+    await page.waitForTimeout(1500);
+    const pick = await state(() => {
+      const d = olomol.doc;
+      const withBr = (id) => [...d.bonds.values()].some((b) => (b.a === id || b.b === id) && d.atoms.get(b.a === id ? b.b : b.a).el === 'Br');
+      const b = [...d.bonds.values()].find((x) => withBr(x.a) && withBr(x.b));
+      const [p, q] = [d.atoms.get(b.a), d.atoms.get(b.b)];
+      return { bond: b.id, near: b.a, at: [p.x * 0.7 + q.x * 0.3, p.y * 0.7 + q.y * 0.3], steps: olomol.undoStack.length };
+    });
+    await projectionTool('newman');
+    await clickAt(pick.at);
+    await page.waitForTimeout(1500);
+    const made = await state(({ bond }) => {
+      const d = olomol.doc;
+      const b = d.bonds.get(bond);
+      const [f, k] = [d.atoms.get(b.a), d.atoms.get(b.b)];
+      const groups = (end, other) => [...d.bonds.values()].filter((x) => (x.a === end || x.b === end) && x.a !== other && x.b !== other).map((x) => d.atoms.get(x.a === end ? x.b : x.a));
+      const up = groups(b.a, b.b).reduce((p, q) => (q.y < p.y ? q : p));
+      const down = groups(b.b, b.a).reduce((p, q) => (q.y > p.y ? q : p));
+      return { newman: Boolean(b.newman), together: Math.hypot(f.x - k.x, f.y - k.y) < 0.02, front: b.a, up: up.el, down: down.el, steps: olomol.undoStack.length };
+    }, pick);
+    const same = canonical(await drawnSmiles()) === canonical(smiles);
+    check(made.newman && made.together && made.front === pick.near && same && made.up === 'Br' && made.down === 'Br' && made.steps === pick.steps + 1,
+      `Newman projection tool on 2,3-dibromobutane: seen end on (${made.newman}, ${made.together}), the end nearer the click in front (${made.front === pick.near}), the same stereoisomer (${same}), Br up in front and Br down at the back, anti (${made.up}, ${made.down}), one undo step (${made.steps - pick.steps})`);
+    await page.keyboard.press('Control+z');
+    await page.waitForTimeout(400);
+    const back = await state((bond) => !olomol.doc.bonds.get(bond).newman, pick.bond);
+    check(back && canonical(await drawnSmiles()) === canonical(smiles), 'Newman projection undone: the molecule as it was drawn');
+    // a double bond: refused, said why, nothing drawn
+    await clear();
+    await paste('CC=CC');
+    await page.waitForTimeout(1200);
+    const double = await state(() => {
+      const b = [...olomol.doc.bonds.values()].find((x) => x.order === 2);
+      const [p, q] = [olomol.doc.atoms.get(b.a), olomol.doc.atoms.get(b.b)];
+      return { at: [(p.x + q.x) / 2, (p.y + q.y) / 2], newman: [...olomol.doc.bonds.values()].some((x) => x.newman) };
+    });
+    await projectionTool('newman');
+    await clickAt(double.at);
+    await page.waitForTimeout(1200);
+    const said = await notice();
+    const drawn = await state(() => [...olomol.doc.bonds.values()].some((x) => x.newman));
+    check(!drawn && /single bond/.test(said), `Newman projection tool on a double bond: refused, said why ("${said}")`);
+  }
+
+  // --- the Haworth projection tool: β-D-glucose drawn flat with wedges, as its Haworth projection (the ring O at the
+  // back right, two tapered sides, the same stereoisomer), then clicked again: flat with wedges, the same again ---
+  {
+    await clear();
+    const smiles = 'OC[C@H]1O[C@@H](O)[C@H](O)[C@@H](O)[C@@H]1O';
+    await paste(smiles);
+    await page.waitForTimeout(1500);
+    const ringO = () => state(() => {
+      const d = olomol.doc;
+      const o = [...d.atoms.values()].find((a) => a.el === 'O' && [...d.bonds.values()].filter((b) => b.a === a.id || b.b === a.id).length === 2);
+      return [o.x, o.y];
+    });
+    await projectionTool('haworth');
+    await clickAt(await ringO());
+    await page.waitForTimeout(1500);
+    const made = await state(() => {
+      const d = olomol.doc;
+      const o = [...d.atoms.values()].find((a) => a.el === 'O' && [...d.bonds.values()].filter((b) => b.a === a.id || b.b === a.id).length === 2);
+      const ring = [...d.atoms.values()].filter((a) => a.el === 'C' || a === o);
+      return { tapered: [...d.bonds.values()].filter((b) => b.stereo === 'perspective').length, oRight: o.x > Math.min(...ring.map((a) => a.x)) + 0.5 * (Math.max(...ring.map((a) => a.x)) - Math.min(...ring.map((a) => a.x))) };
+    });
+    const same = canonical(await drawnSmiles()) === canonical(smiles);
+    check(made.tapered === 2 && made.oRight && same, `Haworth projection tool on β-D-glucose drawn flat: two tapered sides (${made.tapered}), the ring O on the right (${made.oRight}), the same stereoisomer (${same})`);
+    await clickAt(await ringO());
+    await page.waitForTimeout(1500);
+    const flat = await state(() => ({ tapered: [...olomol.doc.bonds.values()].filter((b) => b.stereo === 'perspective').length, wedges: [...olomol.doc.bonds.values()].filter((b) => b.stereo === 'wedge' || b.stereo === 'hash').length }));
+    check(flat.tapered === 0 && flat.wedges === 5 && canonical(await drawnSmiles()) === canonical(smiles), `Haworth projection clicked again: flat, its five groups wedges and hashed wedges (${flat.wedges}), the same stereoisomer`);
+  }
+
+  // --- a chair flipped: left to right is its mirror image (said so), top to bottom turns it over (the same molecule) ---
+  {
+    await clear();
+    const smiles = 'CC(C)[C@@H]1CC[C@@H](C)C[C@H]1O';
+    await paste(smiles);
+    await page.waitForTimeout(1500);
+    const mid = await state(() => {
+      const d = olomol.doc;
+      const nb = (id) => [...d.bonds.values()].filter((b) => b.a === id || b.b === id).map((b) => (b.a === id ? b.b : b.a));
+      const inRing = [...d.atoms.values()].filter((a) => a.el === 'C' && nb(a.id).filter((n) => d.atoms.get(n).el === 'C').length >= 2);
+      // (the ring: the carbons on a cycle; menthol's six ring carbons are those with two ring neighbours)
+      const ring = inRing.filter((a) => nb(a.id).filter((n) => inRing.some((r) => r.id === n)).length >= 2);
+      return ring.reduce((m, a) => [m[0] + a.x / ring.length, m[1] + a.y / ring.length], [0, 0]);
+    });
+    await projectionTool('ring-flip');
+    await clickAt(mid);
+    await page.waitForTimeout(2500);
+    await page.keyboard.press('Escape');
+    await state(() => olomol.selectAll());
+    await page.getByTitle('Flip top–bottom (selection, or everything)').click();
+    await page.waitForTimeout(300);
+    const over = canonical(await drawnSmiles()) === canonical(smiles);
+    await page.getByTitle('Flip left–right (selection, or everything)').click();
+    const said = await notice();
+    check(over && /mirror image/.test(said), `a chair flipped top to bottom: turned over, the same molecule (${over}); left to right: its mirror image, said so ("${said}")`);
+  }
+
+  // --- the panel's chair and Haworth sections: β-D-glucose's chair turned, flipped, turned over; then its Haworth
+  // projection turned and turned over; each the same molecule, one undo step ---
+  {
+    await clear();
+    const smiles = 'OC[C@H]1O[C@@H](O)[C@H](O)[C@@H](O)[C@@H]1O';
+    await paste(smiles);
+    await page.waitForTimeout(1500);
+    const mid = await state(() => { const ring = olomol.scene.rings.find((r) => r.length === 6); return ring.reduce((m, id) => [m[0] + olomol.doc.atoms.get(id).x / 6, m[1] + olomol.doc.atoms.get(id).y / 6], [0, 0]); });
+    await projectionTool('ring-flip');
+    await clickAt(mid);
+    await page.waitForTimeout(2500);
+    await page.keyboard.press('Escape');
+    await state(() => olomol.selectAll());
+    const slots = () => page.evaluate(async () => {
+      const { readChair } = await import('/src/chem/ringFlip.js');
+      const ring = olomol.scene.rings.find((r) => r.length === 6);
+      const chair = readChair(olomol.doc, ring);
+      return chair.error ?? chair.groups.map((g) => g.slot[0]).join('');
+    });
+    const results = [];
+    for (const button of ['chair-turn-left', 'chair-flip', 'chair-over']) {
+      const [before, steps] = [await slots(), await state(() => olomol.undoStack.length)];
+      await page.getByTestId(button).click();
+      await page.waitForFunction(() => !olomol.animation, null, { timeout: 5000 });
+      await page.waitForTimeout(200);
+      const after = await slots();
+      const swapped = [...before].every((c, k) => c !== after[k]);
+      results.push({ button, same: canonical(await drawnSmiles()) === canonical(smiles), slots: button === 'chair-flip' ? swapped : after === before, step: (await state(() => olomol.undoStack.length)) === steps + 1 });
+    }
+    check(results.every((r) => r.same && r.slots && r.step), `the panel's chair: turned, ring flipped (axial for equatorial), turned over (each slot kept), each the same molecule, one undo step (${JSON.stringify(results)})`);
+    await page.keyboard.press('Escape');
+    const o = await state(() => { const d = olomol.doc; const a = [...d.atoms.values()].find((x) => x.el === 'O' && [...d.bonds.values()].filter((b) => b.a === x.id || b.b === x.id).length === 2); return [a.x, a.y]; });
+    await projectionTool('haworth');
+    await clickAt(o);
+    await page.waitForTimeout(1800);
+    await page.keyboard.press('Escape');
+    await state(() => olomol.selectAll());
+    const haworth = [];
+    for (const button of ['haworth-left', 'haworth-over', 'haworth-flat']) {
+      await page.getByTestId(button).click();
+      await page.waitForFunction(() => !olomol.animation, null, { timeout: 5000 });
+      await page.waitForTimeout(400);
+      haworth.push(canonical(await drawnSmiles()) === canonical(smiles));
+      if (button !== 'haworth-flat') await state(() => olomol.selectAll());
+    }
+    const flat = await state(() => ![...olomol.doc.bonds.values()].some((b) => b.stereo === 'perspective'));
+    check(haworth.every(Boolean) && flat, `the panel's Haworth: turned, turned over, flat again, each the same molecule (${haworth.join(', ')}), flat at last (${flat})`);
   }
 
   // --- the drawn conformation in 3D: a chair's axial group axial, a Newman projection's dihedral as drawn ---
@@ -652,27 +849,20 @@ export default async function run() {
       return { slots: chair.error ? chair.error : chair.groups.map((g) => `${g.first}${g.slot}`).sort().join(), left, where: JSON.stringify([...olomol.doc.atoms.values()].map((a) => [Math.round(a.x * 100), Math.round(a.y * 100)])), steps: olomol.undoStack.length };
     });
     const start = await read();
-    await projectionTool('chair-turn');
-    const middle = await state(() => {
-      const ring = olomol.scene.rings.find((r) => r.length === 6);
-      const [x, y] = [ring.reduce((s, id) => s + olomol.doc.atoms.get(id).x, 0) / 6, ring.reduce((s, id) => s + olomol.doc.atoms.get(id).y, 0) / 6];
-      return [x * olomol.view.scale + olomol.view.tx, y * olomol.view.scale + olomol.view.ty];
-    });
-    await page.mouse.move(...middle);
-    await page.waitForTimeout(150);
-    const ghost = await state(() => Boolean(olomol.preview?.doc));
-    await page.mouse.click(...middle);
+    // (the panel turns a chair: its ↺ and ↻, the tool that did it gone)
+    await state(() => { olomol.setTool({ name: 'select' }); olomol.selectAll(); });
+    const ghost = (await page.getByTestId('chair-turn-left').count()) === 1;
+    await page.getByTestId('chair-turn-left').click();
     await page.waitForFunction(() => !olomol.animation, null, { timeout: 5000 });
     const turned = await read();
     const turnedSmiles = await drawnSmiles();
-    await page.keyboard.down('Shift');
-    await page.mouse.click(...middle);
-    await page.keyboard.up('Shift');
+    await state(() => olomol.selectAll());
+    await page.getByTestId('chair-turn-right').click();
     await page.waitForFunction(() => !olomol.animation, null, { timeout: 5000 });
     const back = await read();
     check(ghost && turnedSmiles === before && turned.slots === start.slots && turned.left !== start.left && turned.steps === start.steps + 1
       && back.where === start.where && back.slots === start.slots,
-      `turning a chair: β-D-glucose a third of a turn round (shown first: ${ghost}), the same molecule (${turnedSmiles === before}), every group axial or equatorial as before (${turned.slots === start.slots}), another atom at the left tip (${turned.left !== start.left}), one undo step; Shift+click: back as drawn (${back.where === start.where})`);
+      `turning a chair from the panel: β-D-glucose a third of a turn round (${ghost}), the same molecule (${turnedSmiles === before}), every group axial or equatorial as before (${turned.slots === start.slots}), another atom at the left tip (${turned.left !== start.left}), one undo step; the other way: back as drawn (${back.where === start.where})`);
     await state(() => olomol.setTool({ name: 'select' }));
   }
 

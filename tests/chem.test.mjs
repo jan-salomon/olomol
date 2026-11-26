@@ -185,13 +185,13 @@ test('marks that no longer hold go after a change of the structure, the Kekulé 
 });
 
 test('drawing the hydrogens keeps the molecule; hiding them gives the same drawing back', async () => {
-  const { drawHydrogens, hideHydrogens, hydrogenAction } = await import('../src/editor/hydrogens.js');
+  const { drawHydrogensIn, hideHydrogens, hydrogenAction } = await import('../src/editor/hydrogens.js');
   const { doc } = readMolfile(RDKit.get_mol('CC(=O)O').get_molblock());
   const ed = { doc, change(fn) { fn(this.doc); } };
   const ids = [...doc.atoms.keys()];
   const before = formulaOf(doc, ids).formula;
   assert.equal(hydrogenAction(doc, ids), 'draw');
-  drawHydrogens(ed, ids);
+  drawHydrogensIn(ed.doc, ids, RDKit); // (the panel's Draw the H: the same, with RDKit checking each R/S)
   assert.equal(doc.atoms.size, 8);
   assert.deepEqual(formulaOf(doc, [...doc.atoms.keys()]).formula, before);
   assert.equal(hydrogenAction(doc, ids), 'hide');
@@ -201,7 +201,7 @@ test('drawing the hydrogens keeps the molecule; hiding them gives the same drawi
 });
 
 test('drawing the hydrogens on a chair: each on its ring atom\'s free place, axial or equatorial (both chairs)', async () => {
-  const { drawHydrogens } = await import('../src/editor/hydrogens.js');
+  const { drawHydrogensIn } = await import('../src/editor/hydrogens.js');
   const { chairDoc } = await import('../src/chem/chair.js');
   const { readChair, ringFlip } = await import('../src/chem/ringFlip.js');
   // the template's chair with every place taken: where its bonds point, per ring atom and place
@@ -219,7 +219,7 @@ test('drawing the hydrogens on a chair: each on its ring atom\'s free place, axi
   };
   for (const [name, doc, model] of [['Br axial', bromo, full], ['Br equatorial (the other chair)', other(bromo), other(full)]]) {
     const ed = { doc, change(fn) { fn(this.doc); } };
-    drawHydrogens(ed, ring);
+    drawHydrogensIn(ed.doc, ring, RDKit);
     assert.equal([...doc.atoms.values()].filter((a) => a.el === 'H').length, 11, name);
     const [got, want] = [directions(doc), directions(model)];
     const off = [...want].map(([key, angle]) => [key, got.has(key) ? Math.abs(Math.atan2(Math.sin(got.get(key) - angle), Math.cos(got.get(key) - angle))) * 180 / Math.PI : Infinity]);
@@ -509,11 +509,23 @@ test('A molecule\'s main chain drawn as a zigzag: the same stereoisomer, wedges 
     const ends = [...made.doc.atoms.values()].filter((a) => made.atoms.includes(a.id) && a.alias).sort((p, q) => p.x - q.x);
     assert.ok(['CHO', 'CO2H'].includes(ends[0].alias), `${name}: ${ends.map((a) => a.alias).join(' … ')}`);
   }
-  // refused: a Z double bond in the chain (a zigzag draws it E), a ring
+  // refused: a Z double bond in the chain (a zigzag draws it E), a ring with double bonds in it
   const z = fromSmiles('OC/C=C\\CCC');
   assert.equal((await toZigzag(RDKit, z, [...z.atoms.keys()][1])).error, 'stereo');
+  const benzene = fromSmiles('c1ccccc1');
+  assert.equal((await toZigzag(RDKit, benzene, [...benzene.atoms.keys()][0])).error, 'ring');
+  // a main chain that is a ring of six: the ring drawn flat with wedges (from a Haworth projection too), the same
+  // stereoisomer
   const ring = fromSmiles('C1CCCCC1');
-  assert.equal((await toZigzag(RDKit, ring, [...ring.atoms.keys()][0])).error, 'ring');
+  assert.equal((await toZigzag(RDKit, ring, [...ring.atoms.keys()][0])).flat, true);
+  const { toHaworth } = await import('../src/chem/toHaworth.js');
+  const cis = fromSmiles('C[C@H]1CCCC[C@@H]1C');
+  const first = [...cis.atoms.values()].find((a) => a.el === 'C' && [...cis.bonds.values()].filter((b) => b.a === a.id || b.b === a.id).length === 3).id;
+  const haworth = await toHaworth(RDKit, cis, first);
+  assert.ok(!haworth.error, haworth.error);
+  const flat = await toZigzag(RDKit, haworth.doc, first);
+  assert.ok(flat.flat && !flat.error, flat.error);
+  assert.equal(smilesOf(flat.doc, flat.atoms), smilesOf(cis, [...cis.atoms.keys()]));
 });
 
 test('Draw out keeps a label\'s highlight on its group, and the bond\'s on the bond', async () => {

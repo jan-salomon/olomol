@@ -15,7 +15,9 @@
 // A zigzag: the chain left to right, C1 on the left; each group pointing out from its corner (two: either side of
 // that), the drawn hydrogens on the chain left out, a wedge or hashed wedge where a stereocentre needs one. Refused:
 // 'ring', more than two groups on a carbon inside the chain ('shape'), 'stereo' (a Z double bond in the chain,
-// which a zigzag would draw E, say). Either: 'short', no chain (one carbon, without labels on two sides).
+// which a zigzag would draw E, say). Either: 'short', no chain (one carbon, without labels on two sides). A main
+// chain that is a ring of five or six (a chair, a ring seen in a Newman projection, a Haworth projection): that
+// ring drawn flat with wedges instead (toHaworth.js flatRing; flat: true), 'ring' only where that can't be.
 import { iupacNumbering } from './numbering.js';
 import { ABBREVIATIONS } from './abbreviations.js';
 import { drawOutWith } from '../editor/groups.js';
@@ -44,7 +46,7 @@ export function moleculeAt(doc, id, byAtom = bondsByAtom(doc)) {
 // The molecule's SMILES and how many stereocentres it has without a side said (null: RDKit can't read it). Read
 // with its drawn hydrogens, as stereoLabels reads it (RDKit taking off a wedged H beside a label, CHO, read the
 // centre the other way round), then the hydrogens off by its own SMILES.
-function smilesOf(RDKit, doc, ids) {
+export function smilesOf(RDKit, doc, ids) {
   const drawn = RDKit.get_mol(writeMolfile(doc, ids).molfile, JSON.stringify({ removeHs: false }));
   if (!drawn) return null;
   let smiles;
@@ -78,7 +80,7 @@ function groupsFor(RDKit, names) {
 // The molecule `ids` with its labels drawn out (CHO as C and O: RDKit reads a label as a dummy atom, which turned a
 // centre beside it round; IUPAC's numbering doesn't count a label's carbons), its atoms then, and `labelOf`: each
 // drawn-out group's atom on the bond -> the label it was
-function chemistry(RDKit, doc, ids) {
+export function chemistry(RDKit, doc, ids) {
   const labels = ids.filter((id) => ABBREVIATIONS[doc.atoms.get(id)?.alias]);
   if (!labels.length) return { drawn: doc, ids, labelOf: new Map() };
   const drawn = structuredClone(doc);
@@ -95,7 +97,7 @@ function chemistry(RDKit, doc, ids) {
 }
 
 // Map atom id -> its CIP label (R, S, r, s)
-function cipOf(RDKit, doc, ids) {
+export function cipOf(RDKit, doc, ids) {
   const { molfile, atomIds } = writeMolfile(doc, ids);
   const mol = RDKit.get_mol(molfile, JSON.stringify({ removeHs: false }));
   const labels = new Map();
@@ -210,7 +212,7 @@ function keepPlace(given, doc, atoms) {
 }
 
 // The SMILES of the drawing as it now is (its labels drawn out), and its CIP labels
-const nowOf = (RDKit, doc, ids) => {
+export const nowOf = (RDKit, doc, ids) => {
   const { drawn, ids: members } = chemistry(RDKit, doc, ids);
   return { smiles: smilesOf(RDKit, drawn, members)?.smiles ?? null, cip: cipOf(RDKit, drawn, members) };
 };
@@ -324,6 +326,11 @@ const turned = ([x, y], degrees) => {
 
 export async function toZigzag(RDKit, given, start) {
   const plan = chainPlan(RDKit, given, start);
+  if (plan.error === 'ring') {
+    const { flatRing } = await import('./toHaworth.js');
+    const flat = await flatRing(RDKit, given, start);
+    return flat.error ? plan : flat;
+  }
   if (plan.error) return plan;
   const { ids, chain, inChain, groupsAt, place, middle, want, wanted } = plan;
   const doc = structuredClone(given);

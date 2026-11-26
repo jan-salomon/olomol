@@ -93,6 +93,13 @@ export const icons = {
   install: <Icon><rect x="3.5" y="4.5" width="17" height="12" rx="2" /><path d="M12 7.5v5.5M9.5 10.5L12 13l2.5-2.5M8.5 20h7" /></Icon>,
   layout: <Icon><polygon points="9.5,8.5 14.3,11.25 14.3,16.75 9.5,19.5 4.7,16.75 4.7,11.25" /><path d="M18 2.8c.3 1.9 1.1 2.7 3 3-1.9.3-2.7 1.1-3 3-.3-1.9-1.1-2.7-3-3 1.9-.3 2.7-1.1 3-3z" /><path d="M20.5 11v2.6M19.2 12.3h2.6" /></Icon>,
   align: <Icon><path d="M4 3.5v17" /><rect x="6.5" y="6" width="12" height="4" rx="1" /><rect x="6.5" y="14" width="7" height="4" rx="1" /></Icon>,
+  // a scheme in rows: a row to the right, down at its end, the next row back to the left
+  snakeReaction: <Icon><circle cx="4.5" cy="6" r="2" /><path d="M8 6h7.5" /><path d="M18.5 6l-3-2v4z" fill="currentColor" /><path d="M19 9v5" /><path d="M19 16.5l-2-3h4z" fill="currentColor" /><circle cx="19" cy="19" r="1.6" /><path d="M15.5 19h-7" /><path d="M5.5 19l3-2v4z" fill="currentColor" /></Icon>,
+  // one step round a cycle, clockwise: three molecules on a wheel, the way round it (mirrored: anticlockwise)
+  stepClockwise: <Icon><path d="M12 4.5a7.5 7.5 0 1 1-7.3 5.8" /><path d="M3.2 11.6l1.3-4 3.2 2.8z" fill="currentColor" stroke="none" /><circle cx="12" cy="4.5" r="1.6" fill="currentColor" stroke="none" /><circle cx="18.5" cy="15.8" r="1.6" fill="currentColor" stroke="none" /><circle cx="5.5" cy="15.8" r="1.6" fill="currentColor" stroke="none" /></Icon>,
+  // a cycle: molecules round a circle, arrows along it
+  handGraph: <Icon><path d="M7.5 7.5l9 0M6.8 9l4.2 8M17.2 9l-4.2 8" /><circle cx="5.5" cy="7" r="2.3" /><circle cx="18.5" cy="7" r="2.3" /><circle cx="12" cy="18.5" r="2.3" fill="currentColor" /></Icon>,
+  cycleReaction: <Icon><path d="M12 4.5a7.5 7.5 0 0 1 7.2 5.4" /><path d="M19.7 12.6a7.5 7.5 0 0 1-5.1 6.4" /><path d="M9.4 19a7.5 7.5 0 0 1-4.9-6.2" /><path d="M4.6 9.6A7.5 7.5 0 0 1 9 5.1" /><path d="M19.4 10.2l.1-2.4-2 .9z" fill="currentColor" /><circle cx="12" cy="4.2" r="1.3" /><circle cx="19.8" cy="11.8" r="1.3" /><circle cx="12" cy="19.6" r="1.3" /><circle cx="4.3" cy="11.8" r="1.3" /></Icon>,
   alignReaction: <Icon><circle cx="5" cy="12" r="2.6" /><path d="M9.8 12h6.5" /><path d="M19 12l-3-2v4z" fill="currentColor" /><path d="M4 18.5h16" strokeDasharray="1.5 2" /></Icon>,
   turn3d: <Icon><path d="M12 3.5l7.5 4.3v8.4L12 20.5l-7.5-4.3V7.8z" /><path d="M4.5 7.8L12 12l7.5-4.2M12 12v8.5" /></Icon>,
   snap: <Icon><path d="M4 18L18 6" strokeDasharray="2 2.4" /><path d="M4 18h16" /><path d="M14 13.6a6 6 0 01.8 4.4" /></Icon>,
@@ -105,6 +112,12 @@ export const icons = {
   ringFlip: <Icon><path d="M2.7 12l7.1 3.1 7.2-3.1 4.3 7.4-7.1-3.1-7.1 3.1z" /><path d="M6 8a7.5 4.5 0 0 1 12 0" /><path d="M4.4 6.2l1.6 1.9 2.2-.9M19.6 6.2L18 8.1l-2.2-.9" /></Icon>,
   fischer: <Icon><path d="M12 2.5v19M6 7.5h12M6 12h12M6 16.5h12" /></Icon>,
   zigzag: <Icon><path d="M2.5 16l4.75-6 4.75 6 4.75-6 4.75 6" /><path d="M12 16l-1.4-9h2.8z" fill="currentColor" stroke="none" /></Icon>,
+  newman: <Icon><circle cx="12" cy="12" r="5.5" /><path d="M12 12V2.5M12 12l8.2 4.75M12 12l-8.2 4.75M16.76 9.25l3.9-2.25M12 17.5v4.5M7.24 9.25l-3.9-2.25" /></Icon>,
+  sawhorse: <Icon><path d="M8 16L16 8M8 16v5.5M8 16l-4.5-2.5M8 16l4 1.5M16 8V2.5M16 8l4.5 2.5M16 8l-4-1.5" /></Icon>,
+  // seen from the other side, as if walked round it (not a mirror: flipH): the projection, small, an arrow over it
+  newmanOther: <Icon><circle cx="12" cy="16.3" r="4.2" /><path d="M12 16.3v-4.2M12 16.3l3.64 2.1M12 16.3l-3.64 2.1" /><path d="M3.5 11C4.8 3.4 19.2 3.4 20.5 11" /><path d="M18 9.9l2.5 1.1 1.1-2.5" /></Icon>,
+  sawhorseOther: <Icon><path d="M9.8 19.6l4.8-4.8M9.8 19.6v2.9M9.8 19.6L7 18.2M9.8 19.6l2.6 1M14.6 14.8v-2.9M14.6 14.8l2.8 1.4M14.6 14.8L12 13.8" /><path d="M3.5 11C4.8 3.4 19.2 3.4 20.5 11" /><path d="M18 9.9l2.5 1.1 1.1-2.5" /></Icon>,
+  haworth: <Icon><path d="M3.5 12l4.5-4h8l4.5 4-4.5 3.5H8z" /><path d="M8 15.5h8" strokeWidth="3.2" /><path d="M8 8V3.5M16 15.5V20.5" /></Icon>,
   zoomIn: <Icon><circle cx="10.5" cy="10.5" r="6.5" /><path d="M15.5 15.5L20 20M10.5 8v5M8 10.5h5" /></Icon>,
   zoomOut: <Icon><circle cx="10.5" cy="10.5" r="6.5" /><path d="M15.5 15.5L20 20M8 10.5h5" /></Icon>,
   fit: <Icon><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" /></Icon>,

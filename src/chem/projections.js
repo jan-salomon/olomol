@@ -94,7 +94,7 @@ function substituent(doc, x, y, text, left = false) {
   return addAtom(doc, x, y, '*', { alias: text, ...side });
 }
 
-const RINGS = {
+export const RINGS = {
   // O at the back right, C1 right, C2 and C3 in front, C4 left, C5 back left
   pyranose: { atoms: [['O', 1.25, -0.45], ['C', 1.95, 0.05], ['C', 1.3, 0.6], ['C', 0.1, 0.6], ['C', -0.55, 0.05], ['C', 0.2, -0.45]] },
   // O at the back, C1 right, C2 and C3 in front, C4 left

@@ -68,43 +68,70 @@ export function electronDirections(info, count, facing = null, prefer = null) {
   return [...found];
 }
 
+const betweenTables = new Map(); // (the angles between two directions to choose from: the same for every atom)
 function bestDirections(taken, lone, labelled, count, facing, prefer = null) {
   const steps = lone && count + taken.length <= 4 ? 4 : 24;
   const angles = Array.from({ length: steps }, (_, step) => (2 * step * Math.PI) / steps - Math.PI / 2);
   const square = (a) => Math.abs(Math.round(a / (Math.PI / 2)) * (Math.PI / 2) - a) < 1e-6;
   const squareBonus = labelled ? 20 * DEGREE : 0;
+  // (the angles between each direction and what is taken, and between two directions, worked out once: the same
+  // ones come in every combination, and while a molecule turns in 3D every atom's directions are new each frame)
+  const enough = lone && facing !== null ? Math.PI / 2 : Math.PI;
+  const lean = facing ?? prefer;
+  const n = angles.length;
+  const toTaken = angles.map((a) => taken.map((b) => Math.min(enough, angleBetween(a, b))));
+  const tableKey = `${steps}|${enough}`;
+  if (!betweenTables.has(tableKey)) betweenTables.set(tableKey, angles.map((a) => angles.map((b) => Math.min(enough, angleBetween(a, b)))));
+  const between = betweenTables.get(tableKey);
+  const squareAt = angles.map(square);
+  const leanAt = angles.map((a) => angleBetween(a, lean === null ? -Math.PI / 2 : lean));
   let best = null;
   const score = (chosen) => {
     // around an atom without bonds a right angle is room enough: then the
     // side an arrow goes to decides
-    const enough = lone && facing !== null ? Math.PI / 2 : Math.PI;
-    const between = chosen.flatMap((a, k) => [...taken, ...chosen.slice(k + 1)].map((b) => Math.min(enough, angleBetween(a, b))));
-    const room = between.length ? Math.min(...between) : enough;
-    const crowding = between.reduce((sum, angle) => sum + 1 / Math.max(angle, 1e-3) ** 2, 0);
-    const squares = chosen.filter(square).length;
-    // ties: one towards where an arrow from here goes, else one towards `prefer` (an unpaired electron:
-    // the right), else towards the top
-    const lean = facing ?? prefer;
-    const tie = lean === null
-      ? -chosen.reduce((sum, a) => sum + angleBetween(a, -Math.PI / 2), 0)
-      : -Math.min(...chosen.map((a) => angleBetween(a, lean)));
+    let [room, crowding, squares, any] = [enough, 0, 0, false];
+    let tie = lean === null ? 0 : -Infinity;
+    for (let k = 0; k < chosen.length; k++) {
+      const a = chosen[k];
+      for (const angle of toTaken[a]) {
+        room = Math.min(room, angle);
+        crowding += 1 / Math.max(angle, 1e-3) ** 2;
+        any = true;
+      }
+      for (let j = k + 1; j < chosen.length; j++) {
+        const angle = between[a][chosen[j]];
+        room = Math.min(room, angle);
+        crowding += 1 / Math.max(angle, 1e-3) ** 2;
+        any = true;
+      }
+      if (squareAt[a]) squares += 1;
+      // ties: one towards where an arrow from here goes, else one towards `prefer` (an unpaired electron:
+      // the right), else towards the top
+      tie = lean === null ? tie - leanAt[a] : Math.max(tie, -leanAt[a]);
+    }
+    if (!any) room = enough;
     return [room + (squareBonus * squares) / count, -crowding, squares, tie];
   };
   const better = (s, t) => {
     for (let k = 0; k < s.length; k++) if (Math.abs(s[k] - t[k]) > 1e-9) return s[k] > t[k];
     return false;
   };
-  const pick = (chosen, from) => {
+  const chosen = [];
+  const pick = (from) => {
     if (chosen.length === count) {
       const s = score(chosen);
-      if (!best || better(s, best.score)) best = { chosen, score: s };
+      if (!best || better(s, best.score)) best = { chosen: [...chosen], score: s };
       return;
     }
-    for (let k = from; k < angles.length; k++) pick([...chosen, angles[k]], k + 1);
+    for (let k = from; k < n; k++) {
+      chosen.push(k);
+      pick(k + 1);
+      chosen.pop();
+    }
   };
   if (count > 4) return Array.from({ length: count }, (_, k) => (2 * k * Math.PI) / count); // never in practice
-  pick([], 0);
-  return best.chosen;
+  pick(0);
+  return best.chosen.map((k) => angles[k]);
 }
 
 // Distance from the atom's centre to the middle of a pair in a direction:
@@ -269,15 +296,17 @@ function inPolygon([x, y], polygon) {
 // Where an arrow can start: beside a bond (both sides), at a lone pair
 // (just outside it), or at an unpaired electron.
 // A Newman projection's bond seen end on, as an arrow's end: round its circle, as round an atom, away
-// from the bonds of its two carbons. [{ angle, point (just outside the circle), cost }].
-function roundCircle(scene, bondId) {
+// from the bonds of its two carbons. [{ angle, point (`reach` from the middle: just outside the circle, or, an arrow
+// to the bond itself, in the ring between the front carbon and the circle), cost }].
+const BETWEEN = 0.2; // (the ring between the front carbon's hub and the circle: where a click takes the bond, hit.js)
+function roundCircle(scene, bondId, reach = NEWMAN_RADIUS + 0.07) {
   const bond = scene.bonds.get(bondId);
   const centre = scene.pos(bond.a);
   const taken = [...scene.atoms.get(bond.a).bondAngles, ...scene.atoms.get(bond.b).bondAngles];
   const crowding = (angle) => taken.reduce((sum, a) => sum + Math.max(0, 40 * DEGREE - angleBetween(a, angle)), 0) / (15 * DEGREE);
   return Array.from({ length: 24 }, (_, step) => {
     const angle = step * 15 * DEGREE;
-    return { angle, point: add(centre, direction(angle), NEWMAN_RADIUS + 0.07), cost: crowding(angle), key: `c${step}` };
+    return { angle, point: add(centre, direction(angle), reach), cost: crowding(angle), key: `c${step}` };
   });
 }
 
@@ -360,8 +389,15 @@ function heads(scene, to, from) {
   if (to.orbital !== undefined) {
     return lobeEnds(scene, to.orbital).map(({ point, out, extra, key }) => ({ tip: point, arrival: [-out[0], -out[1]], angle: angleOf(out), cost: extra, key }));
   }
+  // a Newman projection: each of its three ends where a click takes it, so that an arrow says which it is (an E2's
+  // to the C–C bond): to the bond, its head in the ring between the front carbon and the circle; to the back carbon,
+  // just outside the circle; to the front carbon, at its hub (as to any atom, below)
   if (to.bond !== undefined && scene.newmanAxles?.has(to.bond)) {
-    return roundCircle(scene, to.bond).map(({ angle, point, cost, key }) => ({ tip: point, arrival: direction(angle + Math.PI), angle, cost, key }));
+    return roundCircle(scene, to.bond, BETWEEN).map(({ angle, point, cost, key }) => ({ tip: point, arrival: direction(angle + Math.PI), angle, cost, key }));
+  }
+  if (to.atom !== undefined && to.pair === undefined && scene.newmanBacks?.has(to.atom)) {
+    const axle = [...(scene.newmanAxles ?? [])].find((id) => scene.bonds.get(id)?.b === to.atom || scene.bonds.get(id)?.bond?.b === to.atom);
+    if (axle !== undefined) return roundCircle(scene, axle).map(({ angle, point, cost, key }) => ({ tip: point, arrival: direction(angle + Math.PI), angle, cost, key }));
   }
   if (to.bond !== undefined) {
     const bond = scene.bonds.get(to.bond);

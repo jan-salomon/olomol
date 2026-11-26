@@ -13,14 +13,15 @@ import { buildScene, moleculeBox } from '../../render/scene.js';
 // (with nothing selected, the smaller side of the bond), and a see-through
 // copy shows where it would go ---
 
-// What turns over a bond: ids, or null (a ring bond, nothing selected).
-const turning = (ed, bond) => (ed.selection.size ? ed.movingIds() : smallerSide(ed.doc, bond));
+// What turns over a bond: ids, or null (a ring bond, nothing selected). With nothing selected the smaller side;
+// with Shift the larger one (the smaller then staying where it is).
+const turning = (ed, bond, larger = false) => (ed.selection.size ? ed.movingIds() : smallerSide(ed.doc, bond, { larger }));
 
 // The preview for a bond: the part that turns marked where it is (its atoms
 // and bonds, `turning`, with the axle), and a copy of it, turned, in blue
 // where it will be (a place preview, `tint`).
 function turnedPreview(ed, bondId) {
-  const ids = turning(ed, ed.doc.bonds.get(bondId));
+  const ids = turning(ed, ed.doc.bonds.get(bondId), ed.shiftHeld);
   if (!ids) return null;
   const doc = structuredClone(ed.doc);
   turnOver(doc, doc.bonds.get(bondId), ids);
@@ -44,13 +45,14 @@ export const flipOver = {
   cursor: 'pointer',
   hover(ed, point, hit) {
     const bondId = hit?.kind === 'bond' ? hit.id : null;
-    if (bondId !== ed.tool.shown) Object.assign(ed.tool, { shown: bondId, ghost: bondId === null ? null : turnedPreview(ed, bondId) });
+    const key = bondId === null ? null : `${bondId}|${ed.shiftHeld}`;
+    if (key !== ed.tool.shown) Object.assign(ed.tool, { shown: key, ghost: bondId === null ? null : turnedPreview(ed, bondId) });
     ed.preview = ed.tool.ghost;
     ed.emit();
   },
   click(ed, g) {
     if (g.hit?.kind !== 'bond') return;
-    const ids = turning(ed, ed.doc.bonds.get(g.hit.id));
+    const ids = turning(ed, ed.doc.bonds.get(g.hit.id), g.shift);
     if (!ids) {
       ed.say(t('That bond is in a ring: select the part that should turn over it first.'));
       return;
@@ -182,56 +184,6 @@ function chairGhost(ed, ring, made) {
   return { kind: 'place', doc: part, at: [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2], tint: true, turning: [...made.atoms, ...bonds], lit };
 }
 
-// tool: { name: 'chairTurn' }: a click on a chair turns it a third of the way round its axis, anticlockwise
-// (Shift+click: clockwise), drawn in the templates' shape where it stands: each ring atom two corners on, its
-// groups staying axial or equatorial, up or down (the same molecule and conformation, seen turned; the ring
-// flip gives the other chair). The chair under the pointer shows see-through where it would go; stays on.
-const TURN_REFUSED = {
-  shape: () => t('Only a chair turns (Templates → Conformations and projections, or a flat ring that Ring flip has made a chair); this ring is drawn otherwise.'),
-  newman: () => t("A ring seen along two bonds (a Newman projection) doesn't turn; only a chair does."),
-};
-
-export const chairTurnTool = {
-  cursor: 'pointer',
-  hover(ed, point, hit) {
-    const ring = ed.animation ? null : chairUnder(ed, point, hit);
-    const key = ring && `${ring.join(',')}|${ed.shiftHeld}|${ed.docVersion}`;
-    if (key !== ed.tool.shown) {
-      let ghost = null;
-      const turned = ring && chairTurn(ed.doc, ring, ed.shiftHeld ? -1 : 1);
-      if (turned && !turned.error) {
-        const shown = flippedChair(ed, turned, false);
-        const moving = new Set(turned.atoms);
-        const bonds = [...ed.doc.bonds.values()].filter((b) => moving.has(b.a) && moving.has(b.b)).map((b) => b.id);
-        ghost = { kind: 'place', doc: shown.part, at: shown.at, tint: true, turning: [...turned.atoms, ...bonds] };
-      }
-      Object.assign(ed.tool, { shown: key, ghost });
-    }
-    ed.preview = ed.tool.ghost;
-    ed.emit();
-  },
-  click(ed, g) {
-    const ring = chairUnder(ed, g.start, g.hit);
-    if (!ring) return;
-    const turned = chairTurn(ed.doc, ring, g.shift ? -1 : 1);
-    if (turned.error) {
-      ed.say((TURN_REFUSED[turned.error] ?? FLIP_REFUSED[turned.error])());
-      return;
-    }
-    Object.assign(ed.tool, { shown: null, ghost: null });
-    ed.preview = null;
-    if (ed.animationsOn()) ed.animate(turned.at);
-    else {
-      ed.change((doc) => {
-        for (const [id, [x, y]] of turned.at(1)) Object.assign(doc.atoms.get(id), { x, y });
-      });
-    }
-  },
-  cancel(ed) {
-    ed.preview = null;
-  },
-};
-
 // The ring flip of `ring`, or { error: 'shape' } for a flat ring that may become a chair. A ring refused only for
 // a wedge on a bond of the ring itself ('bonds') is looked at again without it: flat, it may become a chair
 // (ringToChair moves such a wedge onto a group, the R/S the same); a chair already, it is refused for that wedge
@@ -310,7 +262,7 @@ export const ringFlipTool = {
           }
         });
         if (made.wavy) ed.say(t('The groups whose side the drawing doesn\'t say have wavy bonds.'));
-      }, () => ed.say(t('RDKit could not be loaded: the chair needs it to keep the R/S.')));
+      }, () => ed.say(t('RDKit could not be loaded: it keeps the R/S when a molecule is drawn another way.')));
       return;
     }
     if (flip.error) {

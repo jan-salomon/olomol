@@ -1,7 +1,7 @@
 // The panel on the right: what is selected and its properties, as in
 // ChemSketch's property bar. Changes apply to everything selected of that
 // kind, as one undo step each.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { abbreviateSelection, canAbbreviate, canDrawOut, chemistryMolfile, drawOutAbbreviations, isLoneMethyl, moleculeLabel, wholeMolecule } from '../editor/abbreviate.js';
 import { aromatize, kekulize } from '../editor/aromatic.js';
@@ -14,7 +14,18 @@ import { identifiers } from '../io/rdkit.js';
 import { flipArrowSides, reverseArrow } from '../model/doc.js';
 import { fragments } from '../model/graph.js';
 import { moleculeBox } from '../render/scene.js';
-import { backGroups, dihedralOf, groupsAround, groupText, isEndOn, newmansOf, ownGroup, replaceGroup, setDihedral, turnBack } from '../chem/newman.js';
+import { turnHalf } from '../arrange/align.js';
+import { flatRing, toHaworth } from '../chem/toHaworth.js';
+import { sawhorseOf, toSawhorse } from '../chem/toSawhorse.js';
+import { toNewman } from '../chem/toNewman.js';
+import { toZigzag } from '../chem/chains.js';
+import { chairTurn, readChair, ringFlip, seenEndOn } from '../chem/ringFlip.js';
+import { ringsOf } from '../render/scene.js';
+import { drawAnew, putMade } from '../editor/tools/fischer.js';
+import { ringToChair } from '../chem/toChair.js';
+import { ringMotion } from '../editor/ringMotion.js';
+import { getRDKit } from '../io/rdkit.js';
+import { backGroups, dihedralDrawn, drawnAngle, meantAngle, dihedralOf, groupsAround, groupText, isEndOn, newmansOf, otherSide, ownGroup, replaceGroup, setBackAngle, setDihedral } from '../chem/newman.js';
 import { bracketAtoms, changeCharge, highlightObjects, keepApart, keepTogether, numberAtoms, paintObjects, setAtomNumber, toggleLonePairs } from '../editor/tools.js';
 import { t } from '../i18n/i18n.js';
 import { icons } from './icons.jsx';
@@ -24,11 +35,12 @@ import { HIGHLIGHTS, Swatches } from './Menus.jsx';
 import { SHADE } from '../render/orbitals.js';
 import { MODEL_LOOK, outOfDate } from '../render/model3d.js';
 import { updateModel } from '../editor/models3d.js';
-import { multiply, rotationAbout } from '../layout/threeD.js';
+import { multiply, projected, rotationAbout } from '../layout/threeD.js';
+import { drawing3D, placed, prepare, putDrawing, sameMolecule, withCandidate } from '../layout/relayout.js';
+import { shapeOf } from '../layout/shape3d.js';
+import { covalentPieces } from '../layout/scene3d.js';
 
-// A double bond's second line, from where it is drawn (+1 one side, -1 the other, 0 centred) to the next place.
-const SIDES = [[0, 'center'], [1, 'left'], [-1, 'right']];
-const nextSide = (shown) => SIDES[(SIDES.findIndex(([side]) => side === shown) + 1) % SIDES.length][1];
+import { nextDoubleSide as nextSide } from './keys.js';
 
 const Seg = ({ value, options, onChange }) => (
   <span className="seg">
@@ -108,7 +120,7 @@ function HighlightSection({ editor, objects }) {
   const ids = objects.map((o) => o.id);
   const repattern = (kind) => editor.change((doc) => {
     for (const o of objects) {
-      const thing = doc.atoms.get(o.id) ?? doc.bonds.get(o.id);
+      const thing = doc.atoms.get(o.id) ?? doc.bonds.get(o.id) ?? doc.texts.get(o.id);
       if (!thing?.highlight) continue;
       const [, base] = patternOf(thing.highlight);
       thing.highlight = kind ? `${kind}:${base}` : base;
@@ -403,7 +415,10 @@ function useTurns(editor, models) {
     setTurns({ ...current, angles });
     editor.touched();
   };
-  return { angles: current.angles, slide, start: () => editor.checkpoint() };
+  // (let go: the slider back to 0, the model staying as turned, so that the next one turns it about the page's own
+  // axis, not one turned with it by the sliders before)
+  const end = () => setTurns({ key, angles: { x: 0, y: 0, z: 0 }, base: new Map(models.map((item) => [item.id, item.rotation])) });
+  return { angles: current.angles, slide, start: () => editor.checkpoint(), end };
 }
 
 // 3D models selected: how they are shown (style, hydrogens, labels' groups, depth), their size, turned by steps or in
@@ -448,11 +463,6 @@ function ModelSection({ editor, models, onTurn3D }) {
         </div>
       )}
       <div className="row">
-        <span className="name">{t('Depth')}</span>
-        <Seg value={commonLook(models, 'fade')} onChange={(fade) => look({ fade })}
-          options={[[true, t('back paler')], [false, t('even'), t('Every atom in its full colour')]]} />
-      </div>
-      <div className="row">
         <span className="name">{t('Size')}</span>
         <Seg value={size} onChange={(value) => editor.change(() => models.forEach((item) => { item.size = value; }))}
           options={[[0.5, '½'], [0.75, '¾'], [1, '1', t('A bond as long as in the drawing')], [1.5, '1½'], [2, '2']]} />
@@ -462,12 +472,29 @@ function ModelSection({ editor, models, onTurn3D }) {
           <label key={axis} className="row slider">
             <span className="name">{label()}</span>
             <input type="range" min={-180} max={180} step={1} value={turns.angles[axis]} data-testid={`model-turn-${axis}`}
-              onPointerDown={turns.start} onKeyDown={turns.start} onChange={(e) => turns.slide(axis, Number(e.target.value))}
-              onPointerUp={(e) => e.currentTarget.blur()} /* (let go: Ctrl+Z and the keys back with the drawing) */ />
+              onPointerDown={turns.start} onKeyDown={turns.start} onChange={(e) => turns.slide(axis, Number(e.target.value))} onKeyUp={turns.end}
+              onPointerUp={(e) => { turns.end(); e.currentTarget.blur(); }} /* (let go: back to 0; Ctrl+Z and the keys back with the drawing) */ />
             <span className="small value">{turns.angles[axis]}°</span>
           </label>
         ))}
       </div>
+      {models.some((item) => item.atoms?.some((id) => editor.doc.atoms.has(id))) && (() => {
+        // (hidden in all of them: Show; else Hide, for all)
+        const hidden = models.every((item) => item.hideDrawing);
+        return (
+          <div className="row">
+            <button type="button" className={`btn${hidden ? ' on' : ''}`} aria-pressed={hidden} data-testid="model-hide-drawing"
+              title={t('Only the 3D model shown: the drawing stays in the file, hidden (show it again to change its colours or highlights, which the model takes)')}
+              onClick={() => {
+                editor.change(() => models.forEach((item) => { if (hidden) delete item.hideDrawing; else item.hideDrawing = true; }));
+                // (only the models stay selected: nothing hidden to move or delete by mistake)
+                editor.select(models.map((item) => item.id));
+              }}>
+              <span className="label">{hidden ? t('Show the drawing') : t('Hide the drawing')}</span>
+            </button>
+          </div>
+        );
+      })()}
       {models.length === 1 && onTurn3D && (
         <div className="row">
           <button type="button" className="btn" onClick={onTurn3D} data-testid="model-turn3d">{icons.turn3d}<span className="label">{t('Turn in 3D…')}</span></button>
@@ -477,7 +504,173 @@ function ModelSection({ editor, models, onTurn3D }) {
   );
 }
 
-export default function Inspector({ editor, short, onTurn3D = null }) {
+// A molecule drawn from a 3D view, its shape kept (Turn in 3D; layout/shape3d.js): turned on from here as a 3D model
+// is, about the page's vertical and horizontal axes and in it, each step drawn as Turn in 3D draws it (wedges by depth,
+// labels kept clear); a slide one undo step. The 3D engine is got ready on the first touch. Let go: checked to be the
+// same molecule still (its R/S and E/Z, as its wedges say), as Turn in 3D checks.
+const IDENTITY = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+function ShapeTurns({ editor, members }) {
+  const key = members.join();
+  const [angles, setAngles] = useState({ key, version: -1, x: 0, y: 0, z: 0 });
+  const [warning, setWarning] = useState(null); // (the molecules' key: their last slide gave other molecules)
+  const run = useRef(null); // { key, version, ready, job, pieces: [{ molecule, base, model }], centre }
+  const { doc } = editor;
+  if (doc.orbitals && [...doc.orbitals.values()].some((o) => members.includes(o.atom))) return null; // (orbitals: Turn in 3D)
+  if (!shapeOf(doc, members)) return null;
+  // (a complex, a transition state: built round its metal or centre, which the shape kept doesn't say; Turn in 3D.
+  // Hydrogen bonds are no such bond: molecules held by them turn together)
+  const inside = new Set(members);
+  if ([...doc.bonds.values()].some((b) => (b.kind === 'dative' || b.kind === 'partial') && inside.has(b.a))) return null;
+  const going = run.current?.key === key && run.current.version === editor.docVersion;
+  const shown = going && angles.key === key ? angles : { key, x: 0, y: 0, z: 0 };
+  const start = () => {
+    if (going) {
+      editor.checkpoint();
+      run.current.version = editor.docVersion;
+      return;
+    }
+    editor.checkpoint();
+    const now = { key, version: editor.docVersion, job: null, pieces: null, pending: null };
+    run.current = now;
+    setAngles({ key, version: now.version, x: 0, y: 0, z: 0 });
+    // (each molecule on its own, those held by hydrogen bonds too; all turned about their common middle)
+    const pieces = covalentPieces(editor.doc, members);
+    const ed = { doc: editor.doc, settings: editor.settings, selectedAtoms: () => members };
+    const xs = members.map((id) => editor.doc.atoms.get(id).x);
+    const ys = members.map((id) => editor.doc.atoms.get(id).y);
+    now.centre = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
+    now.ready = (async () => {
+      const job = await prepare(ed, { molecules: pieces, partial: false });
+      const fitted = shapeOf(editor.doc, job.molecules.flatMap((m) => m.atomIds));
+      if (!fitted) return;
+      let from = 0;
+      const turned = [];
+      for (const molecule of job.molecules) {
+        const own = fitted.points3.slice(from, (from += molecule.atomIds.length));
+        // its part of the shape, or that mirrored about its middle (a drawing flipped as its enantiomer): the one
+        // that is this molecule
+        const middle = own.reduce((sum, p) => sum + p[2], 0) / own.length;
+        const model = { pairs: molecule.links.map((l) => [l.a, l.b]), complex: null, metal: null, axial: null };
+        let found = null;
+        for (const base of [own, own.map(([x, y, z]) => [x, y, 2 * middle - z])]) {
+          const drawing = placed(molecule, drawing3D(job, molecule, { ...model, points: base }, projected(base, IDENTITY), { seen: true }));
+          if (await sameMolecule(job, molecule, withCandidate(editor.doc, job, { drawings: job.molecules.map((m) => (m === molecule ? drawing : { points: m.points, stereo: [] })) }))) {
+            found = { molecule, base, model: { ...model, points: base } };
+            break;
+          }
+        }
+        if (!found) return;
+        turned.push(found);
+      }
+      Object.assign(now, { job, pieces: turned });
+    })();
+  };
+  const draw = (now, turn) => {
+    if (!now.pieces || run.current !== now) return;
+    const rotation = multiply(rotationAbout([0, 0, 1], turn.z * DEG), multiply(rotationAbout([1, 0, 0], -turn.x * DEG), multiply(rotationAbout([0, 1, 0], turn.y * DEG), IDENTITY)));
+    const drawings = now.pieces.map(({ molecule, base, model }) => drawing3D(now.job, molecule, model, projected(base, rotation), { seen: true }));
+    // (all where they were: the middle of what they cover where it was)
+    const all = drawings.flatMap((d) => d.points);
+    const [xs, ys] = [all.map((p) => p[0]), all.map((p) => p[1])];
+    const shift = [now.centre[0] - (Math.min(...xs) + Math.max(...xs)) / 2, now.centre[1] - (Math.min(...ys) + Math.max(...ys)) / 2];
+    drawings.forEach((d, k) => putDrawing(editor.doc, now.pieces[k].molecule, { ...d, points: d.points.map(([x, y]) => [x + shift[0], y + shift[1]]) }));
+    editor.touched();
+    now.version = editor.docVersion;
+    setAngles({ ...turn, key: now.key, version: now.version });
+  };
+  const slide = (axis, value) => {
+    const now = run.current;
+    if (!now || now.key !== key) return;
+    const turn = { ...shown, [axis]: value };
+    setAngles({ ...turn, key, version: now.version });
+    now.pending = turn;
+    now.ready.then(() => now.pending === turn && draw(now, turn));
+  };
+  const done = (e) => {
+    e.currentTarget.blur();
+    const now = run.current;
+    if (!now) return;
+    now.ready.then(async () => {
+      if (!now.pieces) {
+        editor.say(t('This drawing no longer fits the 3D shape it was turned from: Turn in 3D builds it anew.'), 'error', 6000);
+        return;
+      }
+      const same = await Promise.all(now.pieces.map(({ molecule }) => sameMolecule(now.job, molecule, editor.doc)));
+      setWarning(same.every(Boolean) ? null : now.key);
+    });
+  };
+  return (
+    <div className="turns" data-testid="shape-turn" title={t('Turned in 3D as it was drawn from its 3D view; Turn in 3D for more')}>
+      {TURNS.map(([axis, label]) => (
+        <label key={axis} className="row slider">
+          <span className="name">{label()}</span>
+          <input type="range" min={-180} max={180} step={1} value={shown[axis]} data-testid={`shape-turn-${axis}`}
+            onPointerDown={start} onKeyDown={start} onChange={(e) => slide(axis, Number(e.target.value))} onPointerUp={done} onKeyUp={done} />
+          <span className="small value">{shown[axis]}°</span>
+        </label>
+      ))}
+      {warning === key && <p className="small warn" data-testid="shape-turn-warning">{t('Check its R/S and E/Z: seen this way, its wedges may not say them. Ctrl+Z undoes it.')}</p>}
+    </div>
+  );
+}
+
+// One shape for every projection's panel section (chair, Haworth, Newman, sawhorse), its rows always in this order:
+// its own turns · turned over · flat with wedges again · the related projection (Newman ⇄ sawhorse, chair ⇄ Haworth).
+// Each row: buttons [{ icon, label (shown, or only the title: an icon alone), title, testId, onClick, mirror }].
+function ProjectionSection({ testId, title, turns = null, over = [], flat = [], related = [] }) {
+  const button = ({ icon, label = null, title: tip, testId: id, onClick, mirror = false }) => (
+    <button key={id} type="button" className="btn" data-testid={id} title={tip} onClick={onClick}>
+      {mirror ? <span style={{ display: 'inline-flex', transform: 'scaleX(-1)' }}>{icon}</span> : icon}
+      {label && <span className="label">{label}</span>}
+    </button>
+  );
+  const row = (buttons, key) => (buttons.length ? <div className="row" key={key}>{buttons.map(button)}</div> : null);
+  return (
+    <section data-testid={testId}>
+      <h3>{title}</h3>
+      {Array.isArray(turns) ? row(turns, 'turns') : turns}
+      {row(over, 'over')}
+      {row(flat, 'flat')}
+      {row(related, 'related')}
+    </section>
+  );
+}
+
+// A projection drawn anew from the panel (`convert(RDKit)`: chem/to*.js's result), one undo step; why not, if not
+async function redrawAs(editor, convert) {
+  const made = await convert(await getRDKit());
+  if (made.error) {
+    editor.say(t('It could not be drawn so ({reason}).', { reason: made.error }));
+    return;
+  }
+  // (a chair from a flat ring or a Haworth projection, toChair.js: its atoms' places and its bonds' wedges, as the
+  // ring flip tool puts them; the rest: the molecule written anew)
+  if (!made.removed) {
+    editor.change((doc) => {
+      for (const id of made.atoms) Object.assign(doc.atoms.get(id), { x: made.doc.atoms.get(id).x, y: made.doc.atoms.get(id).y });
+      const moved = new Set(made.atoms);
+      for (const bond of doc.bonds.values()) {
+        if (!moved.has(bond.a) && !moved.has(bond.b)) continue;
+        const now = made.doc.bonds.get(bond.id);
+        if (now) Object.assign(bond, { a: now.a, b: now.b, stereo: now.stereo });
+      }
+    });
+    return;
+  }
+  drawAnew(editor, made);
+}
+
+// While an animation runs (a Newman projection seen from the other side, a Haworth ring turning), the panel as it
+// was when it began: midway the drawing is no projection (its two carbons parted), and the panel, its section gone
+// and back, would jump in its card, scrolled. It follows the drawing again as the animation ends.
+export default function Inspector(props) {
+  const shown = useRef(null);
+  if (props.editor.animation && shown.current) return shown.current;
+  shown.current = <InspectorPanel {...props} />;
+  return shown.current;
+}
+
+function InspectorPanel({ editor, short, onTurn3D = null }) {
   const moleculeName = useMoleculeLabel(editor);
   const { doc } = editor;
   if (!editor.selection.size) infoOf = null;
@@ -536,11 +729,11 @@ export default function Inspector({ editor, short, onTurn3D = null }) {
           {carbons.length > 0 && (() => {
             // the carbons selected (a whole molecule: all of them): CH3 at the chain ends, plain line ends, or every carbon
             // written. A charged carbon is written (C+) unless set to line: then only its charge, at the corner
-            const all = editor.settings.allCarbons;
+            const all = editor.scene.settings.allCarbons; // (the drawing's look: its style, else the settings)
             // (13C, or hydrogens set by hand: written whatever is chosen here, so counted as written)
             const shown = (a) => Boolean(a.isotope) || a.hCount != null || (a.carbonLabel ?? (all || Boolean(a.charge)));
             const written = carbons.every(shown);
-            const endsWritten = ends.length ? common(ends.map((a) => ({ v: a.carbonLabel ?? (a.charge ? true : a.endLabel ?? editor.settings.terminalCarbons) })), 'v') : false;
+            const endsWritten = ends.length ? common(ends.map((a) => ({ v: a.carbonLabel ?? (a.charge ? true : a.endLabel ?? editor.scene.settings.terminalCarbons) })), 'v') : false;
             // (a C+ inside the chain written while the rest is line: neither)
             const value = written && (inner.length || all) ? 'all' : inner.some(shown) ? undefined : endsWritten;
             const choose = (v) => editor.change(() => {
@@ -559,6 +752,24 @@ export default function Inspector({ editor, short, onTurn3D = null }) {
               </div>
             );
           })()}
+          {(() => {
+            // a molecule drawn from a 3D view (Turn in 3D: its bonds' depth), or with a 3D model: its depth cue on (its
+            // back paler, and its model's, as much as Settings → Depth cue says) or off (every atom in its full colour)
+            const members = new Set(molecules.flat());
+            const deep = [...doc.bonds.values()].filter((b) => typeof b.z === 'number' && members.has(b.a) && members.has(b.b));
+            const modelled = [...(doc.models?.values() ?? [])].some((item) => item.atoms?.some((id) => members.has(id)));
+            if (deep.length < 2 && !modelled) return null;
+            const atoms = [...members].map((id) => doc.atoms.get(id));
+            const value = atoms.every((a) => a.mist === false) ? false : atoms.some((a) => a.mist === false) ? undefined : true;
+            return (
+              <div className="row" title={t('Its back paler than its front, in the drawing from a 3D view and in its 3D model: how much, Settings → Depth cue')}>
+                <span className="name">{t('Depth cue')}</span>
+                <Seg value={value} onChange={(on) => editor.change(() => atoms.forEach((a) => { if (on) delete a.mist; else a.mist = false; }))}
+                  options={[[true, t('on')], [false, t('off'), t('Every atom in its full colour')]]} data-testid="molecule-depth-cue" />
+              </div>
+            );
+          })()}
+          <ShapeTurns editor={editor} members={molecules.flat()} />
           {allowed('text') && (() => {
             // IUPAC numbers, worked out again after each change; or numbers set by hand
             const auto = molecules.map((members) => members.some((id) => doc.atoms.get(id).autoNumber));
@@ -922,13 +1133,111 @@ export default function Inspector({ editor, short, onTurn3D = null }) {
         </section>
       )}
 
+      {(() => {
+        // a chair selected: its ring flip, turned a third of the way round either way, turned over (top to bottom, the
+        // same molecule; with these every drawing of it, ringFlip.js); each animated, one undo step
+        const members = new Set(molecules.flat());
+        const chairRing = [...new Map([...ringsOf(doc).values()].map((r) => [[...r].sort((p, q) => p - q).join(), r])).values()]
+          .find((r) => r.length === 6 && r.every((id) => members.has(id)) && !readChair(doc, r).error);
+        if (!chairRing) return null;
+        const move = (made) => {
+          if (made.error) {
+            editor.say(t('This chair can\'t be turned so.'));
+            return;
+          }
+          if (editor.animationsOn()) editor.animate(made.at);
+          else editor.change((doc2) => { for (const [id, [x, y]] of made.at(1)) Object.assign(doc2.atoms.get(id), { x, y }); });
+        };
+        const over = () => {
+          // (the chair's molecule swung about the level line through its middle; as it ends, turned over as a flip
+          // top to bottom turns it: wedges, sides; in the places the swing ended in)
+          const atoms = fragments(editor.doc).find((f) => f.includes(chairRing[0]));
+          const ys = atoms.map((id) => editor.doc.atoms.get(id).y);
+          const xs = atoms.map((id) => editor.doc.atoms.get(id).x);
+          const centre = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
+          if (!editor.animationsOn()) {
+            editor.change((doc2) => turnHalf(doc2, atoms, false, centre));
+            return;
+          }
+          const from = new Map(atoms.map((id) => [id, [editor.doc.atoms.get(id).x, editor.doc.atoms.get(id).y]]));
+          const at = (t2) => new Map([...from].map(([id, [x, y]]) => [id, [x, centre[1] + (y - centre[1]) * Math.cos(Math.PI * t2)]]));
+          editor.animate(at, 650, { end: (doc2) => {
+            for (const [id, [x, y]] of from) Object.assign(doc2.atoms.get(id), { x, y });
+            turnHalf(doc2, atoms, false, centre);
+          } });
+        };
+        return (
+          <ProjectionSection testId="chair-section" title={t('Chair')}
+            turns={[
+              { icon: icons.ringFlip, label: t('Ring flip'), title: t('Ring flip: axial and equatorial swap, each group staying up or down'), testId: 'chair-flip', onClick: () => move(ringFlip(editor.doc, chairRing)) },
+              { icon: icons.chairTurn, mirror: true, title: t('Turned a third of the way round its axis, anticlockwise'), testId: 'chair-turn-left', onClick: () => move(chairTurn(editor.doc, chairRing, 1)) },
+              { icon: icons.chairTurn, title: t('Turned a third of the way round its axis, clockwise'), testId: 'chair-turn-right', onClick: () => move(chairTurn(editor.doc, chairRing, -1)) },
+            ]}
+            over={[{ icon: icons.flipV, label: t('Turn over'), title: t('Turned upside down (as Flip top–bottom): each group axial or equatorial as before, up for down; the same molecule'), testId: 'chair-over', onClick: over }]}
+            flat={[{ icon: icons.ring, label: t('Flat with wedges'), title: t('A flat ring with wedges again'), testId: 'chair-flat',
+              // (by way of its Haworth projection: the chair read as one, that one drawn flat)
+              onClick: () => redrawAs(editor, (RDKit) => flatRing(RDKit, editor.doc, chairRing[0])) }]}
+            related={[{ icon: icons.haworth, label: t('Haworth'), title: t('Its Haworth projection'), testId: 'chair-haworth', onClick: () => redrawAs(editor, (RDKit) => toHaworth(RDKit, editor.doc, chairRing[0])) }]} />
+        );
+      })()}
+      {(() => {
+        // a Haworth projection selected: turned round (another atom at the back right), turned over, or flat again;
+        // each the same molecule (chem/toHaworth.js), one undo step
+        const members = new Set(molecules.flat());
+        const side = [...doc.bonds.values()].find((b) => b.stereo === 'perspective' && members.has(b.a) && members.has(b.b));
+        if (!side) return null;
+        // (its six-membered ring, if it is one: a pyranose has a chair, a furanose none)
+        const ring6 = [...ringsOf(doc).values()].find((r) => r.length === 6 && r.includes(side.a) && r.includes(side.b)) ?? null;
+        const redraw = async (turn) => {
+          const RDKit = await getRDKit();
+          const made = await toHaworth(RDKit, editor.doc, side.a, turn ? { turn } : {});
+          if (made.error) editor.say(t('The Haworth projection could not be drawn so.'));
+          // (turned: the ring moving there, its last step the drawing as worked out; one undo step)
+          else if (turn && editor.animationsOn()) editor.animate(ringMotion(editor.doc, made, made.ring, turn), 650, { end: (doc2) => putMade(doc2, made) });
+          else drawAnew(editor, made);
+        };
+        return (
+          <ProjectionSection testId="haworth-section" title={t('Haworth projection')}
+            turns={[
+              { icon: icons.chairTurn, mirror: true, title: t('Each ring atom one place round, anticlockwise as seen from above'), testId: 'haworth-left', onClick: () => redraw('left') },
+              { icon: icons.chairTurn, title: t('Each ring atom one place round, clockwise as seen from above'), testId: 'haworth-right', onClick: () => redraw('right') },
+            ]}
+            over={[{ icon: icons.flipV, label: t('Turn over'), title: t('Turned upside down: seen from below, the ring runs the other way round; the same molecule'), testId: 'haworth-over', onClick: () => redraw('over') }]}
+            flat={[{ icon: icons.ring, label: t('Flat with wedges'), title: t('A flat ring with wedges again'), testId: 'haworth-flat', onClick: () => redraw(null) }]}
+            related={ring6 ? [{ icon: icons.ringFlip, label: t('Chair'), title: t('Its chair, each group axial or equatorial as it is up or down'), testId: 'haworth-chair', onClick: () => redrawAs(editor, (RDKit) => ringToChair(RDKit, editor.doc, ring6)) }] : []} />
+        );
+      })()}
+      {(() => {
+        // cyclohexane seen along two bonds selected (the Newman tool's ring, newman.js): its ring flip (each group into
+        // the other slot on its face, C3 and C6 changing sides; animated, one undo step), flat with wedges, its Haworth
+        const members = new Set(molecules.flat());
+        const ring = [...ringsOf(doc).values()].find((r) => r.length === 6 && r.every((id) => members.has(id)) && seenEndOn(doc, r));
+        if (!ring) return null;
+        const flip = () => {
+          const made = ringFlip(editor.doc, ring);
+          if (made.error) {
+            editor.say(made.error === 'bridge' ? t('A group on the ring carbons between the two seen end on: this ring flip can\'t be drawn.')
+              : t('This ring isn\'t drawn as the Newman template draws it: its ring flip can\'t be worked out.'));
+            return;
+          }
+          if (editor.animationsOn()) editor.animate(made.at);
+          else editor.change((doc2) => { for (const [id, [x, y]] of made.at(1)) Object.assign(doc2.atoms.get(id), { x, y }); });
+        };
+        return (
+          <ProjectionSection testId="newman-ring-section" title={t('Newman projection')}
+            turns={[{ icon: icons.ringFlip, label: t('Ring flip'), title: t('Ring flip: axial and equatorial swap, each group staying up or down'), testId: 'newman-ring-flip', onClick: flip }]}
+            flat={[{ icon: icons.ring, label: t('Flat with wedges'), title: t('A flat ring with wedges again'), testId: 'newman-ring-flat', onClick: () => redrawAs(editor, (RDKit) => flatRing(RDKit, editor.doc, ring[0])) }]}
+            related={[{ icon: icons.haworth, label: t('Haworth'), title: t('Its Haworth projection'), testId: 'newman-ring-haworth', onClick: () => redrawAs(editor, (RDKit) => toHaworth(RDKit, editor.doc, ring[0])) }]} />
+        );
+      })()}
       {newmans.length === 1 && (() => {
         const [axle] = newmans;
         const turns = backGroups(doc, axle) !== null;
         const dihedral = dihedralOf(doc, axle);
         return (
-          <section>
-            <h3>{t('Newman projection')}</h3>
+          <ProjectionSection testId="newman-section" title={t('Newman projection')}
+            turns={(
+              <>
             {[['front', t('Front')], ['back', t('Back')]].map(([side, name]) => (
               <div className="row" key={side}>
                 <span className="name" title={t('From the top, clockwise')}>{name}</span>
@@ -942,18 +1251,81 @@ export default function Inspector({ editor, short, onTurn3D = null }) {
               <>
                 <div className="row">
                   <span className="name" title={t('Between the first front and the first back group (the largest, H only if all are H)')}>{t('Dihedral')}</span>
-                  <Seg value={dihedral} options={[[0, '0°', t('eclipsed (syn)')], [60, '60°', t('gauche')], [120, '120°', t('eclipsed')], [180, '180°', t('anti')]]}
+                </div>
+                <div className="row dihedrals">
+                  {/* (the whole way round, as the slider: 300° the other gauche, −60°; 240° the other eclipsed; a row of
+                  its own, six in the panel's width) */}
+                  <Seg value={dihedral} options={[[0, '0°', t('eclipsed (syn)')], [60, '60°', t('gauche')], [120, '120°', t('eclipsed')], [180, '180°', t('anti')], [240, '240°', t('eclipsed')], [300, '300°', t('gauche')]]}
                     onChange={(d) => editor.change((doc2) => setDihedral(doc2, doc2.bonds.get(axle.id), d))} />
                 </div>
-                <div className="row">
-                  <button type="button" className="btn" data-testid="newman-turn" title={t('Turn the back carbon by 60°')}
-                    onClick={() => editor.change((doc2) => turnBack(doc2, doc2.bonds.get(axle.id), 60))}>
-                    {icons.rotate ?? icons.snap}<span className="label">{t('Turn the back 60°')}</span>
-                  </button>
-                </div>
+                <label className="row slider" title={t('Turn the back carbon by any angle: a label that comes near a front one moves out along its bond')}>
+                  <span className="name">{t('Back')}</span>
+                  {/* (the dihedral as the buttons count it, each of their stops caught within 4°) */}
+                  <input type="range" min={0} max={359} step={1} value={(() => { const d = dihedralDrawn(doc, axle); return d ? Math.round(meantAngle(d.raw, d.wide)) % 360 : 0; })()} data-testid="newman-turn"
+                    onPointerDown={() => editor.checkpoint()} onKeyDown={() => editor.checkpoint()}
+                    onChange={(e) => {
+                      const bond = editor.doc.bonds.get(axle.id);
+                      const now = dihedralDrawn(editor.doc, bond);
+                      let value = Number(e.target.value);
+                      const stop = Math.round(value / 60) * 60;
+                      if (Math.abs(value - stop) <= 4) value = stop % 360;
+                      setBackAngle(editor.doc, bond, drawnAngle(value, now?.wide ?? false));
+                      editor.touched();
+                    }}
+                    onPointerUp={(e) => e.currentTarget.blur()} /* (let go: Ctrl+Z and the keys back with the drawing) */ />
+                  <span className="small value">{(() => { const d = dihedralDrawn(doc, axle); return d ? Math.round(meantAngle(d.raw, d.wide)) % 360 : 0; })()}°</span>
+                </label>
               </>
             )}
-          </section>
+              </>
+            )}
+            over={[{ icon: icons.newmanOther, label: t('From the other side'), title: t('Seen from the other side: as if you walked round the molecule, the back carbon now in front'), testId: 'newman-other-side',
+              onClick: () => {
+                  const turn = otherSide(editor.doc, editor.doc.bonds.get(axle.id));
+                  if (!turn) return;
+                  const over = (doc2) => turnHalf(doc2, turn.atoms, true, turn.centre);
+                  if (!editor.animationsOn()) {
+                    editor.change(over);
+                    return;
+                  }
+                  // (turning, its two carbons part, and the bond is an ordinary one for a moment: as it ends, seen end
+                  // on again, then turned over as a flip turns it, in the places the turn ended in)
+                  // (the circle turning with it: bond.turning, the angle, drawn as an ellipse; scene.js)
+                  editor.animate(turn.at, 900, { each: (doc2, t2) => {
+                    for (const id of turn.bonds) if (doc2.bonds.has(id)) doc2.bonds.get(id).turning = turn.angleAt(t2);
+                  }, end: (doc2) => {
+                    for (const id of turn.bonds) {
+                      if (!doc2.bonds.has(id)) continue;
+                      delete doc2.bonds.get(id).turning;
+                      doc2.bonds.get(id).newman = true;
+                    }
+                    over(doc2);
+                    for (const [id, [x, y]] of turn.at(1)) if (doc2.atoms.has(id)) Object.assign(doc2.atoms.get(id), { x, y });
+                  } });
+                } }]}
+            flat={[{ icon: icons.zigzag, label: t('Flat with wedges'), title: t('Drawn flat with wedges again, its main chain a zigzag'), testId: 'newman-flat', onClick: () => redrawAs(editor, (RDKit) => toZigzag(RDKit, editor.doc, axle.a)) }]}
+            related={[{ icon: icons.sawhorse, label: t('Sawhorse'), title: t('Its sawhorse projection along the same bond, the same carbon in front'), testId: 'newman-sawhorse', onClick: () => redrawAs(editor, (RDKit) => toSawhorse(RDKit, editor.doc, axle.id, axle.a)) }]} />
+        );
+      })()}
+
+      {(() => {
+        // a sawhorse projection selected (the sawhorse tool's, marked on its bond: chem/toSawhorse.js): its back carbon
+        // turned by a third (the three staggered ones), seen from the other end, flat again, or its Newman projection;
+        // each drawn anew from its molecule, the same stereoisomer, one undo step
+        const members = new Set(molecules.flat());
+        const bond = [...doc.bonds.values()].find((b) => members.has(b.a) && members.has(b.b) && sawhorseOf(doc, b));
+        if (!bond) return null;
+        const { front, back, turn } = sawhorseOf(doc, bond);
+        const again = (from, k) => redrawAs(editor, (RDKit) => toSawhorse(RDKit, editor.doc, bond.id, from, { turn: k }));
+        return (
+          <ProjectionSection testId="sawhorse-section" title={t('Sawhorse projection')}
+            turns={[
+              { icon: icons.chairTurn, mirror: true, title: t('The back carbon turned a third of the way round, anticlockwise'), testId: 'sawhorse-left', onClick: () => again(front, (turn + 1) % 3) },
+              { icon: icons.chairTurn, title: t('The back carbon turned a third of the way round, clockwise'), testId: 'sawhorse-right', onClick: () => again(front, (turn + 2) % 3) },
+            ]}
+            over={[{ icon: icons.sawhorseOther, label: t('From the other side'), title: t('Seen from the other end: the back carbon now in front'), testId: 'sawhorse-other-side', onClick: () => again(back, 0) }]}
+            flat={[{ icon: icons.zigzag, label: t('Flat with wedges'), title: t('Drawn flat with wedges again, its main chain a zigzag'), testId: 'sawhorse-flat', onClick: () => redrawAs(editor, (RDKit) => toZigzag(RDKit, editor.doc, front)) }]}
+            related={[{ icon: icons.newman, label: t('Newman'), title: t('Its Newman projection along the same bond, the same carbon in front'), testId: 'sawhorse-newman', onClick: () => redrawAs(editor, (RDKit) => toNewman(RDKit, editor.doc, bond.id, front)) }]} />
         );
       })()}
 
@@ -1014,7 +1386,7 @@ export default function Inspector({ editor, short, onTurn3D = null }) {
 
       {/* (a 3D model's colours are its molecule's: no colour of its own) */}
       {models.length < editor.selection.size && allowed('colors') && <ColourSection editor={editor} ids={ids.filter((id) => !doc.models?.has(id))} color={common(colors.filter((o) => !doc.models?.has(o.id)), 'color')} orbitals={orbitals} />}
-      {(atoms.length > 0 || bonds.length > 0) && allowed('colors') && <HighlightSection editor={editor} objects={[...atoms, ...bonds]} />}
+      {(atoms.length > 0 || bonds.length > 0 || texts.length > 0) && allowed('colors') && <HighlightSection editor={editor} objects={[...atoms, ...bonds, ...texts]} />}
       <section className="row">
         <button type="button" className="btn" onClick={() => editor.deleteSelection()} title={t('Delete (Del)')}>{icons.trash}<span className="label">{t('Delete')}</span></button>
         <span className="small" style={{ marginLeft: 'auto' }}>{t('{n} selected', { n: editor.selection.size })}</span>

@@ -4,6 +4,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { arrowHandles, editText, groupBoxes, groupUnder, putTypedText, selectedGroup, selectMolecule, TOOLS, rotationHandle, selectionBox } from '../editor/tools.js';
 import { buildScene, DEFAULT_SETTINGS } from '../render/scene.js';
+import { nodeKey, toolGraph } from '../editor/tools/graph.js';
 import { lobePath } from '../render/orbitals.js';
 import { FONTS, STYLE } from '../render/style.js';
 import { bondsByAtom, freeIds, moveObjects, otherEnd } from '../model/doc.js';
@@ -11,7 +12,10 @@ import { readChair } from '../chem/ringFlip.js';
 import { fischerSpines } from '../chem/fischer.js';
 import { moleculeAt } from '../chem/chains.js';
 import { NEWMAN_RADIUS } from '../chem/newman.js';
+import { formulaWords } from '../chem/formulaText.js';
 import { sceneLayers, sceneMarkup } from '../render/svg.js';
+import { dragTurn } from './Turn3D.jsx';
+import { multiply } from '../layout/threeD.js';
 import { t } from '../i18n/i18n.js';
 import { formatPart, markupOf, modelOf, readModel, select, selectionIn, togglePart, writeModel } from './richText.js';
 import DebugLayer from './DebugLayer.jsx';
@@ -26,6 +30,8 @@ const plusAt = ([x, y], r) => <path className="slot-plus" d={`M${x - r} ${y}H${x
 // with `turning`, instead, the part a bond would turn over, washed out
 // towards the canvas (its turned copy, in blue, goes over it).
 function Halos({ editor, scene, turning: washed = false }) {
+  // (arranging by hand: the graph over the drawing shows what is picked, the selection not)
+  if (editor.tool.name === 'graph') return null;
   const items = [];
   const halo = (id, className) => {
     const atom = scene.atoms.get(id);
@@ -34,11 +40,22 @@ function Halos({ editor, scene, turning: washed = false }) {
       items.push(<circle key={`${className}${id}`} className={className} cx={atom.pos[0]} cy={atom.pos[1]} r={NEWMAN_RADIUS} style={{ fill: 'none' }} strokeWidth={0.2} />);
       return;
     }
+    // its front carbon: only the hub (the ring round it is the bond's)
+    if (atom && scene.newmanFronts?.has(id) && !atom.label) {
+      items.push(<circle key={`${className}${id}`} className={className} cx={atom.pos[0]} cy={atom.pos[1]} r={0.12} stroke="none" />);
+      return;
+    }
     if (atom) {
       items.push(<circle key={`${className}${id}`} className={className} cx={atom.pos[0]} cy={atom.pos[1]} r={atom.label ? 0.36 : 0.26} stroke="none" />);
       return;
     }
     const bond = scene.bonds.get(id);
+    // the bond seen end on: the ring between the front carbon and the circle (where a click takes it)
+    if (bond && scene.newmanAxles?.has(id)) {
+      const centre = scene.atoms.get(bond.a).pos;
+      items.push(<circle key={`${className}${id}`} className={className} cx={centre[0]} cy={centre[1]} r={0.2} style={{ fill: 'none' }} strokeWidth={0.15} />);
+      return;
+    }
     if (bond) {
       // (where the scene has them, not the document: a slide shows the scene it started with)
       const [p, q] = [scene.atoms.get(bond.a).pos, scene.atoms.get(bond.b).pos];
@@ -48,7 +65,9 @@ function Halos({ editor, scene, turning: washed = false }) {
     const arrow = scene.arrows.get(id);
     if (arrow) {
       const [x1, y1, x2, y2] = arrow.ends;
-      items.push(<line key={`${className}${id}`} className={className} x1={x1} y1={y1} x2={x2} y2={y2} strokeWidth={0.4} strokeLinecap="round" />);
+      if (arrow.polylines) arrow.polylines.forEach((points, k) => items.push(<polyline key={`${className}${id}-${k}`} className={className} points={points.map((p) => p.join(',')).join(' ')} style={{ fill: 'none' }} strokeWidth={0.4} strokeLinecap="round" strokeLinejoin="round" />));
+      else if (arrow.samples) items.push(<polyline key={`${className}${id}`} className={className} points={arrow.samples.map((p) => p.join(',')).join(' ')} style={{ fill: 'none' }} strokeWidth={0.4} strokeLinecap="round" strokeLinejoin="round" />);
+      else items.push(<line key={`${className}${id}`} className={className} x1={x1} y1={y1} x2={x2} y2={y2} strokeWidth={0.4} strokeLinecap="round" />);
       // its side arcs with it
       for (const arc of arrow.arcs ?? []) items.push(<path key={`${className}${id}-${arc.id}`} className={className} d={arc.d} style={{ fill: 'none' }} strokeWidth={0.3} strokeLinecap="round" />);
       return;
@@ -321,6 +340,27 @@ function NewBonds({ gaps, px }) {
   );
 }
 
+// Arranging a scheme by hand (the graph tool): its molecules as handles, its arrows as lines from molecule to molecule,
+// the one under the pointer lit; what a molecule snaps to: the preview's guides
+function GraphOverlay({ editor, scale }) {
+  if (editor.tool.name !== 'graph') return null;
+  const hand = toolGraph(editor);
+  if (!hand) return null;
+  const { nodes, edges } = hand.overlay();
+  const px = 1 / scale;
+  return (
+    <g className="hand-graph" data-testid="hand-graph">
+      {edges.map(([p, q], k) => <line key={`e${k}`} className="edge" x1={p[0]} y1={p[1]} x2={q[0]} y2={q[1]} />)}
+      {nodes.map(({ at, box }, k) => (
+        <g key={`n${k}`} className={`node${editor.tool.over === k || editor.gesture?.node === k ? ' on' : ''}${editor.tool.picked?.has(nodeKey(hand.graph.nodes[k])) ? ' picked' : ''}`}>
+          <rect x={box.minX - 4 * px} y={box.minY - 4 * px} width={box.maxX - box.minX + 8 * px} height={box.maxY - box.minY + 8 * px} rx={8 * px} />
+          <circle cx={at[0]} cy={at[1]} r={6 * px} />
+        </g>
+      ))}
+    </g>
+  );
+}
+
 function Preview({ preview, scale }) {
   if (!preview) return null;
   const px = 1 / scale;
@@ -346,9 +386,12 @@ function Preview({ preview, scale }) {
     case 'anchor':
       // a reaction arrow's middle: drag from it (an arc going out) or to it (one going in)
       return <circle className="anchor" cx={preview.at[0]} cy={preview.at[1]} r={7 * px} />;
+    case 'place':
+      // (the side arc a click on an arrow's middle would put there: the ghost, Ghost; the middle marked too)
+      return preview.anchor ? <circle className="anchor" cx={preview.anchor[0]} cy={preview.anchor[1]} r={7 * px} /> : null;
     case 'lines':
       return (
-        <g className="ghost">
+        <g className={`ghost${preview.faint ? ' faint' : ''}`}>
           {preview.lines.map(([x1, y1, x2, y2], k) => <line key={k} x1={x1} y1={y1} x2={x2} y2={y2} />)}
         </g>
       );
@@ -382,22 +425,26 @@ function Preview({ preview, scale }) {
 }
 
 // A see-through copy of a template under the pointer, in screen pixels;
-// `tint`: all in blue (where a part turned over a bond goes).
+// `tint`: all in blue (where a part turned over a bond goes). Drawn in the drawing's settings and style (`settings`,
+// `style`: charges circled, lone pairs as bars, its line widths), as it will look once put down.
 const ghosts = new WeakMap(); // template drawing -> { scale, markup }
 const TINT = { light: '#1f5fe0', dark: '#6f9dff' }; // a saturated blue of the theme (--turned in app.css)
-function Ghost({ preview, view, dark }) {
+function Ghost({ preview, view, dark, settings: given = DEFAULT_SETTINGS, style = null }) {
   let ghost = ghosts.get(preview.doc);
-  if (!ghost || ghost.scale !== view.scale || ghost.dark !== dark) {
+  const look = JSON.stringify([given, style]);
+  if (!ghost || ghost.scale !== view.scale || ghost.dark !== dark || ghost.look !== look) {
     const doc = structuredClone(preview.doc);
+    if (style) doc.style = structuredClone(style);
+    else delete doc.style;
     const xs = [...doc.atoms.values()].map((a) => a.x);
     const ys = [...doc.atoms.values()].map((a) => a.y);
     // (`middle`: where the click puts it, given by the tool placing it; else the atoms' middle, which the turning
     // previews give `at` by)
     const [cx, cy] = preview.middle ?? (xs.length ? [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2] : [0, 0]);
     moveObjects(doc, [...doc.atoms.keys(), ...freeIds(doc)], -cx, -cy); // (with an arrow: a ring flip's other chair beside)
-    const settings = preview.tint ? { ...DEFAULT_SETTINGS, colorMode: 'mono', ink: TINT[dark ? 'dark' : 'light'] } : DEFAULT_SETTINGS;
+    const settings = preview.tint ? { ...given, colorMode: 'mono', ink: TINT[dark ? 'dark' : 'light'] } : given;
     if (preview.tint) for (const object of [...doc.atoms.values(), ...doc.bonds.values()]) object.color = null;
-    ghost = { scale: view.scale, dark, markup: sceneMarkup(buildScene(doc, settings), view.scale, { dark: dark && !preview.tint }) };
+    ghost = { scale: view.scale, dark, look, markup: sceneMarkup(buildScene(doc, settings), view.scale, { dark: dark && !preview.tint }) };
     ghosts.set(preview.doc, ghost);
   }
   const [x, y] = [preview.at[0] * view.scale + view.tx, preview.at[1] * view.scale + view.ty];
@@ -405,8 +452,8 @@ function Ghost({ preview, view, dark }) {
 }
 
 // Previews in screen pixels (counts, angles), drawn outside the zoomed group.
-function ScreenPreview({ preview, view, dark }) {
-  if (preview?.kind === 'place') return <Ghost preview={preview} view={view} dark={dark} />;
+function ScreenPreview({ preview, view, dark, settings, style }) {
+  if (preview?.kind === 'place') return <Ghost preview={preview} view={view} dark={dark} settings={settings} style={style} />;
   // a count or an angle; or a hint beside a curved arrow being drawn ("Shift: to a new bond")
   const badge = preview?.kind === 'badge' ? preview : preview?.kind === 'angle' ? { at: preview.centre, text: preview.text } : preview?.hint;
   if (!badge) return null;
@@ -424,8 +471,8 @@ function SelectionFrame({ editor, scale }) {
   if (editor.tool.name !== 'select' || (editor.gesture && editor.gesture.mode !== 'arrowEnd')) return null;
   const px = 1 / scale;
   // the ends of selected reaction arrows can be dragged
-  const ends = arrowHandles(editor).map(({ id, end, point }) => (
-    <circle key={`${id}-${end}`} className="handle" cx={point[0]} cy={point[1]} r={5 * px} />
+  const ends = arrowHandles(editor).map(({ id, end, branch, point }) => (
+    <circle key={`${id}-${end}-${branch ?? ''}`} className="handle" cx={point[0]} cy={point[1]} r={5 * px} />
   ));
   const box = selectionBox(editor);
   if (!box || editor.selection.size < 2 || editor.gesture) return <g>{ends}</g>;
@@ -594,6 +641,21 @@ function TextEditor({ editor }) {
       setTyping((now) => ({ ...now, [kind]: !now[kind] }));
     }
   };
+  // A text finished with no indices of its own, its words that read as formulas (H2SO4, NH4+: chem/formulaText.js)
+  // written as formulas, a step of its own (Ctrl+Z: as typed). Not when only its formatting was taken off (Plain):
+  // its characters the same as before.
+  const autoFormula = (id, text, before) => {
+    const model = modelOf(text);
+    const chars = model.map((c) => c.ch).join('');
+    if (model.some((c) => c.shift) || chars === before) return;
+    const words = formulaWords(chars);
+    if (!words.length) return;
+    const formatted = words.reduceRight((m, { start, end }) => formatPart(m, start, end, 'chem'), model);
+    editor.change((doc) => {
+      if (doc.texts.has(id)) doc.texts.get(id).text = markupOf(formatted);
+    });
+    editor.say(t('{words}: written as a formula (Ctrl+Z: as typed)', { words: words.map(({ start, end }) => chars.slice(start, end)).join(', ') }));
+  };
   const commit = () => {
     const text = markupOf(readModel(ref.current)).replace(/\s+$/, '');
     const newAlign = align ?? editing.align;
@@ -614,13 +676,17 @@ function TextEditor({ editor }) {
             else changed[key] = look[key];
           }
         });
+        autoFormula(editing.id, text, modelOf(editing.value ?? '').map((c) => c.ch).join(''));
       } else editor.emit();
     } else if (text) {
+      let made = null;
       editor.change((doc) => {
         const id = doc.nextId++;
+        made = id;
         doc.texts.set(id, { id, x: editing.x, y: editing.y, text, color: null, ...(newAlign && { align: newAlign }), ...(look.size && { size: look.size }), ...(look.family && { family: look.family }) });
         putTypedText(editor, doc, doc.texts.get(id)); // (typed where a molecule's or an arrow's text goes: put there)
       });
+      if (made !== null) autoFormula(made, text, null);
     } else {
       editor.emit();
     }
@@ -794,6 +860,8 @@ export default function Canvas({ editor, dark, onContextMenu }) {
   const host = useRef(null);
   const pan = useRef(null);
   const space = useRef(false);
+  const spaceTap = useRef(null);
+  const turning = useRef(null); // (presenting: a 3D model being turned by a drag) // (Space pressed: when, and whether a drag panned meanwhile)
   const scene = editor.scene;
   const { scale, tx, ty } = editor.view;
   // whole molecules dragged: their layers and halos as drawn at the start, slid (one transform, nothing
@@ -808,12 +876,17 @@ export default function Canvas({ editor, dark, onContextMenu }) {
   const shift = sliding && `translate(${f(sliding.dx * scale)} ${f(sliding.dy * scale)})`;
   // the drawing in screen pixels (only moved, not magnified: sharp text),
   // in layers: a change redraws only the layers it changed (not those slid)
-  const layers = useMemo(() => sceneLayers(scene, scale, { dark, skip: sliding?.keys }), [scene, scale, dark, sliding]);
+  const writingId = editor.editing?.id ?? null;
+  const layers = useMemo(() => sceneLayers(scene, scale, { dark, skip: sliding?.keys, hideText: writingId }), [scene, scale, dark, sliding, writingId]);
 
   useEffect(() => {
+    // Space held: a drag pans. Space tapped (let go without a drag, soon): the select tool; tapped again, with the
+    // select tool: box or lasso, in turn (as most drawing programs; Esc does it too, in its steps)
+    const typing = () => ['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName) || document.activeElement?.isContentEditable || Boolean(editor.editing);
     const down = (e) => {
-      if (e.code === 'Space' && !['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)) {
+      if (e.code === 'Space' && !typing()) {
         space.current = true;
+        if (!e.repeat) spaceTap.current = { at: performance.now(), panned: false };
         if (host.current) host.current.style.cursor = 'grab';
       }
     };
@@ -821,6 +894,11 @@ export default function Canvas({ editor, dark, onContextMenu }) {
       if (e.code === 'Space') {
         space.current = false;
         if (host.current) host.current.style.cursor = '';
+        const tap = spaceTap.current;
+        spaceTap.current = null;
+        if (!tap || tap.panned || performance.now() - tap.at > 600 || typing()) return;
+        if (editor.tool.name !== 'select') editor.setTool({ name: 'select' });
+        else editor.setTool(editor.tool.lasso ? { name: 'select' } : { name: 'select', lasso: true });
       }
     };
     window.addEventListener('keydown', down);
@@ -869,11 +947,22 @@ export default function Canvas({ editor, dark, onContextMenu }) {
       editor.middleClickAt = performance.now();
     }
     if (e.button === 1 || (e.button === 0 && space.current)) {
+      if (spaceTap.current) spaceTap.current.panned = true;
       pan.current = { x: e.clientX, y: e.clientY, tx: editor.view.tx, ty: editor.view.ty };
       host.current.style.cursor = 'grabbing';
       return;
     }
-    if (e.button !== 0 || editor.showing) return; // (showing: nothing drawn, Show.jsx)
+    if (e.button !== 0) return;
+    if (editor.showing) {
+      // (showing: nothing drawn, Show.jsx; a 3D model dragged turns, for the presentation only)
+      const hit = editor.hitAt(model(e), { only: ['model'] });
+      const shown = hit && editor.scene.models.get(hit.id)?.item;
+      if (shown) {
+        turning.current = { id: hit.id, x: e.clientX, y: e.clientY, rotation: shown.rotation ?? [[1, 0, 0], [0, 1, 0], [0, 0, 1]] };
+        e.currentTarget.setPointerCapture?.(e.pointerId);
+      }
+      return;
+    }
     editor.pointerDown(model(e), e);
   };
   const onPointerMove = (e) => {
@@ -882,10 +971,21 @@ export default function Canvas({ editor, dark, onContextMenu }) {
       editor.setView({ tx: pan.current.tx + e.clientX - pan.current.x, ty: pan.current.ty + e.clientY - pan.current.y });
       return;
     }
+    if (turning.current) {
+      const now = turning.current;
+      now.rotation = multiply(dragTurn(e.clientX - now.x, e.clientY - now.y, e.shiftKey), now.rotation);
+      [now.x, now.y] = [e.clientX, e.clientY];
+      editor.turnShown(now.id, now.rotation);
+      return;
+    }
     if (editor.showing) return; // (nothing lit under the pointer)
     editor.pointerMove(model(e), e);
   };
   const onPointerUp = (e) => {
+    if (turning.current) {
+      turning.current = null;
+      return;
+    }
     // Firefox pastes when the button is let go, however long the pan was
     if (e.button === 1) editor.middleClickAt = performance.now();
     if (pan.current) {
@@ -945,9 +1045,10 @@ export default function Canvas({ editor, dark, onContextMenu }) {
     >
       <div id="paper" className="paper">
         <svg>
-          <g transform={`matrix(${scale} 0 0 ${scale} ${tx} ${ty})`}>
+          {/* (presenting: the drawing only, nothing of the editor's over it: no selection, frames, rings or previews) */}
+          {!editor.showing && <g transform={`matrix(${scale} 0 0 ${scale} ${tx} ${ty})`}>
             <Places preview={editor.preview} scale={scale} />
-          </g>
+          </g>}
           <g className="drawing" transform={`translate(${tx} ${ty})`} fontFamily={STYLE.fontFamily}>
             {/* (the chair or Fischer spine pointed at under everything, highlights too: a mark on an atom stays whole) */}
             {!sliding && <ChairUnder editor={editor} scene={scene} scale={scale} />}
@@ -955,6 +1056,7 @@ export default function Canvas({ editor, dark, onContextMenu }) {
               ? <g key={key} transform={shift} dangerouslySetInnerHTML={{ __html: frozen.layers.get(key) }} />
               : <g key={key} dangerouslySetInnerHTML={{ __html: markup }} />))}
           </g>
+          {!editor.showing && <>
           {/* over the drawing, blended in, so it shows on highlights and ring fills too */}
           <g className="selection" transform={`matrix(${scale} 0 0 ${scale} ${tx} ${ty})`}>
             {sliding ? <g transform={`translate(${sliding.dx} ${sliding.dy})`}>{frozen.halos}</g> : <Halos editor={editor} scene={scene} />}
@@ -970,9 +1072,11 @@ export default function Canvas({ editor, dark, onContextMenu }) {
             {editor.debug && <DebugLayer editor={editor} scene={scene} />}
             <SelectionFrame editor={editor} scale={scale} />
             <GroupOutlines editor={editor} scale={scale} />
+            <GraphOverlay editor={editor} scale={scale} />
             <Preview preview={editor.preview} scale={scale} />
           </g>
-          <ScreenPreview preview={editor.preview} view={editor.view} dark={dark} />
+          <ScreenPreview preview={editor.preview} view={editor.view} dark={dark} settings={editor.settings} style={editor.doc.style ?? null} />
+          </>}
         </svg>
       </div>
       <TextEditor editor={editor} />
