@@ -1,13 +1,14 @@
 // The select tool: click, Shift+click, a box or a lasso; moving, rotating, snapping texts and molecules onto anchors and arrows.
 // (Part of the drawing tools: src/editor/tools.js puts them together.)
-import { arcToOtherSide, bracketsOfMolecule, dropLooseCurves, forEachPoint, mapBracket, mapText, orbitalAngle, setOrbitalAngle } from '../../model/doc.js';
+import { arcToOtherSide, bracketsOfMolecule, dropLooseCurves, forEachPoint, kindOf, mapBracket, mapText, orbitalAngle, setOrbitalAngle } from '../../model/doc.js';
 import { fragments } from '../../model/graph.js';
 import { anchorTargets, arrowFrame, arrowTargets, arrowVariants, layoutText, moleculeBox, putOnAnchor, putOnArrow } from '../../render/scene.js';
+import { forkGeometry, stemArrow } from '../../render/fork.js';
 import { atomNear, joinAtom, mergeLanded, snapAngle } from '../build.js';
 import { groupChain, groupIds, groupToPick } from '../grouping.js';
 import { idsInPolygon, idsInRect } from '../hit.js';
 import { DEGREE, rectOf } from './shared.js';
-import { snapReach } from './arrows.js';
+import { snapReach, symmetricPreview } from './arrows.js';
 import { turnOrbital } from './orbitals.js';
 
 // --- select: click, shift-click, drag a box (or a lasso), move, rotate ---
@@ -25,6 +26,11 @@ export function selectionBox(ed) {
   for (const id of ed.selected('texts')) {
     const t = ed.scene.texts.get(id);
     if (t) points.push([t.box.x1, t.box.y1], [t.box.x2, t.box.y2]);
+  }
+  // (a 3D model all of it, its balls, not its middle)
+  for (const id of ed.selected('models')) {
+    const box = ed.scene.models?.get(id)?.box;
+    if (box) points.push([box.x1, box.y1], [box.x2, box.y2]);
   }
   if (!points.length) return null;
   const xs = points.map((p) => p[0]);
@@ -54,6 +60,8 @@ export function groupBoxes(ed) {
     for (const one of ids) {
       const text = scene.texts.get(one);
       if (text) points.push([text.box.x1, text.box.y1], [text.box.x2, text.box.y2]);
+      const model = scene.models?.get(one)?.box;
+      if (model) points.push([model.x1, model.y1], [model.x2, model.y2]);
       // (an atom's label as drawn: CH3 reaches beyond its atom)
       const atom = scene.atoms.get(one);
       for (const box of atom?.label?.boxes ?? []) points.push([atom.pos[0] + box.x1, atom.pos[1] + box.y1], [atom.pos[0] + box.x2, atom.pos[1] + box.y2]);
@@ -128,7 +136,16 @@ export function arrowHandles(ed) {
   return [...ed.doc.arrows.values()].flatMap((a) => {
     // a selected arrow: its ends, and the free ends of its side arcs (dragged: how far the arc reaches);
     // a selected side arc: its free end
-    if (selected.has(a.id)) return [{ id: a.id, end: 1, point: [a.x1, a.y1] }, { id: a.id, end: 2, point: [a.x2, a.y2] }, ...arcHandles(a.id, a.sides ?? [])];
+    // (and its middle: dragged off the line, the arrow bent along an arc; back onto it, straight again)
+    if (selected.has(a.id)) {
+      const ends = [{ id: a.id, end: 1, point: [a.x1, a.y1] }, { id: a.id, end: 2, point: [a.x2, a.y2] },
+        ...(a.branches ?? []).map((point, k) => ({ id: a.id, end: 'branch', branch: k, point })),
+        // (a forked one's fork: dragged, where it forks set by hand)
+        ...(a.branches?.length ? [{ id: a.id, end: 'fork', point: forkGeometry(a).fork }] : [])];
+      // (a forked arrow isn't bent: its branches curve as they need)
+      const middle = a.kind === 'dipole' || a.branches?.length ? [] : [{ id: a.id, end: 'bend', point: arrowFrame(a).mid }];
+      return [...ends, ...middle, ...arcHandles(a.id, a.sides ?? [])];
+    }
     return arcHandles(a.id, (a.sides ?? []).filter((entry) => ed.selection.has(entry.id)));
   });
 }
@@ -209,8 +226,9 @@ export const select = {
         const entry = g.entry;
         if (!entry) return;
         const frame = arrowFrame(arrow);
-        const length = Math.hypot(arrow.x2 - arrow.x1, arrow.y2 - arrow.y1) || 1;
-        const u = [(arrow.x2 - arrow.x1) / length, (arrow.y2 - arrow.y1) / length];
+        const shaft = arrow.branches?.length ? stemArrow(arrow) : arrow; // (a forked arrow's arcs on its stem)
+        const length = Math.hypot(shaft.x2 - shaft.x1, shaft.y2 - shaft.y1) || 1;
+        const u = [(shaft.x2 - shaft.x1) / length, (shaft.y2 - shaft.y1) / length];
         const [dx, dy] = [g.point[0] - frame.mid[0], g.point[1] - frame.mid[1]];
         const side = dx * frame.n[0] + dy * frame.n[1] >= 0 ? 'above' : 'below';
         if (side !== entry.side) arcToOtherSide(ed.doc, arrow, entry);
@@ -219,6 +237,47 @@ export const select = {
         const offset = drawn?.id === entry.id ? Math.abs(drawn.meetAt) - entry.reach : 0;
         entry.reach = Math.round(snapReach(arrow.sides, entry, Math.min(5, Math.max(0.6, Math.abs(dx * u[0] + dy * u[1]) - offset))) * 100) / 100;
         delete arrow.lengthByHand; // (as long as its arcs need again)
+        ed.touched();
+        return;
+      }
+      // its middle: the arrow bent so that it passes the pointer (its ends stay); near the straight line (as near as a
+      // place snaps to on the screen, or a few hundredths of its length): straight, so that it is easy to straighten
+      if (g.end.end === 'bend') {
+        const length = Math.hypot(arrow.x2 - arrow.x1, arrow.y2 - arrow.y1) || 1;
+        const n = [-(arrow.y2 - arrow.y1) / length, (arrow.x2 - arrow.x1) / length];
+        const off = (g.point[0] - (arrow.x1 + arrow.x2) / 2) * n[0] + (g.point[1] - (arrow.y1 + arrow.y2) / 2) * n[1];
+        const bend = Math.max(-0.5, Math.min(0.5, off / length));
+        if (Math.abs(off) * ed.view.scale < SNAP_PIXELS / 2 || Math.abs(bend) < 0.03) delete arrow.bend;
+        else arrow.bend = Math.round(bend * 1000) / 1000;
+        ed.touched();
+        return;
+      }
+      // a forked arrow's ends (its tail, any of its heads): where the pointer is, the Y shaped again round them
+      if (arrow.branches?.length) {
+        if (g.end.end === 'fork') {
+          // (where it forks: where the pointer is, its stem level or upright when nearly so; back near where olomol
+          // puts it, there again, not set)
+          const tail = [arrow.x1, arrow.y1];
+          let point = [...g.point];
+          const [dx, dy] = [point[0] - tail[0], point[1] - tail[1]];
+          const reach = SNAP_PIXELS / 2 / ed.view.scale;
+          if (Math.abs(dy) < reach && Math.abs(dx) > reach) point = [point[0], tail[1]];
+          else if (Math.abs(dx) < reach && Math.abs(dy) > reach) point = [tail[0], point[1]];
+          const auto = forkGeometry({ ...arrow, fork: undefined }).fork;
+          if (Math.hypot(point[0] - auto[0], point[1] - auto[1]) < reach) delete arrow.fork;
+          else arrow.fork = point;
+          ed.touched();
+          return;
+        }
+        // (a head: where it makes the Y symmetric, the other head's mirror image, when it comes near; Shift: freely)
+        let point = [...g.point];
+        if (g.end.end !== 1) {
+          const k = g.end.end === 'branch' ? g.end.branch + 1 : 0;
+          point = symmetricPreview(ed, arrow, k, point, g.shift || ed.shiftHeld);
+        }
+        if (g.end.end === 'branch') arrow.branches[g.end.branch] = point;
+        else if (g.end.end === 1) [arrow.x1, arrow.y1] = point;
+        else [arrow.x2, arrow.y2] = point;
         ed.touched();
         return;
       }
@@ -260,6 +319,7 @@ export const select = {
         // text dragged on its own comes off its anchor (a molecule's or an arrow's); let go near one, it snaps there
         Object.assign(g, takeOff(ed, g.ids, atoms.length));
         g.slide = slideOf(ed, g);
+        g.guides = guidesOf(ed, g);
       }
       unpark(ed, g);
       let [dx, dy] = [g.point[0] - g.start[0], g.point[1] - g.start[1]];
@@ -273,12 +333,27 @@ export const select = {
         g.parked = { atom, target, selected: ed.selection.has(atom.id) };
         break;
       }
+      // (whole molecules: level with another molecule, or under one, when they come near; Shift or Alt: freely)
+      const guideLines = g.guides && !g.parked && !g.shift && !g.alt && !ed.shiftHeld ? guide(ed, g.guides, (d) => { [dx, dy] = d; }, dx, dy) : [];
       for (const [object, [kx, ky], x, y] of g.original) [object[kx], object[ky]] = [x + dx, y + dy];
+      // (bending a molecule: where its bonds to atoms that stay would be a bond long, at the molecule's angles; shown
+      // faint, gone to on letting go; Alt: none)
+      // (Shift held while dragging, or Alt where the desktop leaves it to the page: free, no target)
+      g.bondTarget = !g.parked && !g.alt && !g.shift ? bondTarget(ed, g, moving, dx, dy) : null;
+      if (g.bondTarget) ed.preview = { kind: 'lines', faint: true, bondSnap: true, lines: g.bondTarget.lines };
+      else if (ed.preview?.bondSnap) ed.preview = null;
       if (g.slide) Object.assign(g.slide, { dx, dy });
       if (g.parked) park(ed, g.parked);
-      if (g.texts.length === 1) snapText(ed, g, ed.doc.texts.get(g.texts[0]));
+      // (a text dragged with Shift or Alt: no places shown, none taken; it stays where it is let go)
+      if (g.texts.length === 1 && (g.shift || g.alt)) {
+        g.snap = null;
+        if (ed.preview?.kind === 'slots') ed.preview = null;
+      } else if (g.texts.length === 1) snapText(ed, g, ed.doc.texts.get(g.texts[0]));
       else if (g.molecule && !g.parked) snapMolecule(ed, g);
       else g.snap = null;
+      // (the guides it snapped to, where nothing else is shown: a place on an arrow first)
+      if (guideLines.length && !g.snap && !g.bondTarget) ed.preview = { kind: 'lines', faint: true, guide: true, lines: guideLines };
+      else if (ed.preview?.guide) ed.preview = null;
       ed.touched();
     } else if (g.mode === 'rotate') {
       if (!g.started) {
@@ -322,9 +397,19 @@ export const select = {
       ed.emit();
     }
   },
+  // Shift or Alt pressed or let go while dragging: the drag again, at once (a text's places hidden or shown)
+  shift(ed, g) {
+    if (g.moved && g.mode === 'move') select.drag(ed, g);
+  },
   dragEnd(ed, g) {
     ed.preview = null;
     if (g.mode === 'move' && g.started) {
+      // a molecule bent near a place where its bonds are a bond long at its angles: there
+      if (g.bondTarget && !g.alt && !g.shift && !g.parked) {
+        const [dx, dy] = g.bondTarget.move;
+        for (const [object, [kx, ky], x, y] of g.original) [object[kx], object[ky]] = [x + dx, y + dy];
+        if (g.slide) Object.assign(g.slide, { dx, dy });
+      }
       // atoms dropped onto others join them (the one snapped on already is)
       const moved = ed.selectedAtoms();
       if (moved.length <= 2) mergeLanded(ed.doc, moved);
@@ -351,12 +436,19 @@ export const select = {
       if (!g.shift) ed.select(ringOfFill(ed.doc, g.fill));
       return;
     }
-    // a third click, half a second after a double click at the same place: the reaction row (the browser sends no
-    // click for it, the drawing having changed under the pointer)
+    // a third click, half a second after a double click at the same place: the group it is in (Ctrl+G; the innermost
+    // round the molecule the double click took), else the reaction row (the browser sends no click for it, the drawing
+    // having changed under the pointer)
     const double = ed.lastDouble;
     ed.lastDouble = null;
     if (g.hit && g.hit.kind !== 'text' && double && performance.now() - double.time < 500
       && Math.hypot(g.start[0] - double.point[0], g.start[1] - double.point[1]) * ed.view.scale < 8) {
+      const [group] = groupChain(ed.doc, g.hit.id);
+      if (group !== undefined) {
+        if (g.shift) ed.select(idsOfGroup(ed, group), { add: true });
+        else selectGroup(ed, group);
+        return;
+      }
       selectRow(ed, g.hit, { add: g.shift });
       return;
     }
@@ -474,6 +566,63 @@ function movedMolecule(ed, ids) {
   return touched[0];
 }
 
+// Moving whole molecules (every molecule the move touches all of it), reaction arrows or "+" signs: where the one taken
+// (under the pointer) has its middle (a molecule's atoms', an arrow's, a sign's), and where every other one has its,
+// for guides; or null
+const GUIDE_PX = 9; // how near (on the screen) a molecule's middle comes to another's level or upright line to snap there
+const middleOf = (doc, members) => {
+  const xs = members.map((id) => doc.atoms.get(id).x);
+  const ys = members.map((id) => doc.atoms.get(id).y);
+  return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
+};
+function guidesOf(ed, g) {
+  const { doc } = ed;
+  const moving = new Set(g.ids);
+  const frags = fragments(doc);
+  const touched = frags.filter((members) => members.some((id) => moving.has(id)));
+  if (touched.some((members) => !members.every((id) => moving.has(id)))) return null;
+  // (an arrow by its middle; a forked one by its stem's: it lines up by its stem)
+  const arrowMiddle = (a) => (a.branches?.length ? arrowFrame(a).mid : [(a.x1 + a.x2) / 2, (a.y1 + a.y2) / 2]);
+  let from = null;
+  if (g.hit?.kind === 'arrow' && moving.has(g.hit.id)) from = arrowMiddle(doc.arrows.get(g.hit.id));
+  else if (g.hit?.kind === 'plus' && moving.has(g.hit.id)) from = [doc.pluses.get(g.hit.id).x, doc.pluses.get(g.hit.id).y];
+  else if (touched.length) {
+    const hitAtom = g.hit?.kind === 'atom' ? g.hit.id : g.hit?.kind === 'bond' ? doc.bonds.get(g.hit.id)?.a : null;
+    from = middleOf(doc, touched.find((members) => members.includes(hitAtom)) ?? touched[0]);
+  }
+  if (!from) return null;
+  const others = [
+    ...frags.filter((members) => !members.some((id) => moving.has(id))).map((members) => middleOf(doc, members)),
+    ...[...doc.arrows.values()].filter((a) => !moving.has(a.id) && a.kind !== 'dipole').map(arrowMiddle),
+    ...[...doc.pluses.values()].filter((p) => !moving.has(p.id)).map((p) => [p.x, p.y]),
+  ];
+  return others.length ? { from, others } : null;
+}
+// The move (dx, dy) snapped: the taken molecule's middle level with another's, or under one, when within GUIDE_PX;
+// `set` given the move snapped. Returns the guides ([x1, y1, x2, y2]).
+function guide(ed, { from, others }, set, dx, dy) {
+  let [x, y] = [from[0] + dx, from[1] + dy];
+  const near = (v, w) => Math.abs(v - w) * ed.view.scale < GUIDE_PX;
+  const sameX = others.filter((p) => near(p[0], x)).sort((p, q) => Math.abs(p[0] - x) - Math.abs(q[0] - x))[0];
+  const sameY = others.filter((p) => near(p[1], y)).sort((p, q) => Math.abs(p[1] - y) - Math.abs(q[1] - y))[0];
+  if (sameX) x = sameX[0];
+  if (sameY) y = sameY[1];
+  set([x - from[0], y - from[1]]);
+  const lines = [];
+  // (each guide through everything on that line already, not only the one snapped to: within a pixel and a bit, so
+  // that what is aligned shows as aligned)
+  const on = (k, v) => [...others.filter((p) => Math.abs(p[k] - v) * ed.view.scale < 1.5), [x, y]];
+  if (sameX) {
+    const column = on(0, x).map((p) => p[1]);
+    lines.push([x, Math.min(...column) - 1, x, Math.max(...column) + 1]);
+  }
+  if (sameY) {
+    const row = on(1, y).map((p) => p[0]);
+    lines.push([Math.min(...row) - 1, y, Math.max(...row) + 1, y]);
+  }
+  return lines;
+}
+
 // While a whole molecule is dragged: the places on the arrows near it.
 function snapMolecule(ed, g) {
   const scene = ed.scene;
@@ -540,6 +689,63 @@ function pickGroup(ed, hit, add) {
   return true;
 }
 
+// The molecules joined to these (atom ids) by curved arrows or orbitals' dashed lines, and those joined to them in
+// turn (a mechanism: the nucleophile, the substrate, the leaving group), as a double click takes each, with those
+// arrows and lines.
+function linkedIds(ed, atomIds) {
+  const { doc } = ed;
+  const frags = fragments(doc);
+  const fragOf = new Map(frags.flatMap((members, k) => members.map((id) => [id, k])));
+  const endAtoms = (end) => [end.atom, end.newBond, end.orbital !== undefined ? doc.orbitals.get(end.orbital)?.atom : undefined,
+    ...(end.bond !== undefined ? [doc.bonds.get(end.bond)?.a] : [])].filter((id) => id !== undefined && doc.atoms.has(id));
+  const links = [...doc.curves.values()].map((curve) => [...endAtoms(curve.from), ...endAtoms(curve.to)])
+    .concat([...(doc.overlaps?.values() ?? [])].map((o) => [o.a, o.b].map((id) => doc.orbitals.get(id)?.atom).filter((id) => id !== undefined)));
+  const taken = new Set(atomIds.map((id) => fragOf.get(id)).filter((k) => k !== undefined));
+  for (let more = true; more;) {
+    more = false;
+    for (const atoms of links) {
+      const ks = atoms.map((id) => fragOf.get(id));
+      if (ks.some((k) => taken.has(k)) && ks.some((k) => !taken.has(k))) {
+        ks.forEach((k) => taken.add(k));
+        more = true;
+      }
+    }
+  }
+  return moleculeIds(ed, [...taken].flatMap((k) => frags[k]));
+}
+
+// Ctrl+A, step by step, as the clicks take more: part of a molecule selected, its whole molecule (a double click's,
+// every molecule the selection has atoms of); these whole already, the molecules curved arrows join them to (a
+// mechanism); those too, their reaction rows (a triple click's); those too, everything. Nothing selected: everything
+// at once.
+export function growSelection(ed) {
+  const before = new Set(ed.selection);
+  if (!before.size) {
+    ed.selectAll();
+    return;
+  }
+  const grown = (ids) => [...ids].some((id) => !before.has(id));
+  const touched = new Set(ed.selectedAtoms());
+  const whole = fragments(ed.doc).filter((members) => members.some((id) => touched.has(id))).flatMap((members) => moleculeIds(ed, members));
+  if (grown(whole)) {
+    ed.select([...before, ...whole]);
+    return;
+  }
+  const linked = touched.size ? linkedIds(ed, [...touched]) : [];
+  if (grown(linked)) {
+    ed.select([...before, ...linked]);
+    return;
+  }
+  // (each selected thing's row: a molecule's through one of its atoms, an arrow's, a sign's, a free text's)
+  const SINGULAR = { atoms: 'atom', bonds: 'bond', arrows: 'arrow', pluses: 'plus', texts: 'text' };
+  for (const id of before) {
+    const kind = SINGULAR[kindOf(ed.doc, id)];
+    if (kind) selectRow(ed, { kind, id }, { add: true });
+  }
+  if (grown(ed.selection)) return;
+  ed.selectAll();
+}
+
 // Triple click with the select tool: the reaction row of what was clicked, everything that crosses the
 // horizontal line through its middle (an arrow's: its own): molecules whole, "+" signs, reaction arrows with what
 // is on them, texts standing free, and what belongs to each as a double click takes it; the curved arrows between
@@ -596,4 +802,95 @@ export function selectRow(ed, hit, { add = false } = {}) {
   }
   ed.select([...new Set(ids)], { add });
   return true;
+}
+
+// --- atoms moved: where their bonds to atoms that stay would be right ---
+
+const SNAP_PIXELS = 20; // how near (on the screen) a place must be to be shown and gone to
+const GRID = 30 * DEGREE;
+const KEPT = 0.001; // a bond this near its length (in bond lengths), or its angle this near a step (radians): right
+
+// Where the atoms being dragged (moved by dx, dy) would put their bonds to atoms that stay (a molecule bent, not moved
+// whole) a bond long, at the molecule's own angles: 30° steps from the other bonds of the atom that stays (a turned
+// chain keeps its angles; an atom with no other bond: the page's 30° steps). One bond, or two at once (a ring atom
+// between its neighbours: where both are a bond long). Only within SNAP_PIXELS, and not where an atom is already; the
+// place that sets the most bonds right wins, then the nearest. Returns { move: [dx, dy], lines: the bonds there } or
+// null. The atoms are not moved: the tool shows the bonds faint and goes there on letting go.
+function bondTarget(ed, g, moving, dx, dy) {
+  const { doc } = ed;
+  const links = [];
+  for (const bond of doc.bonds.values()) {
+    if (bond.kind === 'link') continue;
+    const [a, b] = [moving.has(bond.a), moving.has(bond.b)];
+    if (a === b) continue;
+    links.push(a ? { m: bond.a, f: bond.b } : { m: bond.b, f: bond.a });
+  }
+  if (!links.length || links.length > 4) return null;
+  const start = new Map(g.original.filter(([o]) => doc.atoms.get(o.id) === o).map(([o, , x, y]) => [o.id, [x, y]]));
+  // (the molecule's own bond length: its bonds' median, as drawn before the drag)
+  if (g.bondLength === undefined) {
+    const place = (id) => start.get(id) ?? [doc.atoms.get(id).x, doc.atoms.get(id).y];
+    const lengths = [...doc.bonds.values()].filter((b) => !b.kind).map((b) => Math.hypot(place(b.a)[0] - place(b.b)[0], place(b.a)[1] - place(b.b)[1])).filter((d) => d > 0.3).sort((p, q) => p - q);
+    g.bondLength = lengths.length ? lengths[Math.floor(lengths.length / 2)] : 1;
+  }
+  const L = g.bondLength;
+  const fixed = (id) => [doc.atoms.get(id).x, doc.atoms.get(id).y];
+  // each atom that stays: the angles its bonds may take (from its other bonds, to atoms that stay)
+  const steps = new Map();
+  const stepsAt = (id) => {
+    if (steps.has(id)) return steps.get(id);
+    const [fx, fy] = fixed(id);
+    const own = [...doc.bonds.values()].filter((b) => !b.kind && (b.a === id || b.b === id) && !moving.has(b.a === id ? b.b : b.a))
+      .map((b) => { const [ox, oy] = fixed(b.a === id ? b.b : b.a); return Math.atan2(oy - fy, ox - fx); });
+    const out = (own.length ? own : [0]).flatMap((a) => Array.from({ length: 12 }, (_, k) => a + k * GRID));
+    steps.set(id, out);
+    return out;
+  };
+  const off = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+  const at = (link, [ddx, ddy]) => [start.get(link.m)[0] + ddx, start.get(link.m)[1] + ddy];
+  // how right a move sets the bonds: 2 for a bond long at a step, 1 for a bond long
+  const right = (move) => links.reduce((n, link) => {
+    const [x, y] = at(link, move);
+    const [fx, fy] = fixed(link.f);
+    if (Math.abs(Math.hypot(x - fx, y - fy) - L) >= KEPT * L) return n;
+    const angle = Math.atan2(y - fy, x - fx);
+    return n + (stepsAt(link.f).some((s) => off(angle, s) < KEPT) ? 2 : 1);
+  }, 0);
+  const candidates = [];
+  for (const link of links) {
+    const [x, y] = at(link, [dx, dy]);
+    const [fx, fy] = fixed(link.f);
+    const now = Math.atan2(y - fy, x - fx);
+    const step = stepsAt(link.f).reduce((best, s) => (off(now, s) < off(now, best) ? s : best));
+    for (const angle of [step, now]) candidates.push([dx + fx + L * Math.cos(angle) - x, dy + fy + L * Math.sin(angle) - y]);
+  }
+  // two bonds: where both are a bond long (the two circles' crossings)
+  if (links.length === 2 && links[0].m === links[1].m) {
+    const [p, q] = [fixed(links[0].f), fixed(links[1].f)];
+    const d = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    if (d > 1e-6 && d < 2 * L) {
+      const h = Math.sqrt(L * L - (d / 2) ** 2);
+      const mid = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+      const n = [-(q[1] - p[1]) / d, (q[0] - p[0]) / d];
+      const [x, y] = at(links[0], [dx, dy]);
+      for (const s of [1, -1]) candidates.push([dx + mid[0] + s * h * n[0] - x, dy + mid[1] + s * h * n[1] - y]);
+    }
+  }
+  // (not onto an atom that is there already)
+  const taken = (move) => links.some((link) => {
+    const [x, y] = at(link, move);
+    return [...doc.atoms.values()].some((a) => !moving.has(a.id) && Math.hypot(a.x - x, a.y - y) < 0.3 * L);
+  });
+  const reach = SNAP_PIXELS / ed.view.scale;
+  const now = right([dx, dy]);
+  let best = null;
+  for (const move of candidates) {
+    const shift = Math.hypot(move[0] - dx, move[1] - dy);
+    if (shift > reach || shift < 1e-9) continue;
+    const score = right(move);
+    if (score <= now || taken(move)) continue;
+    if (!best || score > best.score || (score === best.score && shift < best.shift)) best = { move, score, shift };
+  }
+  if (!best) return null;
+  return { move: best.move, lines: links.map((link) => [...fixed(link.f), ...at(link, best.move)]) };
 }

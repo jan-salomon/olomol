@@ -12,10 +12,10 @@
 import { addArrow, addAtom, addBond, addBracket, addCurve, addFill, addModel, addOrbital, addOverlap, addPlus, addText, emptyDoc, KINDS, renumbered } from '../model/doc.js';
 import { fragments } from '../model/graph.js';
 import { t } from '../i18n/i18n.js';
-import { clampPoints, defaultStyleOf, STYLES, styleOf } from '../render/style.js';
+import { clampPoints, defaultStyleOf, LOOK_DEFAULTS, lookOfSettings, STYLES, styleOf } from '../render/style.js';
 
 export const FORMAT = 'olom';
-export const VERSION = '1.1';
+export const VERSION = '1.2';
 const [MAJOR, MINOR] = VERSION.split('.').map(Number);
 // What each minor version added, by the key it is written under. A file says the lowest version that holds what is
 // in it, so a drawing that uses nothing newer is written as before: read back the same (no unsaved changes after
@@ -23,7 +23,12 @@ const [MAJOR, MINOR] = VERSION.split('.').map(Number);
 // version opens it without a word.
 const SINCE = { models3D: '1.1' };
 const minorOf = (version) => Number(version.split('.')[1]);
-const versionFor = (file) => Object.entries(SINCE).filter(([key]) => file[key] !== undefined).map(([, version]) => version)
+// (and in the style: its look, 1.2; written only where not the default, so a drawing in the default look is as before;
+// and a reaction arrow's bend or branches, 1.2)
+const LOOK_KEYS = Object.keys(LOOK_DEFAULTS);
+const versionFor = (file) => [...Object.entries(SINCE).filter(([key]) => file[key] !== undefined).map(([, version]) => version),
+  ...(file.style && typeof file.style === 'object' && LOOK_KEYS.some((key) => file.style[key] !== undefined) ? ['1.2'] : []),
+  ...((file.reactionArrows ?? []).some((a) => a.bend !== undefined || a.branches !== undefined || a.fork !== undefined) ? ['1.2'] : [])]
   .reduce((lowest, version) => (minorOf(version) > minorOf(lowest) ? version : lowest), `${MAJOR}.0`);
 const STYLE_NAMES = [...Object.keys(STYLES), 'custom'];
 const APP = `olomol ${typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'dev'}`;
@@ -79,7 +84,7 @@ const oneOf = (...values) => (value) => values.includes(value);
 const VALUES = {
   atoms: {
     element: (v) => typeof v === 'string' && v.length > 0, group: (v) => typeof v === 'string',
-    multiplicity: oneOf(1, 2, 3, 4, 5), hydrogensSide: oneOf('left', 'right'), partialCharge: oneOf(1, -1), projection: oneOf('fischer'),
+    multiplicity: oneOf(1, 2, 3, 4, 5), hydrogensSide: oneOf('left', 'right'), partialCharge: oneOf(1, -1), projection: oneOf('fischer'), depthCue: oneOf(true, false),
     lonePairs: (v) => v === 'auto' || (Number.isInteger(v) && v >= 0), number: (v) => v === 'iupac' || Number.isFinite(v),
     'onArrow.slot': oneOf('above', 'below', 'above-in', 'above-out', 'below-in', 'below-out'), 'onArrow.sign': oneOf('+', '-', '−'),
   },
@@ -129,21 +134,30 @@ function withKept(kind, out, kept) {
 
 // The drawing's style in the file: a preset by its name ("acs"), one's own as its sizes in points and its font
 // ({ "bond": 14.4, …, "font": "serif" }); the drawing's { style, customStyle } (customStyle.family: the font)
-// Its look with it: "charges": "circled" (⊕ ⊖) and "lonePairs": "bars" (Lewis), only when so; a preset with either
-// is { "preset": "acs", … }, its name alone otherwise.
-function styleOut({ style, customStyle, charges, lonePairs }) {
-  const look = { ...(charges === 'circled' && { charges }), ...(lonePairs === 'bars' && { lonePairs }) };
+// Its look with it: "charges": "circled" (⊕ ⊖) and "lonePairs": "bars" (Lewis), only when so; since 1.2 its atom
+// colours, carbons, aromatic rings and coordination bonds where not the default ("atomColors": "mono", "carbons":
+// "line" | "all", "aromatic": "dashed", "coordination": "line"); a preset with any is { "preset": "acs", … }, its
+// name alone otherwise.
+// (a look the same as the default left out, unless the writer's settings say otherwise, `writer`: then a reader with
+// the writer's settings, the writer too, would draw it otherwise)
+function styleOut({ style, customStyle, charges, lonePairs, depth, ...rest }, writer = LOOK_DEFAULTS) {
+  const look = { ...(charges === 'circled' && { charges }), ...(lonePairs === 'bars' && { lonePairs }), ...(depth !== undefined && { depthCue: depth }),
+    ...Object.fromEntries(LOOK_KEYS.filter((key) => rest[key] !== undefined && (rest[key] !== LOOK_DEFAULTS[key] || rest[key] !== writer[key])).map((key) => [key, rest[key]])) };
   if (style !== 'custom') return Object.keys(look).length ? { preset: style, ...look } : style;
   const { family, ...points } = clampPoints(customStyle);
   return { ...points, font: family, ...look };
 }
-function styleIn(style) {
-  if (typeof style === 'string') return STYLE_NAMES.includes(style) && style !== 'custom' ? { style } : null;
+// `look`: the file says its look (format 1.2 and later): what it leaves out of it is the default. An older file never
+// said it: drawn as the reader's settings say, as it always was.
+function styleIn(style, { look = false } = {}) {
+  const said = (picked) => (look ? { ...LOOK_DEFAULTS, ...picked } : picked);
+  if (typeof style === 'string') return STYLE_NAMES.includes(style) && style !== 'custom' ? styleOf({ style, ...said({}) }) : null;
   if (!style || typeof style !== 'object' || Array.isArray(style)) return null;
-  const { font, preset, charges, lonePairs, ...points } = style;
+  const { font, preset, charges, lonePairs, depthCue, atomColors, carbons, aromatic, coordination, ...points } = style;
   const sizes = preset !== undefined ? (STYLE_NAMES.includes(preset) && preset !== 'custom' ? { style: preset } : null)
     : { style: 'custom', customStyle: clampPoints({ ...points, family: font }) };
-  return sizes && styleOf({ ...sizes, charges, lonePairs });
+  const picked = Object.fromEntries(Object.entries({ atomColors, carbons, aromatic, coordination }).filter(([, value]) => value !== undefined));
+  return sizes && styleOf({ ...sizes, charges, lonePairs, depth: typeof depthCue === 'number' ? depthCue : undefined, ...said(picked) });
 }
 
 // --- writing ---
@@ -152,7 +166,7 @@ function styleIn(style) {
 // `unmapped`: a field added to the model and not yet named here), and how.
 const OUT = {
   atoms: {
-    keys: ['id', 'el', 'alias', 'x', 'y', 'charge', 'isotope', 'radical', 'hCount', 'lonePairs', 'color', 'highlight', 'bold', 'partialCharge', 'hSide', 'endLabel', 'carbonLabel', 'cipLabel', 'number', 'autoNumber', 'letter', 'projection', 'facing', 'arrow', 'arrowSlot', 'arrowSign', 'arrowOrder'],
+    keys: ['id', 'el', 'alias', 'x', 'y', 'charge', 'isotope', 'radical', 'hCount', 'lonePairs', 'color', 'highlight', 'bold', 'partialCharge', 'hSide', 'endLabel', 'carbonLabel', 'cipLabel', 'number', 'autoNumber', 'letter', 'projection', 'facing', 'mist', 'z', 'seenLength', 'arrow', 'arrowSlot', 'arrowSign', 'arrowOrder'],
     write: (a, has) => ({
       id: a.id,
       ...(a.el !== '*' && { element: a.el }),
@@ -176,13 +190,16 @@ const OUT = {
       ...(a.autoNumber ? { number: 'iupac' } : given(a.number) && { number: a.number }),
       ...(a.letter && { isotopeLetter: true }),
       ...(a.projection && { projection: a.projection }),
+      ...(a.mist === false && { depthCue: false }), // (drawn from a 3D view, its back not paler)
+      ...(typeof a.z === 'number' && { depth: r4(a.z) }), // (drawn from a 3D view: towards the viewer)
+      ...(typeof a.seenLength === 'number' && { seenLength: r4(a.seenLength) }), // (an end atom drawn further out than seen)
       ...(a.facing && { facing: { ...a.facing, angle: deg(-a.facing.angle), ...(Number.isFinite(a.facing.reach) && { reach: r4(a.facing.reach) }) } }),
       ...(has(a.arrow) && { onArrow: { arrow: a.arrow, slot: a.arrowSlot ?? 'above', ...(a.arrowSign && { sign: signOut(a.arrowSign) }), ...(Number.isInteger(a.arrowOrder) && { order: a.arrowOrder }) } }),
     }),
   },
   bonds: {
     // (turned: which end the 1 key's wedge cycle has swapped to, the editor's while it lasts, not the file's)
-    keys: ['id', 'a', 'b', 'order', 'stereo', 'side', 'color', 'highlight', 'delocalized', 'kind', 'z', 'cipLabel', 'newman', 'bold', 'turned'],
+    keys: ['id', 'a', 'b', 'order', 'stereo', 'side', 'color', 'highlight', 'delocalized', 'kind', 'z', 'cipLabel', 'newman', 'sawhorse', 'bold', 'turned'],
     write: (b) => ({
       id: b.id,
       atoms: [b.a, b.b],
@@ -196,11 +213,13 @@ const OUT = {
       ...(typeof b.z === 'number' && { depth: r4(b.z) }),
       ...(b.cipLabel && { showEZ: true }),
       ...(b.newman && { newman: true }),
+      // (a sawhorse projection's bond: its back carbon's turn, which end is in front, 'a' the bond's first atom)
+      ...(b.sawhorse && { sawhorse: { turn: b.sawhorse.turn ?? 0, front: b.sawhorse.front === 'b' ? 'b' : 'a' } }),
       ...(b.bold && { bold: true }),
     }),
   },
   arrows: {
-    keys: ['id', 'x1', 'y1', 'x2', 'y2', 'kind', 'lean', 'color', 'sides', 'ownLength', 'lengthByHand'],
+    keys: ['id', 'x1', 'y1', 'x2', 'y2', 'kind', 'lean', 'color', 'sides', 'ownLength', 'lengthByHand', 'bend', 'branches', 'fork'],
     write: (a) => ({
       id: a.id,
       ...(a.kind !== 'forward' && { kind: ARROW_KINDS[a.kind] ?? a.kind }),
@@ -211,6 +230,9 @@ const OUT = {
       ...(a.sides?.length && { sideArcs: a.sides.map(({ id, side, way, reach, ...rest }) => ({ id, side, way, reach: r4(reach), ...rest })) }),
       ...(a.ownLength !== undefined && { drawnLength: r4(a.ownLength) }),
       ...(a.lengthByHand && { lengthByHand: true }),
+      ...(a.bend && !a.branches?.length && { bend: r4(a.bend) }),
+      ...(a.branches?.length && { branches: a.branches.map(([x, y]) => point(x, y)) }),
+      ...(a.branches?.length && Array.isArray(a.fork) && { fork: point(...a.fork) }),
     }),
   },
   pluses: {
@@ -288,7 +310,7 @@ const OUT = {
   },
   // a 3D model's own points and turn are in its own space (x right, y up, z towards the viewer): written as they are
   models: {
-    keys: ['id', 'x', 'y', 'size', 'rotation', 'atoms', 'model', 'signature', 'look', 'color'],
+    keys: ['id', 'x', 'y', 'size', 'rotation', 'atoms', 'model', 'signature', 'look', 'color', 'hideDrawing'],
     write: (m, has) => {
       const look = Object.fromEntries(Object.entries(m.look ?? {}).filter(([, v]) => v !== undefined && v !== null));
       return {
@@ -301,6 +323,7 @@ const OUT = {
         ...(m.model && { model: { elements: m.model.elements, points: m.model.points.map((p) => p.map((v) => +v.toFixed(3))), bonds: m.model.bonds, ...(m.model.groups?.length && { groups: m.model.groups }), drawn: m.model.drawn } }),
         ...(Object.keys(look).length && { look }),
         ...(m.color && { color: m.color }),
+        ...(m.hideDrawing && m.atoms?.length && m.atoms.every(has) && { hideDrawing: true }),
       };
     },
   },
@@ -337,7 +360,8 @@ function written(doc, ids) {
 export function toOlom(doc, { ids = null, settings = {}, title = null, unmapped = null, ownStyle = false, app = APP } = {}) {
   const style = doc.style ?? (ownStyle ? null : defaultStyleOf(settings));
   // (a preset this olomol doesn't know, from a newer one: written back as it was while the drawing has no other)
-  const named = doc.style ? styleOut(doc.style) : doc.keptStyle ?? (style && styleOut(style));
+  const writer = { ...LOOK_DEFAULTS, ...lookOfSettings(settings) };
+  const named = doc.style ? styleOut(doc.style, writer) : doc.keptStyle ?? (style && styleOut(style, writer));
   const file = { format: FORMAT, version: VERSION, app, ...(title && { title }), ...(named && { style: named }) };
   const { out, has } = written(doc, ids);
   for (const [kind, name] of Object.entries(COLLECTIONS)) {
@@ -405,7 +429,7 @@ export function writeOlom(doc, options) {
 // object's fields; `id of` gives the drawing's id for a file id (undefined: not in the file).
 const IN = {
   atoms: {
-    keys: ['id', 'element', 'group', 'x', 'y', 'charge', 'isotope', 'multiplicity', 'hydrogens', 'lonePairs', 'color', 'highlight', 'bold', 'partialCharge', 'hydrogensSide', 'showMethyl', 'showCarbon', 'showRS', 'number', 'isotopeLetter', 'projection', 'facing', 'onArrow'],
+    keys: ['id', 'element', 'group', 'x', 'y', 'charge', 'isotope', 'multiplicity', 'hydrogens', 'lonePairs', 'color', 'highlight', 'bold', 'partialCharge', 'hydrogensSide', 'showMethyl', 'showCarbon', 'showRS', 'number', 'isotopeLetter', 'projection', 'facing', 'depthCue', 'depth', 'seenLength', 'onArrow'],
     read: (r) => ({
       el: typeof r.element === 'string' && r.element ? r.element : '*',
       alias: typeof r.group === 'string' ? r.group : null,
@@ -421,6 +445,9 @@ const IN = {
       ...(r.hydrogensSide && { hSide: r.hydrogensSide }),
       ...(given(r.showMethyl) && { endLabel: r.showMethyl }),
       ...(given(r.showCarbon) && { carbonLabel: r.showCarbon }),
+      ...(r.depthCue === false && { mist: false }),
+      ...(typeof r.depth === 'number' && { z: r.depth }),
+      ...(Number(r.seenLength) > 0 && Number(r.seenLength) < 1 && { seenLength: Number(r.seenLength) }),
       ...(r.showRS && { cipLabel: true }),
       ...(r.number === 'iupac' ? { autoNumber: true } : given(r.number) && { number: r.number }),
       ...(r.isotopeLetter && { letter: true }),
@@ -433,7 +460,7 @@ const IN = {
     },
   },
   bonds: {
-    keys: ['id', 'atoms', 'order', 'stereo', 'doubleBondSide', 'color', 'highlight', 'delocalized', 'kind', 'depth', 'showEZ', 'newman', 'bold'],
+    keys: ['id', 'atoms', 'order', 'stereo', 'doubleBondSide', 'color', 'highlight', 'delocalized', 'kind', 'depth', 'showEZ', 'newman', 'sawhorse', 'bold'],
     read: (r) => ({
       stereo: r.stereo ?? '',
       side: r.doubleBondSide ? swapSide(r.doubleBondSide) : null,
@@ -444,13 +471,15 @@ const IN = {
       ...(typeof r.depth === 'number' && { z: r.depth }),
       ...(r.showEZ && { cipLabel: true }),
       ...(r.newman && { newman: true }),
+      ...(r.sawhorse && typeof r.sawhorse === 'object' && { sawhorse: { turn: [0, 1, 2].includes(r.sawhorse.turn) ? r.sawhorse.turn : 0, front: r.sawhorse.front === 'b' ? 'b' : 'a' } }),
       ...(r.bold && { bold: true }),
     }),
   },
   arrows: {
-    keys: ['id', 'kind', 'from', 'to', 'lean', 'color', 'sideArcs', 'drawnLength', 'lengthByHand'],
+    keys: ['id', 'kind', 'from', 'to', 'lean', 'color', 'sideArcs', 'drawnLength', 'lengthByHand', 'bend', 'branches', 'fork'],
     read: (r) => ({
       color: r.color ?? null,
+      ...(Number.isFinite(r.bend) && Math.abs(r.bend) > 1e-3 && { bend: Math.max(-0.5, Math.min(0.5, r.bend)) }),
       ...(r.lean && { lean: r.lean }),
       ...(typeof r.drawnLength === 'number' && { ownLength: r.drawnLength }),
       ...(r.lengthByHand && { lengthByHand: true }),
@@ -493,13 +522,14 @@ const IN = {
     },
   },
   models: {
-    keys: ['id', 'at', 'size', 'rotation', 'atoms', 'model', 'signature', 'look', 'color'],
+    keys: ['id', 'at', 'size', 'rotation', 'atoms', 'model', 'signature', 'look', 'color', 'hideDrawing'],
     read: (r) => ({
       size: Number(r.size) > 0 ? Number(r.size) : 1,
       rotation: rotationIn(r.rotation),
       model: modelIn(r.model),
       look: r.look && typeof r.look === 'object' && !Array.isArray(r.look) ? { ...r.look } : {},
       color: r.color ?? null,
+      ...(r.hideDrawing === true && { hideDrawing: true }),
     }),
     // (its molecule's atoms by the drawing's ids, and the fingerprint of that molecule with them; a molecule not all
     // in the file: none, the picture as it was)
@@ -549,7 +579,7 @@ function modelIn(value) {
   const n = points.length;
   const atom = (i) => Number.isInteger(i) && i >= 0 && i < n;
   const bonds = listIn(value.bonds).filter((b) => Array.isArray(b) && atom(b[0]) && atom(b[1]) && b[0] !== b[1])
-    .map(([a, b, order = 1, kind = null]) => [a, b, [1, 2, 3].includes(order) ? order : 1, ['dative', 'partial'].includes(kind) ? kind : null]);
+    .map(([a, b, order = 1, kind = null]) => [a, b, [1, 2, 3].includes(order) ? order : 1, ['dative', 'partial', 'hbond'].includes(kind) ? kind : null]);
   const groups = listIn(value.groups).filter((g) => g && typeof g.name === 'string')
     .map((g) => ({ name: g.name, atoms: listIn(g.atoms).filter(atom) })).filter((g) => g.atoms.length);
   const drawn = Number.isInteger(value.drawn) && value.drawn >= 0 ? Math.min(value.drawn, n) : n;
@@ -586,6 +616,7 @@ export function readOlom(input, doc = emptyDoc()) {
   if (!(major <= MAJOR)) throw new Error(t('This drawing was saved by a newer olomol (format {version}): open it in the newest olomol.', { version: file.version }));
   for (let v = String(file.version ?? '1.0'); UPGRADES[v]; v = file.version) file = UPGRADES[v](file);
   const newer = major === MAJOR && minor > MINOR;
+  const saysLook = major > 1 || minor >= 2; // (its style says its whole look: styleIn)
 
   // the drawing's id for each id in the file
   const ids = new Map();
@@ -628,6 +659,14 @@ export function readOlom(input, doc = emptyDoc()) {
     const [[x1, y1], [x2, y2]] = [down(pointIn(r.from, [0, 0])), down(pointIn(r.to, [1, 0]))];
     next(r);
     const arrow = add('arrows', r, addArrow(doc, x1, y1, x2, y2, ARROW_KIND_CODES[r.kind] ?? r.kind ?? 'forward', fields('arrows', r)));
+    // (a forked one's other heads: points; none that isn't one, a forked arrow not bent)
+    const branches = listIn(r.branches).map((p) => pointIn(p, null)).filter((p) => p && p.every(Number.isFinite)).map(down);
+    if (branches.length) {
+      arrow.branches = branches;
+      delete arrow.bend;
+      const fork = pointIn(r.fork, null);
+      if (fork && fork.every(Number.isFinite)) arrow.fork = down(fork);
+    }
     // (a side arc: above or below, in or out; its reach a number, 1 if not given)
     const arcs = listIn(r.sideArcs).filter((arc) => arc && typeof arc === 'object' && ['above', 'below'].includes(arc.side) && ['in', 'out'].includes(arc.way));
     if (arcs.length) {
@@ -711,7 +750,7 @@ export function readOlom(input, doc = emptyDoc()) {
   // what refers to other objects, now that all have their ids
   for (const [kind, record, object] of made) IN[kind].links?.(object, record, ref);
 
-  const style = styleIn(file.style);
+  const style = styleIn(file.style, { look: saysLook });
   if (style) doc.style = style;
   else if (file.style !== undefined && file.style !== null) doc.keptStyle = file.style; // (a preset of a newer olomol: kept, drawn in the reader's)
   const rest = Object.fromEntries(Object.entries(file).filter(([key]) => !TOP.has(key)));

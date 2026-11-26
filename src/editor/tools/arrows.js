@@ -1,7 +1,8 @@
 // Reaction arrows with their side arcs, "+" signs and text.
 // (Part of the drawing tools: src/editor/tools.js puts them together.)
-import { addArrow, addPlus } from '../../model/doc.js';
+import { addArrow, addPlus, emptyDoc } from '../../model/doc.js';
 import { arrowFrame, textAlign } from '../../render/scene.js';
+import { FORK_KINDS, stemArrow, symmetricHead } from '../../render/fork.js';
 import { snapAngle } from '../build.js';
 
 // --- reaction arrows, "+", text, colour ---
@@ -11,11 +12,63 @@ import { snapAngle } from '../build.js';
 
 const ANCHOR_REACH = 0.45; // how near an arrow's middle a drag starts or ends to make a side arc
 
+// An arrow as the side arcs see it: a forked one's stem (fork.js), else the arrow
+const shaft = (arrow) => (arrow.branches?.length ? stemArrow(arrow) : arrow);
+// where a reaction arrow's side arcs meet it, its anchor: its middle (a forked one's stem's)
+const middleOf = (arrow) => (arrow.branches?.length ? arrowFrame(arrow).mid : [(arrow.x1 + arrow.x2) / 2, (arrow.y1 + arrow.y2) / 2]);
+
 // The reaction arrow whose middle is near `point` (not `skip`, one being drawn), or null.
 function anchorAt(ed, point, skip = null) {
   for (const arrow of ed.doc.arrows.values()) {
     if (arrow.id === skip || arrow.kind === 'dipole' || arrow.kind === 'multistep') continue;
-    if (Math.hypot((arrow.x1 + arrow.x2) / 2 - point[0], (arrow.y1 + arrow.y2) / 2 - point[1]) < ANCHOR_REACH) return arrow.id;
+    const [mx, my] = middleOf(arrow);
+    if (Math.hypot(mx - point[0], my - point[1]) < ANCHOR_REACH) return arrow.id;
+  }
+  return null;
+}
+
+// --- branches: a drag from a reaction arrow's tail, its start, draws another head for it (one reaction, several
+// products: a smooth Y, fork.js) ---
+
+// A head of a forked arrow being dragged to `point` (`k`: 0 its own, then its branches'): near where it makes the Y
+// symmetric (a two-headed one: the other head's mirror image), or where it stands straight below, above or level
+// with the tail (that branch then straight on from the stem), within SYMMETRIC_PX on the screen (Shift: freely), the
+// point there, the nearest such; the line it lines up on shown as a guide. Else the point as it is, and the
+// symmetric Y shown see-through where it would be (preview). Returns the point.
+const SYMMETRIC_PX = 14;
+export function symmetricPreview(ed, arrow, k, point, free) {
+  const mirror = free ? null : symmetricHead(arrow, k, point, Infinity);
+  const near = (p) => Math.hypot(p[0] - point[0], p[1] - point[1]) * ed.view.scale;
+  const [tx, ty] = [arrow.x1, arrow.y1];
+  const far = Math.hypot(point[0] - tx, point[1] - ty) + 0.5;
+  const straight = free ? [] : [
+    { point: [tx, point[1]], line: [tx, ty - Math.sign(point[1] - ty) * 0.5, tx, ty + Math.sign(point[1] - ty) * far] },
+    { point: [point[0], ty], line: [tx - Math.sign(point[0] - tx) * 0.5, ty, tx + Math.sign(point[0] - tx) * far, ty] },
+  ];
+  const best = [...(mirror ? [mirror] : []), ...straight].filter((c) => near(c.point) < SYMMETRIC_PX).sort((p, q) => near(p.point) - near(q.point))[0];
+  if (best) {
+    ed.preview = { kind: 'lines', faint: true, guide: true, lines: [best.line] };
+    return best.point;
+  }
+  if (mirror) {
+    // (a copy of it with that head at the mirror image, see-through, in place)
+    const doc = emptyDoc();
+    const ghost = structuredClone(arrow);
+    if (k === 0) [ghost.x2, ghost.y2] = mirror.point;
+    else ghost.branches[k - 1] = [...mirror.point];
+    delete ghost.sides;
+    doc.arrows.set(ghost.id, ghost);
+    ed.preview = { kind: 'place', doc, tint: true, middle: [0, 0], at: [0, 0], guide: true };
+  } else if (ed.preview?.guide) ed.preview = null;
+  return point;
+}
+const TAIL_REACH = 0.3;
+// the arrow whose tail is near `point` (one that branches: a reaction arrow, an equilibrium), with a tool that draws
+// those, or null
+function tailAt(ed, point) {
+  if (!FORK_KINDS.includes(ed.tool.kind ?? 'forward')) return null;
+  for (const arrow of ed.doc.arrows.values()) {
+    if (FORK_KINDS.includes(arrow.kind ?? 'forward') && Math.hypot(arrow.x1 - point[0], arrow.y1 - point[1]) < TAIL_REACH) return arrow.id;
   }
   return null;
 }
@@ -26,8 +79,9 @@ function anchorAt(ed, point, skip = null) {
 const ARC_SNAP = 0.3;
 function arcToward(arrow, point, way, sides) {
   const frame = arrowFrame(arrow);
-  const length = Math.hypot(arrow.x2 - arrow.x1, arrow.y2 - arrow.y1) || 1;
-  const u = [(arrow.x2 - arrow.x1) / length, (arrow.y2 - arrow.y1) / length];
+  const s = shaft(arrow);
+  const length = Math.hypot(s.x2 - s.x1, s.y2 - s.y1) || 1;
+  const u = [(s.x2 - s.x1) / length, (s.y2 - s.y1) / length];
   const [dx, dy] = [point[0] - frame.mid[0], point[1] - frame.mid[1]];
   const side = dx * frame.n[0] + dy * frame.n[1] >= 0 ? 'above' : 'below';
   const reach = snapReach(sides, { side, way }, Math.min(5, Math.max(0.6, Math.abs(dx * u[0] + dy * u[1]))));
@@ -48,29 +102,126 @@ function withArc(doc, sides, entry) {
   return [...sides.filter((e) => e !== old), { ...entry, id: old?.id ?? doc.nextId++ }];
 }
 
+// The arrows that take side arcs, as the tool draws them (a dipole or multistep arrow none)
+const ARC_KINDS = ['forward', 'equilibrium', 'retro', undefined];
+
+// The side arc a click on an arrow's middle puts on it: on the side of the arrow the click is (on the line: above),
+// going out of it (`into`, Shift: going in), as long as a standard one (0.4 of the arrow, 0.6 to 1.2), or as one it
+// has already when about as long.
+function clickedArc(arrow, point, into) {
+  const frame = arrowFrame(arrow);
+  const across = (point[0] - frame.mid[0]) * frame.n[0] + (point[1] - frame.mid[1]) * frame.n[1];
+  const side = across >= -0.03 ? 'above' : 'below';
+  const way = into ? 'in' : 'out';
+  const s = shaft(arrow);
+  const length = Math.hypot(s.x2 - s.x1, s.y2 - s.y1);
+  const reach = snapReach(arrow.sides ?? [], { side, way }, Math.min(1.2, Math.max(0.6, 0.4 * length)));
+  return { side, way, reach: Math.round(reach * 100) / 100 };
+}
+
+// A click's arrow: as long as a standard one of its kind
+const clickLength = (kind) => ({ dipole: 0.8, multistep: 3, same: 1.2 }[kind] ?? 2);
+
+// The see-through copy under the pointer of what a click puts down there (an arrow of the standard length starting
+// at the pointer, pointing right, Shift: left; a "+" sign), made once for each kind and way. (Kept here, not on
+// ed.tool, which the rail compares field by field to light its button.)
+const floats = new Map(); // key -> its drawing
+function floating(ed, point, key, make) {
+  if (!floats.has(key)) {
+    const doc = emptyDoc();
+    make(doc);
+    floats.set(key, doc);
+  }
+  ed.preview = { kind: 'place', doc: floats.get(key), at: point, middle: [0, 0] };
+  ed.emit();
+}
+// the side arc previewed last, with the tool it was for (a new tool: shown afresh)
+let arcShown = { tool: null, key: null };
+
 export const rxn = {
   cursor: 'crosshair',
-  // (the anchor of an arrow near the pointer, to draw a side arc from or to)
+  // (the anchor of an arrow near the pointer, to draw a side arc from or to; with a tool that draws them, the arc a
+  // click there would put on it, see-through in blue)
   hover(ed, point) {
+    // (on a reaction arrow's tail: the ring there, a drag from it a branch)
+    const tail = tailAt(ed, point);
+    if (tail !== null) {
+      const arrow = ed.doc.arrows.get(tail);
+      arcShown = { tool: ed.tool, key: null };
+      ed.preview = { kind: 'anchor', id: tail, at: [arrow.x1, arrow.y1] };
+      ed.emit();
+      return;
+    }
     const id = anchorAt(ed, point);
-    const was = ed.preview?.kind === 'anchor' ? ed.preview.id : null;
-    if (id === was) return;
     const arrow = id === null ? null : ed.doc.arrows.get(id);
-    ed.preview = arrow ? { kind: 'anchor', id, at: [(arrow.x1 + arrow.x2) / 2, (arrow.y1 + arrow.y2) / 2] } : null;
+    const arc = arrow && ARC_KINDS.includes(ed.tool.kind) ? clickedArc(arrow, point, ed.shiftHeld) : null;
+    const key = arrow ? `${id}|${arc ? `${arc.side}|${arc.way}|${arc.reach}` : ''}|${ed.docVersion}` : null;
+    // (nowhere near an arrow's middle: the arrow a click would put down, floating under the pointer)
+    if (!arrow) {
+      arcShown = { tool: ed.tool, key: null };
+      const way = ed.shiftHeld ? -1 : 1;
+      floating(ed, point, `${ed.tool.kind}|${way}`, (doc) => addArrow(doc, 0, 0, way * clickLength(ed.tool.kind), 0, ed.tool.kind));
+      return;
+    }
+    if (arcShown.tool === ed.tool && key === arcShown.key) return;
+    arcShown = { tool: ed.tool, key };
+    {
+      const at = middleOf(arrow);
+      ed.preview = { kind: 'anchor', id, at };
+      if (arc) {
+        // (a copy of the arrow with only that arc: its id the arrow's, so that the arc takes its place)
+        const doc = emptyDoc();
+        const sides = (arrow.sides ?? []).filter((e) => e.side === arc.side && e.way === arc.way).map((e) => ({ ...arc, id: e.id }));
+        doc.arrows.set(arrow.id, { ...structuredClone(arrow), sides: sides.length ? sides : [{ ...arc, id: -1 }] });
+        Object.assign(ed.preview, { kind: 'place', doc, tint: true, middle: at, anchor: at });
+      }
+    }
     ed.emit();
   },
+  // a click: one of the standard length, pointing right; Shift+click: pointing left (from where it was clicked). On an
+  // arrow's middle (its anchor, the tool drawing arrows that take them): a side arc of the standard size there, going
+  // out (Shift: going in), as the preview showed
   click(ed, g) {
-    const length = { dipole: 0.8, multistep: 3, same: 1.2 }[ed.tool.kind] ?? 2;
-    ed.change((doc) => addArrow(doc, g.start[0], g.start[1], g.start[0] + length, g.start[1], ed.tool.kind));
+    const target = ARC_KINDS.includes(ed.tool.kind) ? anchorAt(ed, g.start) : null;
+    if (target !== null) {
+      ed.change((doc) => {
+        const arrow = doc.arrows.get(target);
+        arrow.sides = withArc(doc, arrow.sides ?? [], clickedArc(arrow, g.start, g.shift));
+        delete arrow.lengthByHand;
+      });
+      arcShown = { tool: null, key: null };
+      return;
+    }
+    const length = clickLength(ed.tool.kind);
+    const way = g.shift ? -1 : 1;
+    ed.change((doc) => addArrow(doc, g.start[0], g.start[1], g.start[0] + way * length, g.start[1], ed.tool.kind));
   },
   drag(ed, g) {
     if (!g.started) {
       ed.checkpoint();
       g.started = true;
+      ed.preview = null; // (the floating arrow: this one is drawn instead)
+      // from an arrow's tail: a branch, another head of it (its bend gone: a forked arrow's branches curve)
+      g.branchOf = tailAt(ed, g.start);
+      if (g.branchOf !== null) {
+        const arrow = ed.doc.arrows.get(g.branchOf);
+        arrow.branches = [...(arrow.branches ?? []), [...g.point]];
+        delete arrow.bend;
+        g.branch = arrow.branches.length - 1;
+      }
       // from an arrow's middle: an arc going out of it
-      g.from = ['forward', 'equilibrium', 'retro', undefined].includes(ed.tool.kind) ? anchorAt(ed, g.start) : null;
+      g.from = g.branchOf === null && ['forward', 'equilibrium', 'retro', undefined].includes(ed.tool.kind) ? anchorAt(ed, g.start) : null;
       if (g.from !== null) g.before = structuredClone(ed.doc.arrows.get(g.from).sides ?? []);
-      else g.drawn = addArrow(ed.doc, g.start[0], g.start[1], g.start[0], g.start[1], ed.tool.kind);
+      else if (g.branchOf === null) g.drawn = addArrow(ed.doc, g.start[0], g.start[1], g.start[0], g.start[1], ed.tool.kind);
+    }
+    if (g.branchOf !== null) {
+      // (the second branch: where it makes the Y symmetric, the first head's mirror image, when it comes near; Shift:
+      // freely)
+      const arrow = ed.doc.arrows.get(g.branchOf);
+      arrow.branches[g.branch] = [...g.point];
+      arrow.branches[g.branch] = symmetricPreview(ed, arrow, g.branch + 1, g.point, g.shift || ed.shiftHeld);
+      ed.touched();
+      return;
     }
     if (g.from !== null) {
       const arrow = ed.doc.arrows.get(g.from);
@@ -102,10 +253,24 @@ export const rxn = {
     [arrow.x2, arrow.y2] = [g.start[0] + length * Math.cos(angle), g.start[1] + length * Math.sin(angle)];
     ed.touched();
   },
+  // (a branch hardly drawn out of its tail: none)
+  dragEnd(ed, g) {
+    if (ed.preview?.guide) ed.preview = null;
+    if (g.branchOf == null) return;
+    const arrow = ed.doc.arrows.get(g.branchOf);
+    const head = arrow?.branches?.[g.branch];
+    if (!head || Math.hypot(head[0] - arrow.x1, head[1] - arrow.y1) >= 0.6) return;
+    arrow.branches.splice(g.branch, 1);
+    if (!arrow.branches.length) delete arrow.branches;
+    ed.touched();
+  },
 };
 
 export const plus = {
   cursor: 'crosshair',
+  hover(ed, point) {
+    floating(ed, point, 'plus', (doc) => addPlus(doc, 0, 0));
+  },
   click(ed, g) {
     ed.change((doc) => addPlus(doc, g.start[0], g.start[1]));
   },

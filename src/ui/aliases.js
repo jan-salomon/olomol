@@ -51,7 +51,6 @@ export const ALIASES = {
   Brackets: ['polymer', 'repeating unit', 'transition state', 'závorky', 'Klammern'],
   'Flip over a bond': ['mirror', 'reflect', 'zrcadlit', 'spiegeln'],
   'Ring flip': ['chair', 'axial', 'equatorial', 'conformation', 'židlička', 'konformace', 'Sessel', 'Konformation'],
-  'Turn a chair': ['rotate', 'chair', 'otočit', 'drehen', 'Sessel'],
   'Horizontal / vertical': ['straighten', 'snap', 'level', 'rovně', 'vodorovně', 'svisle', 'gerade', 'waagerecht', 'senkrecht'],
   // files
   'New drawing': ['new', 'tab', 'blank', 'nový', 'karta', 'neu', 'Tab'],
@@ -73,6 +72,8 @@ export const ALIASES = {
   Redraw: ['clean', 'clean up', 'layout', 'tidy', 'beautify', 'uhladit', 'uklidit', 'aufräumen', 'Layout'],
   'Turn in 3D': ['rotate', '3d', 'model', 'stick model', 'otočit', 'prostorově', 'tyčinkový', 'drehen', 'räumlich', 'Stabmodell'],
   'Align reaction scheme': ['scheme', 'reaction scheme', 'row', 'schéma', 'Schema', 'Reaktionsschema'],
+  'Reaction network': ['reaction cycle', 'cycle', 'catalytic cycle', 'Krebs', 'network', 'scheme', 'reakční cyklus', 'cyklus', 'Reaktionszyklus', 'Zyklus', 'Kreislauf', 'Katalysezyklus'],
+  'Reaction scheme in rows': ['snake', 'rows', 'mechanism', 'wrap', 'řádky', 'had', 'Zeilen', 'Schlange', 'Mechanismus'],
   'Align left edges': ['align', 'zarovnat', 'ausrichten'],
   'Align centres (horizontally)': ['align', 'centre', 'center', 'zarovnat', 'ausrichten'],
   'Align right edges': ['align', 'zarovnat', 'ausrichten'],

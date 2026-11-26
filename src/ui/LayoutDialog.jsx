@@ -92,6 +92,18 @@ export default function LayoutDialog({ editor, onClose }) {
     };
   }, [editor]);
 
+  // 1 to 9: the drawing in that place, as the cards are read (the current one not counted)
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || !/^(Digit|Numpad)[1-9]$/.test(e.code)) return;
+      const card = document.querySelectorAll('[data-testid="layout-card"]')[Number(e.code.slice(-1)) - 1];
+      if (!card) return;
+      e.preventDefault();
+      card.click();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   const pick = (candidate) => {
     applyCandidate(editor, state.job, candidate);
     editor.say(editor.debug ? `Applied "${candidate.label}". Ctrl+Z undoes it.` : t('New drawing applied. Ctrl+Z undoes it.'));
@@ -118,6 +130,7 @@ export default function LayoutDialog({ editor, onClose }) {
                   ? [['part', t('Only the selected part, the rest where it is'), state.candidates.filter((c) => c.part)], ['whole', t('Whole molecules'), state.candidates.filter((c) => !c.part)]]
                   : [['whole', null, state.candidates]];
                 const hidden = sections.reduce((n, [, , list]) => n + list.length - shownOf(arranged.current, list, false).length, 0);
+                let place = 0; // (each card's place, as 1 to 9 count them: through both sections)
                 return (
                   <>
                     {/* (its place kept while there is nothing behind it: a drawing coming later doesn't push the cards down) */}
@@ -138,18 +151,23 @@ export default function LayoutDialog({ editor, onClose }) {
                                 <div className="caption">{t('Current drawing')}</div>
                               </div>
                             )}
-                            {shown.map((c) => (
-                              <button key={c.id} type="button" className="card" onClick={() => pick(c)} data-testid="layout-card">
-                                <div className="thumb"><img src={c.image} alt={caption(c, shown)} /></div>
-                                <div className="caption">{debug ? [c.label, ...(c.also ?? [])].join(' = ') : caption(c, shown)}</div>
-                                {c.problems && <div className="warn">{c.problems}</div>}
-                                {debug && (
-                                  <div className="debug-box">
-                                    {`rule: ${c.rule}\n${c.detail ? `template: ${c.detail}\n` : ''}score: ${c.score.toFixed(2)} (${Object.entries(c.parts).map(([k, v]) => `${k} ${+v.toFixed(2)}`).join(', ')})\ntime: ${c.ms} ms\nSMILES check: same (${c.smiles.length > 60 ? `${c.smiles.slice(0, 60)}…` : c.smiles})`}
-                                  </div>
-                                )}
-                              </button>
-                            ))}
+                            {shown.map((c) => {
+                              place += 1;
+                              return (
+                                <button key={c.id} type="button" className="card" onClick={() => pick(c)} data-testid="layout-card">
+                                  {/* (its key, the first nine: 1 to 9 take it) */}
+                                  {place <= 9 && <kbd className="card-key" title={t('Press {n} for this drawing', { n: place })}>{place}</kbd>}
+                                  <div className="thumb"><img src={c.image} alt={caption(c, shown)} /></div>
+                                  <div className="caption">{debug ? [c.label, ...(c.also ?? [])].join(' = ') : caption(c, shown)}</div>
+                                  {c.problems && <div className="warn">{c.problems}</div>}
+                                  {debug && (
+                                    <div className="debug-box">
+                                      {`rule: ${c.rule}\n${c.detail ? `template: ${c.detail}\n` : ''}score: ${c.score.toFixed(2)} (${Object.entries(c.parts).map(([k, v]) => `${k} ${+v.toFixed(2)}`).join(', ')})\ntime: ${c.ms} ms\nSMILES check: same (${c.smiles.length > 60 ? `${c.smiles.slice(0, 60)}…` : c.smiles})`}
+                                    </div>
+                                  )}
+                                </button>
+                              );
+                            })}
                           </div>
                         </section>
                       );

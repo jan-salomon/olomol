@@ -494,6 +494,23 @@ export function pruneFills(doc) {
 // itself), shifted by dx, dy. Returns the new ids.
 export function copyObjects(doc, ids, dx = 0, dy = 0, target = doc) {
   const wanted = new Set(ids);
+  // (a molecule on a copied arrow, a reagent, CO2 out on a side arc, goes along with it, whole, as its texts do)
+  const onArrows = [...doc.atoms.values()].filter((atom) => atom.arrow != null && wanted.has(atom.arrow) && !wanted.has(atom.id));
+  if (onArrows.length) {
+    const byAtom = bondsByAtom(doc);
+    const stack = onArrows.map((atom) => atom.id);
+    stack.forEach((id) => wanted.add(id));
+    while (stack.length) {
+      const id = stack.pop();
+      for (const bond of byAtom.get(id) ?? []) {
+        const other = bond.a === id ? bond.b : bond.a;
+        if (!wanted.has(other)) {
+          wanted.add(other);
+          stack.push(other);
+        }
+      }
+    }
+  }
   const map = new Map();
   const fresh = (object) => {
     const copy = { ...structuredClone(object), id: target.nextId++ };
@@ -538,6 +555,8 @@ export function copyObjects(doc, ids, dx = 0, dy = 0, target = doc) {
     Object.assign(copy, { x: item.x + dx, y: item.y + dy, atoms: item.atoms.map((id) => map.get(id) ?? id) });
     // (the fingerprint of the molecule as built, of the copies: still up to date if it was)
     if (item.atoms.every((id) => map.has(id)) && copy.signature) copy.signature = renumbered(copy.signature, (id) => map.get(id));
+    // (a copy without its molecule doesn't hide the one it was built from)
+    if (!item.atoms.every((id) => map.has(id))) delete copy.hideDrawing;
     (target.models ??= new Map()).set(copy.id, copy);
   }
   // a copied bracket made round atoms: round their copies (a plain box if none of them are copied); all it was
@@ -633,6 +652,21 @@ export function renumbered(signature, newId) {
   return [`${newAtoms.join(',')}`, newBonds.join(','), ...rest].join('|');
 }
 
+// One head of a forked reaction arrow taken away (`k`: 0 its own, x2 y2, the first branch taking its place; then
+// its branches'), the rest of it staying; its last branch gone, a plain arrow again
+export function deleteBranch(doc, arrowId, k) {
+  const arrow = doc.arrows.get(arrowId);
+  if (!arrow?.branches?.length) return;
+  if (k === 0) [arrow.x2, arrow.y2] = arrow.branches.shift();
+  else arrow.branches.splice(k - 1, 1);
+  if (!arrow.branches.length) {
+    delete arrow.branches;
+    delete arrow.fork;
+  }
+}
+// What a press on `hit` takes away: one branch of a forked arrow (a hit on it: hit.branch, its stem -1), else null
+export const branchOfHit = (doc, hit) => (hit?.kind === 'arrow' && hit.branch >= 0 && doc.arrows.get(hit.id)?.branches?.length ? hit.branch : null);
+
 // Everything movable as points: calls fn(object, key) for each x/y pair.
 // Used to move, rotate and flip a set of objects.
 export function forEachPoint(doc, ids, fn) {
@@ -643,6 +677,8 @@ export function forEachPoint(doc, ids, fn) {
       if (!wanted.has(item.id)) continue;
       fn(item, ['x1', 'y1']);
       fn(item, ['x2', 'y2']);
+      for (const head of item.branches ?? []) fn(head, [0, 1]); // (a forked arrow's other heads)
+      if (Array.isArray(item.fork)) fn(item.fork, [0, 1]); // (and where it forks, set by hand)
     }
   }
   for (const kind of ['pluses', 'texts', 'models']) for (const item of doc[kind]?.values() ?? []) if (wanted.has(item.id)) fn(item, ['x', 'y']);

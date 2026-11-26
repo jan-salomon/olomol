@@ -4,9 +4,11 @@
 // electrons; then whatever is a little further away.
 import { distanceToSegment } from '../layout/geometry.js';
 import { NEWMAN_RADIUS } from '../chem/newman.js';
+import { headsOf } from '../render/fork.js';
 
 // A Newman projection: its front carbon right in the middle, the bond seen end on round it, the back
 // carbon on the circle.
+const ON_CURVE = 0.07; // (a curved arrow this near: right on its line)
 const FRONT = 0.12;
 const BACK = 0.28;
 
@@ -16,9 +18,22 @@ const inBox = ([x, y], b, pad = 0) => x >= b.x1 - pad && x <= b.x2 + pad && y >=
 // 'orbital' (lobe: which of its lobes) | 'overlap' | 'fill', id, distance, pair?, radical?, arc and arcId? (a reaction arrow's side arc: its key and id) } or null. `only`: kinds to consider.
 // Inside a filled ring, with nothing else there, the fill: it stands for its
 // ring (a click selects the ring, a double click the molecule, a drag moves it).
-export function hitTest(scene, point, { only = null, skip = new Set() } = {}) {
+export function hitTest(scene, point, { only = null, skip = new Set(), curvesFirst = false } = {}) {
   const wants = (kind) => !only || only.includes(kind);
   const [x, y] = point;
+  // a curved arrow right under the pointer, drawn over everything: it, before the atoms and bonds under it (one into
+  // a Newman projection's bond lies over its carbons); `curvesFirst`: not while an arrow's end is chosen
+  if (curvesFirst && wants('curve')) {
+    let on = null;
+    for (const { curve, samples } of scene.curves.values()) {
+      if (skip.has(curve.id)) continue;
+      for (let k = 1; k < samples.length; k++) {
+        const distance = distanceToSegment(point, samples[k - 1], samples[k]);
+        if (distance <= ON_CURVE && (!on || distance < on.distance)) on = { kind: 'curve', id: curve.id, distance };
+      }
+    }
+    if (on) return on;
+  }
   let atom = null;
   let bond = null;
   let electron = null;
@@ -73,8 +88,14 @@ export function hitTest(scene, point, { only = null, skip = new Set() } = {}) {
     }
   }
   if (wants('arrow')) {
-    for (const { arrow, arcs = [] } of scene.arrows.values()) {
-      consider({ kind: 'arrow', id: arrow.id, distance: distanceToSegment(point, [arrow.x1, arrow.y1], [arrow.x2, arrow.y2]) });
+    for (const { arrow, arcs = [], samples, polylines } of scene.arrows.values()) {
+      // (a forked one along its stem and each branch: which one, `branch`, the stem -1)
+      if (polylines) {
+        polylines.forEach((points, k) => {
+          for (let i = 1; i < points.length; i++) consider({ kind: 'arrow', id: arrow.id, branch: k - 1, distance: distanceToSegment(point, points[i - 1], points[i]) });
+        });
+      } else if (samples) for (let k = 1; k < samples.length; k++) consider({ kind: 'arrow', id: arrow.id, distance: distanceToSegment(point, samples[k - 1], samples[k]) });
+      else consider({ kind: 'arrow', id: arrow.id, distance: distanceToSegment(point, [arrow.x1, arrow.y1], [arrow.x2, arrow.y2]) });
       // its side arcs: the arrow too, and which arc (arc: the key, `${id}|${side}-${way}`)
       for (const { key, id: arcId, samples } of arcs) {
         for (let k = 1; k < samples.length; k++) consider({ kind: 'arrow', id: arrow.id, arc: key, arcId, distance: distanceToSegment(point, samples[k - 1], samples[k]) });
@@ -94,10 +115,6 @@ export function hitTest(scene, point, { only = null, skip = new Set() } = {}) {
       if (point[0] > sides[1][0] && inBox(point, box, 0.03)) consider({ kind: 'bracket', id: bracket.id, distance: 0 });
     }
   }
-  if (wants('model')) {
-    // anywhere in its box (a little further off than a hit on a line: an atom beside it wins)
-    for (const { item, box } of scene.models?.values() ?? []) if (inBox(point, box, 0)) consider({ kind: 'model', id: item.id, distance: 0.1 });
-  }
   const near = within(other, 0.18);
   if (near) return near;
   // the dashed line between two orbitals
@@ -109,8 +126,9 @@ export function hitTest(scene, point, { only = null, skip = new Set() } = {}) {
     }
     if (line) return line;
   }
-  if (!wants('fill')) return null;
-  for (const { fill, polygon } of scene.fills) if (insidePolygon(point, polygon)) return { kind: 'fill', id: fill.id, distance: 0 };
+  if (wants('fill')) for (const { fill, polygon } of scene.fills) if (insidePolygon(point, polygon)) return { kind: 'fill', id: fill.id, distance: 0 };
+  // a 3D model: anywhere in its box, but only where nothing else is (it lies behind everything)
+  if (wants('model')) for (const { item, box } of [...(scene.models?.values() ?? [])].reverse()) if (inBox(point, box, 0)) return { kind: 'model', id: item.id, distance: 0.1 };
   return null;
 }
 
@@ -133,7 +151,7 @@ export function idsInRect(scene, { x1, y1, x2, y2 }) {
   for (const info of scene.atoms.values()) if (inside(info.pos)) ids.push(info.atom.id);
   const atoms = new Set(ids);
   for (const { bond } of scene.bonds.values()) if (atoms.has(bond.a) && atoms.has(bond.b)) ids.push(bond.id);
-  for (const { arrow } of scene.arrows.values()) if (inside([arrow.x1, arrow.y1]) && inside([arrow.x2, arrow.y2])) ids.push(arrow.id);
+  for (const { arrow } of scene.arrows.values()) if ([[arrow.x1, arrow.y1], ...headsOf(arrow)].every(inside)) ids.push(arrow.id);
   for (const { plus } of scene.pluses.values()) if (inside([plus.x, plus.y])) ids.push(plus.id);
   for (const { text, box } of scene.texts.values()) if (inside([(box.x1 + box.x2) / 2, (box.y1 + box.y2) / 2])) ids.push(text.id);
   for (const { curve, samples } of scene.curves.values()) if (samples.every(inside)) ids.push(curve.id);
@@ -165,7 +183,7 @@ export function idsInPolygon(scene, polygon) {
   for (const info of scene.atoms.values()) if (inside(info.pos)) ids.push(info.atom.id);
   const atoms = new Set(ids);
   for (const { bond } of scene.bonds.values()) if (atoms.has(bond.a) && atoms.has(bond.b)) ids.push(bond.id);
-  for (const { arrow } of scene.arrows.values()) if (inside([arrow.x1, arrow.y1]) && inside([arrow.x2, arrow.y2])) ids.push(arrow.id);
+  for (const { arrow } of scene.arrows.values()) if ([[arrow.x1, arrow.y1], ...headsOf(arrow)].every(inside)) ids.push(arrow.id);
   for (const { plus } of scene.pluses.values()) if (inside([plus.x, plus.y])) ids.push(plus.id);
   for (const { text, box } of scene.texts.values()) if (inside([(box.x1 + box.x2) / 2, (box.y1 + box.y2) / 2])) ids.push(text.id);
   for (const { curve, samples } of scene.curves.values()) if (samples.every(inside)) ids.push(curve.id);

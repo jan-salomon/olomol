@@ -1,6 +1,6 @@
 // The eraser.
 // (Part of the drawing tools: src/editor/tools.js puts them together.)
-import { deleteObjects } from '../../model/doc.js';
+import { branchOfHit, deleteBranch, deleteObjects } from '../../model/doc.js';
 import { idsInRect } from '../hit.js';
 import { rectOf } from './shared.js';
 import { fillAt } from './colour.js';
@@ -19,6 +19,12 @@ export const erase = {
     // a reaction arrow's side arc: only that arc (what was at its free end goes onto the arrow, that side)
     if (g.hit.arc) {
       ed.change((doc) => deleteObjects(doc, [g.hit.arcId]));
+      return;
+    }
+    // a branch of a forked reaction arrow: only that branch
+    const branch = branchOfHit(ed.doc, g.hit);
+    if (branch !== null) {
+      ed.change((doc) => deleteBranch(doc, g.hit.id, branch));
       return;
     }
     ed.change((doc) => deleteObjects(doc, [g.hit.id]));

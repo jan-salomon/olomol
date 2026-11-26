@@ -129,7 +129,7 @@ function groupedMarkup({ under, parts }, { owner, parent, name = () => null }) {
 // then arrows, "+", text and brackets, and curved arrows on top. The
 // canvas puts each layer in a group of its own, so a redraw replaces only
 // the layers that changed (a drag: the molecule that moves).
-export function sceneLayers(scene, k = 1, { dark = false, skip = null, pieces = false } = {}) {
+export function sceneLayers(scene, k = 1, { dark = false, skip = null, pieces = false, hideText = null } = {}) {
   const f = (v) => +(v * k).toFixed(2);
   const paint = dark ? (c) => forDarkBackground(colourOnly(c)) : colourOnly;
   const pts = (list) => list.map((p) => `${f(p[0])},${f(p[1])}`).join(' ');
@@ -141,6 +141,7 @@ export function sceneLayers(scene, k = 1, { dark = false, skip = null, pieces = 
   const molecule = (atomId) => molecules[scene.fragOf.get(atomId)];
   const over = [];
   const curves = [];
+  const models = []; // (3D models: below everything, a picture behind the drawing)
   // highlights behind everything, one group per colour: same-coloured
   // shapes melt into one region (RDKit-style marking); the larger regions
   // first, so a smaller mark (a difference in orange) lies on top of a
@@ -179,7 +180,7 @@ export function sceneLayers(scene, k = 1, { dark = false, skip = null, pieces = 
   }
   // a text highlighted (an embedding page's feedback): a rounded box behind it
   for (const { text, box } of scene.texts.values()) {
-    if (!text.highlight || !box) continue;
+    if (!text.highlight || !box || text.id === hideText) continue;
     const r = STYLE.highlightRadius * 0.6;
     mark(text.highlight, `<rect x="${f(box.x1 - 0.12)}" y="${f(box.y1 - 0.08)}" width="${f(box.x2 - box.x1 + 0.24)}" height="${f(box.y2 - box.y1 + 0.16)}" rx="${f(r)}"/>`);
   }
@@ -274,7 +275,7 @@ export function sceneLayers(scene, k = 1, { dark = false, skip = null, pieces = 
       + `<path d="${bar}" stroke="${paint(color)}" stroke-width="${f(STYLE.line * 0.75)}"/>`;
   };
   // atom labels and electrons
-  for (const { atom, pos, label, color, electrons, straight, mark, number } of scene.atoms.values()) {
+  for (const { atom, pos, label, color, electrons, straight, mark, number, mist } of scene.atoms.values()) {
     if (molecule(atom.id).skip) continue;
     const parts = [];
     if (mark?.text) parts.push(`<text x="${f(mark.x)}" y="${f(mark.y)}" font-size="${f(mark.size)}">${esc(mark.text)}</text>`);
@@ -285,8 +286,10 @@ export function sceneLayers(scene, k = 1, { dark = false, skip = null, pieces = 
       for (const run of label.runs) {
         // (in a label of groups, the letters that are atoms in their element's colour: the P of PPh3)
         // (atom.fade: Turn in 3D's paler towards the back, those letters too)
+        // (and a molecule drawn from a 3D view on the canvas: the same, slightly, info.mist: scene.js)
         const element = run.el && (!atom.color || atom.fade !== undefined) && scene.settings.colorMode === 'element' ? elementColor(run.el) : null;
-        const own = element && atom.fade ? paler(element, atom.fade) : element;
+        const fade = atom.fade || mist || 0;
+        const own = element && fade ? paler(element, fade) : element;
         parts.push(`<text x="${f(pos[0] + run.x)}" y="${f(pos[1] + run.y)}" font-size="${f(run.size)}"${run.bold ? ' font-weight="bold"' : ''}${own ? ` fill="${paint(own)}"` : ''}>${esc(run.text)}</text>`);
       }
       for (const { cx, cy, r, sign } of label.circles ?? []) parts.push(circledSign(pos[0] + cx, pos[1] + cy, r, sign, color));
@@ -314,6 +317,8 @@ export function sceneLayers(scene, k = 1, { dark = false, skip = null, pieces = 
     over.push(`<path data-id="${plus.id}" d="M${f(plus.x - s)} ${f(plus.y)}H${f(plus.x + s)}M${f(plus.x)} ${f(plus.y - s)}V${f(plus.y + s)}" stroke="${paint(color)}" stroke-width="${f(STYLE.line * 1.2)}" stroke-linecap="round"/>`);
   }
   for (const { text, lines, color } of scene.texts.values()) {
+    // (`hideText`: the text being written in, which its field shows: as it was, it showed beyond a shorter new one)
+    if (text.id === hideText) continue;
     const runs = lines.flatMap((line) => line.runs).filter((run) => run.text.trim() || run.text.length);
     const parts = runs.map((run) => `<text x="${f(run.x)}" y="${f(run.y)}" font-size="${f(run.size)}"${run.bold ? ' font-weight="bold"' : ''}${run.italic ? ' font-style="italic"' : ''} xml:space="preserve">${esc(run.text)}</text>`);
     over.push(`<g data-id="${text.id}" fill="${paint(color)}"${text.family && FONTS[text.family] ? ` font-family="${FONTS[text.family].replace(/"/g, "'")}"` : ''}>${parts.join('')}${textSigns.get(text.id) ?? ''}</g>`);
@@ -323,11 +328,11 @@ export function sceneLayers(scene, k = 1, { dark = false, skip = null, pieces = 
     for (const run of runs) parts.push(`<text x="${f(run.x)}" y="${f(run.y)}" font-size="${f(run.size)}"${run.italic ? ' font-style="italic"' : ''} fill="${paint(color)}" stroke="none">${esc(run.text)}</text>`);
     over.push(`<g data-id="${bracket.id}" stroke="${paint(color)}" stroke-width="${f(STYLE.line)}" stroke-linecap="square" stroke-linejoin="miter">${parts.join('')}</g>`);
   }
-  // 3D models, in their molecules' colours (as pictures: the same light or dark as the canvas)
-  for (const { item } of scene.models?.values() ?? []) over.push(`<g data-id="${item.id}">${modelMarkup(scene.doc, item, k, { dark })}</g>`);
+  // 3D models, in their molecules' colours (as pictures: the same light or dark as the canvas), behind everything
+  for (const { item } of scene.models?.values() ?? []) models.push(`<g data-id="${item.id}">${modelMarkup(scene.doc, item, k, { dark, depth: scene.settings.depthCue })}</g>`);
   // R/S and E/Z
   for (const mark of scene.stereo) {
-    over.push(`<text x="${f(mark.x)}" y="${f(mark.y + STYLE.stereoFont * 0.36)}" font-size="${f(STYLE.stereoFont)}" font-style="italic" text-anchor="middle" fill="${paint(STYLE.stereoColor)}">${mark.text}</text>`);
+    over.push(`<text x="${f(mark.x)}" y="${f(mark.y + (mark.size ?? STYLE.stereoFont) * 0.36)}" font-size="${f(mark.size ?? STYLE.stereoFont)}" font-style="italic" text-anchor="middle" fill="${paint(STYLE.stereoColor)}">${mark.text}</text>`);
   }
   // dashed lines between orbitals of different molecules (their interaction)
   for (const { overlap, line: [p, q], color } of scene.overlaps?.values() ?? []) {
@@ -342,10 +347,11 @@ export function sceneLayers(scene, k = 1, { dark = false, skip = null, pieces = 
     const own = (markup) => [Number(/data-id="(\d+)"/.exec(markup)?.[1]), markup];
     return {
       under: under.join(''),
-      parts: [...molecules.map((m, i) => [scene.frags[i][0], skeleton(m) + m.rings.join('') + m.atoms.join('')]), ...over.map(own), ...curves.map(own)],
+      parts: [...models.map(own), ...molecules.map((m, i) => [scene.frags[i][0], skeleton(m) + m.rings.join('') + m.atoms.join('')]), ...over.map(own), ...curves.map(own)],
     };
   }
   return [
+    ['models', models.join('')],
     ['under', under.join('')],
     ...molecules.map((m, i) => [`m${scene.frags[i][0]}`, m.skip ? null : skeleton(m) + m.rings.join('') + m.atoms.join('')]),
     ['over', over.join('')],
@@ -387,9 +393,10 @@ export function sceneBounds(scene) {
       point(e.point[0] + 0.15, e.point[1] + 0.15);
     }
   }
-  for (const { arrow, arcs = [] } of scene.arrows.values()) {
+  for (const { arrow, arcs = [], polylines } of scene.arrows.values()) {
     point(arrow.x1, arrow.y1 - 0.15);
     point(arrow.x2, arrow.y2 + 0.15);
+    for (const p of (polylines ?? []).flat()) point(...p); // (a forked one's branches)
     for (const arc of arcs) for (const p of [...arc.samples, ...(arc.head ?? [])]) point(...p);
   }
   for (const { plus } of scene.pluses.values()) {

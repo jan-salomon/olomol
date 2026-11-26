@@ -5,8 +5,8 @@
 import { dropStaleMarks, marksKey } from '../chem/delocalize.js';
 import { stereoLabels, wantsStereo } from '../chem/stereo.js';
 import { bondsByAtom, cloneDoc, completeDoc, deleteObjects, emptyDoc, getObject, kindOf, KINDS, moveObjects, pruneFills } from '../model/doc.js';
-import { bracketFits, buildScene, DEFAULT_SETTINGS, keepDrawnCurves } from '../render/scene.js';
-import { applyStyle, defaultStyleOf, styleOf } from '../render/style.js';
+import { bracketFits, buildScene, DEFAULT_SETTINGS, hiddenAtoms, keepDrawnCurves } from '../render/scene.js';
+import { applyStyle, defaultStyleOf, LOOK_DEFAULTS, lookOfSettings, lookSettings, styleOf } from '../render/style.js';
 import { fragments } from '../model/graph.js';
 import { hitTest } from './hit.js';
 import { TOOLS } from './tools.js';
@@ -56,7 +56,11 @@ function overfullLabels(doc) {
 // (`scene`: the drawing as drawn, a text measured by its box there, all its lines; without it, a text's longest
 // line: a long note was counted as one line of all its paragraphs, Fit zoomed out to 19 %)
 export function boundsOf(doc, only = null, scene = null) {
-  const shown = (object) => !only || only.has(object.id);
+  // (a molecule hidden behind its 3D model: not there to see; nor what is on it only)
+  const hidden = scene?.hidden ?? hiddenAtoms(doc);
+  // (a bracket round hidden atoms only: hidden too; a 3D model's atoms are its molecule's, hidden or not: it is shown)
+  const shown = (object) => (!only || only.has(object.id)) && !hidden.has(object.id) && !hidden.has(object.anchor)
+    && !(doc.brackets.get(object.id) === object && object.atoms?.length && object.atoms.every((id) => hidden.has(id)));
   const points = [];
   for (const atom of doc.atoms.values()) if (shown(atom)) points.push([atom.x, atom.y]);
   for (const a of [...doc.arrows.values(), ...doc.brackets.values()]) if (shown(a)) points.push([a.x1, a.y1], [a.x2, a.y2]);
@@ -105,6 +109,10 @@ export class Editor {
     this.shiftHeld = false;
     this.sceneCache = null;
     this.docVersion = 0; // counts changes of the document
+    // presenting (Show.jsx), read-only: 3D models turned by a drag, for the presentation only, never in the drawing
+    // ("drawing id:model id" -> rotation); cleared when it starts and ends
+    this.shownTurns = new Map();
+    this.shownTurnsVersion = 0;
     this.stereo = null; // R/S and E/Z labels, when shown: { atoms, bonds, version }
     this.title = newTitle(); // the drawing's name, for files
     this.nameRequest = null; // a save waiting for a file name: { name, ext, resolve }
@@ -130,6 +138,26 @@ export class Editor {
     return () => this.listeners.delete(listener);
   }
 
+  // Presenting: a 3D model turned by a drag (the presentation only: the drawing is as it was), or all turned back
+  turnShown(id, rotation) {
+    this.shownTurns.set(`${this.drawingId}:${id}`, rotation);
+    this.shownTurnsVersion += 1;
+    this.emit();
+  }
+
+  // (`drawingId`: that drawing's only, its models as drawn again; none: all)
+  clearShownTurns(drawingId = null) {
+    const gone = [...this.shownTurns.keys()].filter((key) => drawingId === null || key.startsWith(`${drawingId}:`));
+    if (!gone.length) return;
+    for (const key of gone) this.shownTurns.delete(key);
+    this.shownTurnsVersion += 1;
+  }
+
+  // Has a model of this drawing been turned while presenting?
+  hasShownTurns() {
+    return [...this.shownTurns.keys()].some((key) => key.startsWith(`${this.drawingId}:`));
+  }
+
   emit() {
     this.version += 1;
     for (const listener of this.listeners) listener(this.version);
@@ -140,10 +168,12 @@ export class Editor {
     // the latest R/S labels, even if a change is still being looked at (no flicker while dragging)
     const stereo = this.stereo;
     this.applyDrawingStyle();
-    const key = `${this.docVersion}|${this.debug}|${stereo?.version}|${this.styleKey}`;
+    const turned = this.showing && this.shownTurns.size;
+    const key = `${this.docVersion}|${this.debug}|${stereo?.version}|${this.styleKey}|${turned ? this.shownTurnsVersion : 0}`;
     if (this.sceneCache?.key !== key) {
+      const turns = turned ? (id) => this.shownTurns.get(`${this.drawingId}:${id}`) : null;
       const started = performance.now();
-      let scene = buildScene(this.doc, this.settings, { debug: this.debug, stereo });
+      let scene = buildScene(this.doc, this.settings, { debug: this.debug, stereo, turns });
       // a reaction arrow as long as its side arcs need, or as drawn (then drawn again)
       if (scene.arrowFits.length) {
         for (const [id, ends, own] of scene.arrowFits) {
@@ -152,18 +182,18 @@ export class Editor {
           if (own === null) delete arrow.ownLength;
           else arrow.ownLength = own;
         }
-        scene = buildScene(this.doc, this.settings, { debug: this.debug, stereo });
+        scene = buildScene(this.doc, this.settings, { debug: this.debug, stereo, turns });
       }
       // molecules on an arrow go where the arrow puts them, brackets made round atoms fit them (then drawn again)
       const fits = scene.arrowMoves.length ? [] : bracketFits(this.doc, scene);
       if (scene.arrowMoves.length || fits.length) {
         for (const { atoms, dx, dy } of scene.arrowMoves) moveObjects(this.doc, atoms, dx, dy);
         for (const [id, box] of fits) Object.assign(this.doc.brackets.get(id), box);
-        scene = buildScene(this.doc, this.settings, { debug: this.debug, stereo });
+        scene = buildScene(this.doc, this.settings, { debug: this.debug, stereo, turns });
         const more = bracketFits(this.doc, scene); // (after a move along an arrow)
         if (more.length) {
           for (const [id, box] of more) Object.assign(this.doc.brackets.get(id), box);
-          scene = buildScene(this.doc, this.settings, { debug: this.debug, stereo });
+          scene = buildScene(this.doc, this.settings, { debug: this.debug, stereo, turns });
         }
       }
       this.sceneCache = { key, scene, ms: performance.now() - started };
@@ -310,14 +340,25 @@ export class Editor {
 
   // Moves atoms over `duration` ms, as one undo step: `at(t)` gives a Map
   // atom id -> [x, y] for t from 0 to 1. Anything else done meanwhile (a
-  // click, a key, undo) first puts them where they end.
-  animate(at, duration = 900) {
+  // click, a key, undo) first puts them where they end. `midway(doc)`: a change
+  // made once, halfway; `end(doc)`: one made as it ends, the atoms in their last
+  // places (a Newman projection seen from the other side: its two carbons, parted
+  // as it turns, one point again and swapped); `each(doc, t)`: one made every frame, before it is drawn (that
+  // projection's circle, turning with it).
+  animate(at, duration = 900, { midway = null, end = null, each = null } = {}) {
     this.checkpoint();
+    let half = !midway;
     const apply = (t) => {
+      if (!half && t >= 0.5) {
+        midway(this.doc);
+        half = true;
+      }
       for (const [id, [x, y]] of at(t)) {
         const atom = this.doc.atoms.get(id);
         if (atom) [atom.x, atom.y] = [x, y];
       }
+      each?.(this.doc, t);
+      if (t >= 1) end?.(this.doc);
       this.touched();
     };
     const started = performance.now();
@@ -434,8 +475,14 @@ export class Editor {
     return defaultStyleOf(this.settings);
   }
 
-  setDefaultStyle({ style, customStyle = null, charges, lonePairs }) {
-    this.setSettings({ style, ...(style === 'custom' && { customStyle }), chargeStyle: charges ?? 'plain', pairStyle: lonePairs ?? 'dots' });
+  setDefaultStyle({ style, customStyle = null, charges, lonePairs, depth, ...look }) {
+    this.setSettings({ style, ...(style === 'custom' && { customStyle }), chargeStyle: charges ?? 'plain', pairStyle: lonePairs ?? 'dots', depthCue: depth, ...lookSettings(look) });
+  }
+
+  // The drawing's look as it is drawn: what its style says, the rest as the settings (atomColors, carbons,
+  // aromatic, coordination: render/style.js)
+  drawingLook() {
+    return { ...lookOfSettings(this.settings), ...Object.fromEntries(Object.entries(this.drawingStyle()).filter(([key]) => key in LOOK_DEFAULTS)) };
   }
 
   setDoc(doc) {
@@ -632,8 +679,10 @@ export class Editor {
 
   // --- pointer events from the canvas (model coordinates) ---
 
+  // (curved arrows first where the pointer is right on one: drawn over everything; not with the curved-arrow tool,
+  // whose ends go to the atoms and bonds under them)
   hitAt(point, options) {
-    return hitTest(this.scene, point, options);
+    return hitTest(this.scene, point, { curvesFirst: this.tool.name !== 'curve', ...options });
   }
 
   pointerDown(point, event) {
@@ -698,6 +747,13 @@ export class Editor {
       this.gesture.shift = held;
       tool.shift?.(this, this.gesture);
     } else if (this.pointer && tool.hover) tool.hover(this, this.pointer, this.hover);
+  }
+
+  // Alt pressed or let go: as Shift, a drag told at once (a text dragged free of its places, a bond's snapping off)
+  setAlt(held) {
+    if (!this.gesture || this.gesture.alt === held) return;
+    this.gesture.alt = held;
+    TOOLS[this.tool.name].shift?.(this, this.gesture);
   }
 
   pointerLeave() {

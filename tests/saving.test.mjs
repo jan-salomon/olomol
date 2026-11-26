@@ -58,7 +58,8 @@ test('the .olom a drawing is saved as: the same drawing, the same text; its name
   assert.equal(drawingText(draw(), DEFAULT_SETTINGS, 'methanol'), one, 'written twice, the same');
   assert.notEqual(drawingText(draw(), DEFAULT_SETTINGS, 'methanol-2'), one, 'another name, another file');
   assert.notEqual(drawingText(draw(), { ...DEFAULT_SETTINGS, pairStyle: 'bars' }, 'methanol'), one, 'lone pairs as bars set for new drawings: in the file, its style');
-  assert.equal(drawingText(draw(), { ...DEFAULT_SETTINGS, allCarbons: true }, 'methanol'), one, 'every carbon written: a setting, not in the file');
+  assert.notEqual(drawingText(draw(), { ...DEFAULT_SETTINGS, allCarbons: true }, 'methanol'), one, 'every carbon written set for new drawings: in the file too, its style\'s look (1.2)');
+  assert.equal(drawingText(draw(), { ...DEFAULT_SETTINGS, showLinks: true }, 'methanol'), one, 'links shown: on screen only, not in the file');
   const moved = draw();
   [...moved.atoms.values()][1].x += 0.5;
   assert.notEqual(drawingText(moved, DEFAULT_SETTINGS, 'methanol'), one, 'an atom moved');

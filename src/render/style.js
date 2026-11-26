@@ -72,13 +72,38 @@ export const clampPoints = (points) => ({
 
 // A drawing's style as kept in it (doc.style), each key in this order (two are compared as text): its sizes, a
 // preset's name or 'custom' and its points; and its look: charges circled (⊕ ⊖), lone pairs as bars (Lewis),
-// written only when so. `from`: { style, customStyle, charges, lonePairs } (the defaults left out).
-export const styleOf = ({ style = 'screen', customStyle, charges, lonePairs }) => ({
+// written only when so; and how much paler the back of a molecule from a 3D view is (`depth`, 0 even … 0.9; written
+// only when not DEPTH). `from`: { style, customStyle, charges, lonePairs, depth } (the defaults left out).
+export const DEPTH = 0.55;
+export const depthOf = (value) => (Number.isFinite(value) ? Math.round(Math.min(0.9, Math.max(0, value)) * 100) / 100 : DEPTH);
+// And (since format 1.2) the rest of how it looks, each as chosen for it (kept even when the default: a drawing says
+// it, not the reader's settings): atomColors 'element' | 'mono', carbons 'ends' (CH3 at chain ends) | 'line' | 'all',
+// aromatic 'circle' | 'dashed', coordination 'arrow' | 'line'. What it doesn't say follows the settings (LOOK).
+export const LOOK_DEFAULTS = { atomColors: 'element', carbons: 'ends', aromatic: 'circle', coordination: 'arrow' };
+const LOOK_VALUES = { atomColors: ['element', 'mono'], carbons: ['ends', 'line', 'all'], aromatic: ['circle', 'dashed'], coordination: ['arrow', 'line'] };
+export const styleOf = ({ style = 'screen', customStyle, charges, lonePairs, depth, ...look }) => ({
   style, ...(style === 'custom' && { customStyle }), ...(charges === 'circled' && { charges }), ...(lonePairs === 'bars' && { lonePairs }),
+  ...(depthOf(depth) !== DEPTH && { depth: depthOf(depth) }),
+  ...Object.fromEntries(Object.keys(LOOK_DEFAULTS).filter((key) => LOOK_VALUES[key].includes(look[key])).map((key) => [key, look[key]])),
 });
 
-// The style for new drawings, from the settings (Settings → Style, Charges, Lone pairs; Use for new drawings)
-export const defaultStyleOf = (settings) => styleOf({ style: settings.style ?? 'screen', customStyle: settings.customStyle, charges: settings.chargeStyle, lonePairs: settings.pairStyle });
+// A drawing's look (the keys above) as the settings name it: what of the scene's settings its style sets
+export function lookSettings(style) {
+  const out = {};
+  if (style?.atomColors) out.colorMode = style.atomColors;
+  if (style?.carbons) Object.assign(out, { terminalCarbons: style.carbons !== 'line', allCarbons: style.carbons === 'all' });
+  if (style?.aromatic) out.aromaticStyle = style.aromatic;
+  if (style?.coordination) out.dativeStyle = style.coordination;
+  return out;
+}
+// …and the other way: the look the settings say
+export const lookOfSettings = (settings) => ({
+  atomColors: settings.colorMode ?? 'element', carbons: settings.allCarbons ? 'all' : settings.terminalCarbons === false ? 'line' : 'ends',
+  aromatic: settings.aromaticStyle ?? 'circle', coordination: settings.dativeStyle ?? 'arrow',
+});
+
+// The style for new drawings, from the settings (Settings → Style, Charges, Lone pairs, the look; Use for new drawings)
+export const defaultStyleOf = (settings) => styleOf({ style: settings.style ?? 'screen', customStyle: settings.customStyle, charges: settings.chargeStyle, lonePairs: settings.pairStyle, depth: settings.depthCue, ...lookOfSettings(settings) });
 
 // The style of `settings` (its name, and for 'custom' its points) put in place; a name alone as before
 export function applyStyle(settings) {

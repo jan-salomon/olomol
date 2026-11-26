@@ -3,7 +3,8 @@
 // people may look for it by, its key, and what it does. Built for the moment of searching: `ui` gives what lives in
 // the App (fit, a window to open by name: 'layout', 'turn3d', 'templates', 'periodic', 'examples', 'keys',
 // 'report', 'versions').
-import { align, alignReaction, flip, GRID_GAP } from '../arrange/align.js';
+import { align, alignReaction, flip, GRID_GAP, snakeReaction } from '../arrange/align.js';
+import { arrangeCycle, arrangeIds } from '../arrange/cycle.js';
 import { abbreviateSelection, abbreviatable, canDrawOut, drawOutAbbreviations } from '../editor/abbreviate.js';
 import { aromatize, kekulize } from '../editor/aromatic.js';
 import { keepApart, keepTogether, pressTool } from '../editor/tools.js';
@@ -15,7 +16,7 @@ import { allowed, EMBEDDED, toolAllowed } from '../features.js';
 import { copyLink, copyPicture, exportAs, newDrawing, openFile, printDrawing, saveFile, snapPressed } from './actions.js';
 import { ALIASES } from './aliases.js';
 import { icons } from './icons.jsx';
-import { AlignIcon } from './Menus.jsx';
+import { AlignIcon, rowWidth } from './Menus.jsx';
 import { keyOf } from './keys.js';
 import { ABOUT_PAGE, DOCS, WHATS_NEW } from './report.js';
 import { duplicateTab, shownTitle } from './tabs.js';
@@ -37,7 +38,7 @@ function entry({ en, vars }, run, { key = null, icon = null, kind = 'action', to
 // The actions of parts that may be switched off (features.js), by their English names; SITE: olomol.org's own,
 // not in an embedded editor (files, tabs, help)
 const ACTION_PARTS = {
-  Redraw: 'redraw', 'Turn in 3D': 'turn-in-3d', 'Align reaction scheme': 'align-flip', 'Arrange in a grid': 'align-flip', 'Flip left–right': 'align-flip', 'Flip top–bottom': 'align-flip',
+  Redraw: 'redraw', 'Turn in 3D': 'turn-in-3d', 'Align reaction scheme': 'align-flip', 'Reaction scheme in rows': 'align-flip', 'Reaction network': 'align-flip', 'Arrange by hand': 'align-flip', 'Arrange in a grid': 'align-flip', 'Flip left–right': 'align-flip', 'Flip top–bottom': 'align-flip',
   'Horizontal / vertical': 'align-flip', 'One compound': 'structure', Separate: 'structure', Aromatize: 'structure', 'Kekulé': 'structure', Abbreviate: 'structure',
   'Draw out': 'structure', 'Periodic table': 'structure', Templates: 'templates', 'Export {format}': 'export', 'Copy as picture': 'export', 'PDF / Print…': 'export',
 };
@@ -106,7 +107,6 @@ function all(editor, ui, { say, tool, opens, page, zoom }) {
     tool(t('Brackets'), { name: 'bracket' }, { icon: icons.bracket }),
     tool(t('Flip over a bond'), { name: 'flipOver' }, { icon: icons.flipBond }),
     tool(t('Ring flip'), { name: 'ringFlip' }, { icon: icons.ringFlip }),
-    tool(t('Turn a chair'), { name: 'chairTurn' }, { icon: icons.chairTurn }),
     entry(t('Horizontal / vertical'), () => snapPressed(editor), { icon: icons.snap }),
     // files
     entry(t('New drawing'), () => newDrawing(editor), { icon: icons.newDoc }),
@@ -128,9 +128,16 @@ function all(editor, ui, { say, tool, opens, page, zoom }) {
     entry(t('Select all'), () => editor.selectAll(), { key: 'Ctrl+A', icon: icons.select }),
     entry(t('Group'), () => groupSelection(editor), { key: 'Ctrl+G', icon: icons.group }),
     entry(t('Ungroup'), () => ungroupSelection(editor), { key: 'Ctrl+Shift+G', icon: icons.ungroup }),
-    opens(t('Redraw'), 'layout', { icon: icons.layout }),
+    opens(t('Redraw'), 'layout', { key: 'Shift+R', icon: icons.layout }),
     opens(t('Turn in 3D'), 'turn3d', { icon: icons.turn3d }),
     entry(t('Align reaction scheme'), () => alignReaction(editor), { icon: icons.alignReaction }),
+    entry(t('Reaction scheme in rows'), () => snakeReaction(editor, rowWidth(editor)), { icon: icons.snakeReaction }),
+    entry(t('Reaction network'), () => arrangeCycle(editor), { icon: icons.cycleReaction }),
+    entry(t('Arrange by hand'), () => {
+      const ids = arrangeIds(editor);
+      if (ids) editor.setTool({ name: 'graph', ids: [...ids] });
+      else editor.say(t('Nothing to arrange: draw some molecules first.'));
+    }, { icon: icons.handGraph }),
     ...[['left', t('Align left edges')], ['centre', t('Align centres (horizontally)')], ['right', t('Align right edges')], ['top', t('Align top edges')],
       ['middle', t('Align middles (vertically)')], ['bottom', t('Align bottom edges')], ['centres-x', t('Horizontally: equal distances between centres')],
       ['gaps-x', t('Horizontally: equal gaps')], ['centres-y', t('Vertically: equal distances between centres')], ['gaps-y', t('Vertically: equal gaps')]]

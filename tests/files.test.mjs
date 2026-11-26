@@ -571,6 +571,25 @@ test('side arcs of a reaction arrow and what stands at their ends: kept in KET',
   assert.equal([...back.texts.values()][0].slot, 'below-out');
 });
 
+test('a bent reaction arrow (a cycle laid out): kept bent in KET, an equilibrium lying back too', () => {
+  const doc = emptyDoc();
+  addArrow(doc, 0, 0, 3, 0, 'forward', { bend: -0.12 });
+  addArrow(doc, 0, 3, 3, 3, 'equilibrium', { bend: 0.2, lean: 'back' });
+  const back = [...readKet(writeKet(doc)).doc.arrows.values()];
+  assert.deepEqual(back.map((a) => [a.bend, a.x1, a.x2]), [[-0.12, 0, 3], [0.2, 0, 3]]);
+});
+
+test('a forked reaction arrow: kept with its branches in KET (Ketcher draws it to its first head)', () => {
+  const doc = emptyDoc();
+  addArrow(doc, 0.5, 0.5, -1.5, 3, 'forward', { branches: [[1.5, 3]] });
+  const ket = JSON.parse(writeKet(doc));
+  const node = ket.root.nodes.find((n) => n.type === 'arrow');
+  assert.equal(node.data.pos.length, 2, 'to its first head');
+  const back = [...readKet(JSON.stringify(ket)).doc.arrows.values()][0];
+  assert.equal(back.branches.length, 1);
+  assert.ok(Math.abs(back.branches[0][0] - back.x2 - 3) < 1e-6 && Math.abs(back.branches[0][1] - back.y2) < 1e-6, 'where it was against its first head');
+});
+
 test('a side arc moved to the other side takes its stack along (an arc going the same way there changes places); a reaction arrow flipped top to bottom or turned round', async () => {
   const { arcToOtherSide, flipArrowSides, reverseArrow } = await import('../src/model/doc.js');
   const doc = emptyDoc();

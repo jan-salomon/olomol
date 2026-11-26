@@ -19,12 +19,12 @@ export function oneReaction(doc, ids, format) {
 // InChI hold molecules only)
 const LOST = {
   mol: ['curves', 'lonePairs', 'orbitals', 'texts', 'brackets', 'arrows', 'otherArrows', 'colours', 'partial', 'models'],
-  rxn: ['curves', 'lonePairs', 'orbitals', 'texts', 'brackets', 'arrows', 'otherArrows', 'colours', 'partial', 'models'],
+  rxn: ['curves', 'lonePairs', 'orbitals', 'texts', 'brackets', 'arrows', 'otherArrows', 'forks', 'colours', 'partial', 'models'],
   sdf: ['curves', 'lonePairs', 'orbitals', 'texts', 'brackets', 'arrows', 'colours', 'partial', 'models'],
   // (standard SMILES: no dative bonds, a complex written as its parts)
-  smiles: ['curves', 'lonePairs', 'orbitals', 'texts', 'brackets', 'units', 'arrows', 'otherArrows', 'colours', 'hbond', 'partial', 'dative', 'models'],
+  smiles: ['curves', 'lonePairs', 'orbitals', 'texts', 'brackets', 'units', 'arrows', 'otherArrows', 'forks', 'colours', 'hbond', 'partial', 'dative', 'models'],
   inchi: ['curves', 'lonePairs', 'orbitals', 'texts', 'brackets', 'units', 'arrows', 'colours', 'hbond', 'partial', 'dative', 'models'],
-  cdxml: ['curves', 'lonePairs', 'orbitals', 'brackets', 'units', 'colours', 'partial', 'models'],
+  cdxml: ['curves', 'lonePairs', 'orbitals', 'brackets', 'units', 'forks', 'colours', 'partial', 'models'],
   // (KET for Ketcher: olomol's own section keeps the rest, which Ketcher ignores; what Ketcher itself shows otherwise)
   ket: ['newman', 'partialKet', 'labelPairs', 'models'],
 };
@@ -32,7 +32,7 @@ const LOST_WORDS = {
   curves: () => t('curved arrows'), lonePairs: () => t('lone pairs'), orbitals: () => t('orbitals'), texts: () => t('texts'),
   brackets: () => t('brackets'), units: () => t('repeating units (n)'), arrows: () => t('arrows and +'), otherArrows: () => t('arrows other than the reaction\'s'), colours: () => t('colours'),
   newman: () => t('Newman projections (as the molecules they show)'), labelPairs: () => t('lone pairs on abbreviations'), partialKet: () => t('partial bonds (as hydrogen bonds)'),
-  hbond: () => t('hydrogen bonds'), partial: () => t('partial bonds'), dative: () => t('dative bonds'), models: () => t('3D models'),
+  forks: () => t('branches of forked arrows (each arrow to its first head only)'), hbond: () => t('hydrogen bonds'), partial: () => t('partial bonds'), dative: () => t('dative bonds'), models: () => t('3D models'),
 };
 export function lostIn(doc, format, ids = null) {
   const lost = LOST[format];
@@ -63,6 +63,7 @@ export function lostIn(doc, format, ids = null) {
     labelPairs: atoms.some((a) => a.alias && (a.lonePairs === 'auto' || a.lonePairs > 0)),
     dative: bonds.some((b) => b.kind === 'dative'),
     models: some('models'),
+    forks: some('arrows', (a) => a.branches?.length > 0),
   };
   return lost.filter((what) => has[what]).map((what) => LOST_WORDS[what]());
 }

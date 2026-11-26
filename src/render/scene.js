@@ -9,11 +9,12 @@ import { electronsByAtom, RADICAL_PLACES } from '../chem/valence.js';
 import { bondsByAtom, bracketMembers, curveEndsThere, orbitalAngle, otherEnd, ringIntact } from '../model/doc.js';
 import { fragmentIndex, fragments, ringList, smallestRings } from '../model/graph.js';
 import { boldBonds, bondShapes, dashSide, doubleBondRule } from './bonds.js';
+import { forkShapes, isFork, setStemNeed, stemArrow } from './fork.js';
 import { modelBox, outOfDate } from './model3d.js';
 import { crowdedLabelSide, hasLabel, hydrogenSide, layoutLabel } from './labels.js';
 import { lobeSpans, orbitalLobes, overlapLine, SHADE } from './orbitals.js';
 import { angleBetween, arrowCandidates, arrowGeometry, distinctCandidates, electronAngles, electronLayout, pickCurve, shownPairs } from './mechanism.js';
-import { INK, STYLE } from './style.js';
+import { INK, STYLE, depthOf, lookSettings } from './style.js';
 import { CAP_HEIGHT, formatRuns, runsWidth, textWidth } from './text.js';
 
 export const DEFAULT_SETTINGS = {
@@ -28,6 +29,7 @@ export const DEFAULT_SETTINGS = {
   dativeStyle: 'arrow', // coordination bonds in the page: arrows (donor → acceptor) or 'line's
   whiteBackground: false, // pictures exported or copied on white (else see-through)
   style: 'screen', // line widths and label sizes: 'screen' or 'acs' (ACS 1996, see style.js)
+  depthCue: 0.55, // how much paler the back of a molecule from a 3D view is (render/style.js DEPTH): its own in the drawing's style
   ink: INK,
 };
 
@@ -46,10 +48,15 @@ export function ringsOf(doc, byAtom = bondsByAtom(doc)) {
   return lastRings.rings;
 }
 
-export function buildScene(doc, settingsGiven = DEFAULT_SETTINGS, { debug = false, stereo = null } = {}) {
+export function buildScene(doc, settingsGiven = DEFAULT_SETTINGS, { debug = false, stereo = null, turns = null } = {}) {
+  // (molecules hidden behind their 3D model: drawn without them; the models read their colours from the whole drawing)
+  const whole = doc;
+  const hidden = hiddenAtoms(doc);
+  if (hidden.size) doc = withoutHidden(doc, hidden);
   // (charges circled and lone pairs as bars are the drawing's style, as its sizes are: its own, in its file; a
   // drawing with none follows the settings, the style for new drawings)
-  const settings = doc.style ? { ...settingsGiven, chargeStyle: doc.style.charges ?? 'plain', pairStyle: doc.style.lonePairs ?? 'dots' } : settingsGiven;
+  // (its atom colours, carbons, aromatic rings and coordination bonds too, where it says them: lookSettings)
+  const settings = doc.style ? { ...settingsGiven, chargeStyle: doc.style.charges ?? 'plain', pairStyle: doc.style.lonePairs ?? 'dots', depthCue: depthOf(doc.style.depth), ...lookSettings(doc.style) } : settingsGiven;
   const ink = settings.ink ?? INK;
   const byAtom = bondsByAtom(doc);
   const electrons = electronsByAtom(doc, byAtom);
@@ -65,6 +72,35 @@ export function buildScene(doc, settingsGiven = DEFAULT_SETTINGS, { debug = fals
   const axleIds = new Set(axles.map((b) => b.id));
   const backAt = new Map(axles.map((b) => [b.b, [doc.atoms.get(b.b).x, doc.atoms.get(b.b).y]])); // back atom -> the circle's middle
   const inNewman = new Set(axles.flatMap((b) => [b.a, b.b]));
+  // where each curved arrow's ends are (an atom, a bond's middle; a new bond's: the atom it is made to, not the one
+  // whose electrons make it): atom -> [the other end's point], for a lone atom's hydrogens to keep out of its partner's way
+  const partnersOf = new Map();
+  {
+    const point = (end) => {
+      if (end.bond !== undefined && doc.bonds.has(end.bond)) {
+        const b = doc.bonds.get(end.bond);
+        const [p, q] = [doc.atoms.get(b.a), doc.atoms.get(b.b)];
+        return p && q ? [(p.x + q.x) / 2, (p.y + q.y) / 2] : null;
+      }
+      const atom = doc.atoms.get(end.atom);
+      return atom ? [atom.x, atom.y] : null;
+    };
+    for (const curve of doc.curves.values()) {
+      for (const [mine, other] of [[curve.from, curve.to], [curve.to, curve.from]]) {
+        const at = mine.atom ?? null;
+        const there = point(other);
+        if (at !== null && there && other.atom !== at) partnersOf.set(at, [...(partnersOf.get(at) ?? []), there]);
+      }
+    }
+  }
+  // a Newman projection turning to be seen from the other side (bond.turning: the angle turned, 0 to π; the Inspector's
+  // From the other side): its circle turns with it, a disc seen ever more from the side, an ellipse narrowing to a line
+  // round the back carbon, then, past a quarter turn, widening round the other one, the circle again as it ends there
+  const turning = new Map(); // carbon whose disc it is -> [rx, ry]
+  for (const bond of doc.bonds.values()) {
+    if (bond.turning === undefined || axleIds.has(bond.id)) continue;
+    turning.set(bond.turning < Math.PI / 2 ? bond.b : bond.a, [NEWMAN_RADIUS * Math.abs(Math.cos(bond.turning)), NEWMAN_RADIUS]);
+  }
   // a group on a Newman projection's front carbon writes its hydrogens on the side no back bond crosses
   const backBonds = new Map(); // front atom -> the back's bonds as segments, rim to atom
   for (const axle of axles) {
@@ -177,8 +213,16 @@ export function buildScene(doc, settingsGiven = DEFAULT_SETTINGS, { debug = fals
     // own, where the point was. The back one stays the circle: its label would sit on the front's point)
     const quiet = inNewman.has(atom.id) && (backAt.has(atom.id) || (atom.el === 'C' && !atom.alias));
     const labelled = !quiet && (Boolean(spreadPartial) || hasLabel(shown, bonds.length, e, settings));
+    // (a lone atom with written hydrogens, HO⁻, H2O, NH3, with a curved arrow to or from it: its hydrogens on the side
+    // away from where the arrow's other end is, the atom itself facing its partner (OH⁻ ⟶ C, C ⟵ HO⁻); no atom moves,
+    // a side set by hand stays)
+    if (labelled && !shown.hSide && !bonds.length && e.hydrogens > 0) {
+      const partners = partnersOf.get(atom.id) ?? [];
+      const dx = partners.reduce((sum, [x]) => sum + x - atom.x, 0) / (partners.length || 1);
+      if (Math.abs(dx) > 0.3) shown = { ...shown, hSide: dx > 0 ? 'left' : 'right' };
+    }
     // (written the other way round where its usual side runs into another atom: HO beside a drawn H)
-    if (labelled) {
+    if (labelled && !(shown.hSide && !atom.hSide)) {
       const near = [];
       for (const other of doc.atoms.values()) {
         const [dx, dy] = [other.x - atom.x, other.y - atom.y];
@@ -246,6 +290,16 @@ export function buildScene(doc, settingsGiven = DEFAULT_SETTINGS, { debug = fals
       if (!backAt.has(end) || axleIds.has(bond.id)) continue;
       shapes = { ...shapes, lines: shapes.lines.flatMap((line) => cutLine(line, backAt.get(end), NEWMAN_RADIUS)) };
     }
+    // (turning: the disc an ellipse round its carbon, drawn with the bond turning; that carbon's other bonds start at it)
+    if (bond.turning !== undefined && !axleIds.has(bond.id)) {
+      const disc = bond.turning < Math.PI / 2 ? bond.b : bond.a;
+      shapes = { ...shapes, paths: [...shapes.paths, newmanCircle(pos(disc), ...turning.get(disc)).paths[0]] };
+    } else {
+      for (const end of [bond.a, bond.b]) {
+        if (!turning.has(end)) continue;
+        shapes = { ...shapes, lines: shapes.lines.flatMap((line) => cutEllipse(line, pos(end), ...turning.get(end))) };
+      }
+    }
     bonds.set(bond.id, {
       bond, a: bond.a, b: bond.b, shapes, color: bond.color ?? ink, extent: bondExtent(pos(bond.a), pos(bond.b), shapes),
       // (where its second line is drawn, set by hand or not: the panel moves it on from there)
@@ -257,9 +311,12 @@ export function buildScene(doc, settingsGiven = DEFAULT_SETTINGS, { debug = fals
 
   // bonds crossing on the page: the one behind (bond.z, from a 3D view) broken where the one in front goes over it
   breakCrossings(bonds, pos, bold);
+  // a molecule drawn from a 3D view (Turn in 3D): a slight mist, its back paler
+  mistByDepth(atoms, bonds, fragOf, depthOf(settings.depthCue));
 
   const scene = {
-    doc,
+    doc: whole,
+    hidden,
     settings,
     atoms,
     bonds,
@@ -283,7 +340,7 @@ export function buildScene(doc, settingsGiven = DEFAULT_SETTINGS, { debug = fals
     pluses: new Map(),
     texts: new Map(),
     brackets: new Map(),
-    stereo: stereo ? stereoMarks(stereo, atoms, bonds, pos, ringAtoms.map((ring) => ring.map(pos))) : [], // (only for atoms and bonds with cipLabel)
+    stereo: stereo ? stereoMarks(stereo, atoms, bonds, pos, ringAtoms.map((ring) => ring.map(pos)), { fronts: new Set(axles.map((b) => b.a)), backs: new Set(axles.map((b) => b.b)) }) : [], // (only for atoms and bonds with cipLabel)
   };
 
   // orbitals on atoms (behind their molecule's bonds), and the dashed lines between them
@@ -308,6 +365,7 @@ export function buildScene(doc, settingsGiven = DEFAULT_SETTINGS, { debug = fals
   // there by the editor (scene.arrowMoves)
   const anchored = placeAnchored(doc, atoms, frags, fragOf);
   Object.assign(scene, placeOnArrows(doc, scene, anchored, ink));
+  for (const arrow of doc.arrows.values()) if (isFork(arrow)) Object.assign(scene.arrows.get(arrow.id), arrowShapes(arrow));
   for (const arc of scene.arrowArcs.values()) (scene.arrows.get(Number(arc.key.split('|')[0])).arcs ??= []).push(arc);
   for (const text of doc.texts.values()) {
     const placed = anchored.get(text.id);
@@ -316,7 +374,12 @@ export function buildScene(doc, settingsGiven = DEFAULT_SETTINGS, { debug = fals
   for (const bracket of doc.brackets.values()) scene.brackets.set(bracket.id, { bracket, ...bracketShapes(bracket), color: bracket.color ?? ink });
   // 3D models: where each stands, and whether its molecule has changed since it was built (render/model3d.js)
   scene.models = new Map();
-  for (const item of doc.models?.values() ?? []) if (item.model) scene.models.set(item.id, { item, box: modelBox(item), stale: outOfDate(doc, item) });
+  // (presenting: a model turned by a drag drawn so, the drawing's own as it is: `turns`, Editor.shownTurns)
+  for (const own of doc.models?.values() ?? []) {
+    if (!own.model) continue;
+    const item = turns?.(own.id) ? { ...own, rotation: turns(own.id) } : own;
+    scene.models.set(own.id, { item, box: modelBox(item), stale: outOfDate(whole, own) });
+  }
   // curved arrows, each keeping clear of the ones before it
   const done = [];
   const curveList = [...doc.curves.values()];
@@ -341,6 +404,54 @@ export function buildScene(doc, settingsGiven = DEFAULT_SETTINGS, { debug = fals
 
 // Curved arrows keep the curve they are drawn as (curve.drawn: [p0, p1, p2, p3], a cubic Bézier, and the tip of its
 // head), for their files: after each drawing of the scene (the editor), or before writing one (scripts)
+// --- molecules hidden behind their 3D model ---
+
+// The atoms of the molecules whose 3D model hides them (its `hideDrawing`): all bonded to the model's atoms.
+export function hiddenAtoms(doc) {
+  const hidden = new Set();
+  const models = [...(doc.models?.values() ?? [])].filter((item) => item.hideDrawing && item.atoms?.length);
+  if (!models.length) return hidden;
+  const byAtom = bondsByAtom(doc, { links: false });
+  for (const item of models) {
+    const queue = item.atoms.filter((id) => doc.atoms.has(id) && !hidden.has(id));
+    for (const id of queue) hidden.add(id);
+    while (queue.length) {
+      const id = queue.shift();
+      for (const bond of byAtom.get(id) ?? []) {
+        const other = otherEnd(bond, id);
+        if (hidden.has(other)) continue;
+        hidden.add(other);
+        queue.push(other);
+      }
+    }
+  }
+  return hidden;
+}
+
+// The drawing without the hidden atoms and what is theirs (their bonds, the curved arrows, orbitals and fills on them,
+// the texts on them, brackets round them only): new collections, the same objects (none changed; a bracket round
+// hidden atoms and others: a copy round the others)
+function withoutHidden(doc, hidden) {
+  const out = { ...doc };
+  for (const kind of ['atoms', 'bonds', 'texts', 'curves', 'fills', 'brackets', 'orbitals', 'overlaps']) if (doc[kind]) out[kind] = new Map(doc[kind]);
+  for (const id of hidden) out.atoms.delete(id);
+  for (const bond of doc.bonds.values()) if (hidden.has(bond.a) || hidden.has(bond.b)) out.bonds.delete(bond.id);
+  for (const text of doc.texts.values()) if (hidden.has(text.anchor)) out.texts.delete(text.id);
+  for (const orbital of doc.orbitals?.values() ?? []) if (hidden.has(orbital.atom)) out.orbitals.delete(orbital.id);
+  for (const overlap of doc.overlaps?.values() ?? []) if (!out.orbitals.has(overlap.a) || !out.orbitals.has(overlap.b)) out.overlaps.delete(overlap.id);
+  for (const fill of doc.fills.values()) if (fill.atoms.some((id) => hidden.has(id))) out.fills.delete(fill.id);
+  for (const curve of doc.curves.values()) if (!curveEndsThere(out, curve)) out.curves.delete(curve.id);
+  for (const bracket of doc.brackets.values()) {
+    if (!bracket.atoms?.length) continue;
+    const members = bracketMembers(doc, bracket);
+    if (!members.some((id) => hidden.has(id))) continue;
+    const staying = members.filter((id) => !hidden.has(id));
+    if (staying.length) out.brackets.set(bracket.id, { ...bracket, atoms: staying });
+    else out.brackets.delete(bracket.id);
+  }
+  return out;
+}
+
 export function keepDrawnCurves(doc, scene) {
   const r4 = (p) => p.map((v) => +v.toFixed(4));
   for (const [id, drawn] of scene.curves) {
@@ -418,6 +529,16 @@ function cutLine([x1, y1, x2, y2], [cx, cy], r) {
   return [...(t1 > 0 ? [[x1, y1, ...at(t1)]] : []), ...(t2 < 1 ? [[...at(t2), x2, y2]] : [])];
 }
 
+// cutLine for an ellipse (half axes rx across, ry up): squeezed across into a circle, cut, stretched back; an
+// ellipse narrowed to a line cuts nothing.
+function cutEllipse([x1, y1, x2, y2], [cx, cy], rx, ry) {
+  if (rx < 1e-6) return [[x1, y1, x2, y2]];
+  const k = ry / rx;
+  const squeeze = (x) => cx + (x - cx) * k;
+  const back = (x) => cx + (x - cx) / k;
+  return cutLine([squeeze(x1), y1, squeeze(x2), y2], [cx, cy], ry).map(([a, b, c, d]) => [back(a), b, back(c), d]);
+}
+
 // How much more of the bond behind the one in front covers (either side of
 // the crossing) than a thin line crossing it square: its half width there
 // (a thick bond, a wedge or hashed wedge, whose narrow end is bond.a, a coordination bond's bond.b),
@@ -434,6 +555,47 @@ function frontWidth(front, back, at, pos, bold) {
     half = Math.max(half, (STYLE.wedgeWidth / 2) * (front.bond.kind === 'dative' ? 1 - t : t)); // (a coordination wedge starts at b)
   } else if (bold.has(front.bond.id)) half = STYLE.wedgeWidth / 2;
   return half / Math.max(sine, 0.35) - STYLE.line / 2;
+}
+
+// A molecule drawn from a 3D view (Turn in 3D: each atom's depth, atom.z, and each bond's, bond.z): a mist, as in the 3D
+// models, its atoms and bonds the paler the further back, from its frontmost atom in its full colour to its backmost
+// `strength` of the way to the page (the drawing's style: Settings → Depth; white here, the dark canvas's colours,
+// made from these, darker towards it). Its letters in their elements' colours too (info.mist, svg.js). Not where every
+// atom of the molecule says no (atom.mist === false: the panel's Depth, even). An atom without a depth of its own (a
+// file of an older olomol): its bonds' mean.
+const misted = (hex, t) => (/^#[0-9a-f]{6}$/i.test(hex ?? '') && t > 0
+  ? `#${[1, 3, 5].map((k) => Number.parseInt(hex.slice(k, k + 2), 16)).map((v) => Math.round(v + (255 - v) * t).toString(16).padStart(2, '0')).join('')}`
+  : hex);
+function mistByDepth(atoms, bonds, fragOf, strength) {
+  if (!(strength > 0)) return;
+  const byFrag = new Map();
+  for (const info of bonds.values()) {
+    if (typeof info.bond.z !== 'number' || info.bond.kind === 'link') continue;
+    const k = fragOf.get(info.bond.a);
+    if (!byFrag.has(k)) byFrag.set(k, []);
+    byFrag.get(k).push(info);
+  }
+  for (const list of byFrag.values()) {
+    const ends = [...new Set(list.flatMap((info) => [info.a, info.b]))].filter((id) => atoms.has(id));
+    if (ends.every((id) => atoms.get(id).atom.mist === false)) continue;
+    const bondZs = new Map();
+    for (const info of list) for (const id of [info.a, info.b]) bondZs.set(id, [...(bondZs.get(id) ?? []), info.bond.z]);
+    const depth = new Map(ends.map((id) => {
+      const own = atoms.get(id).atom.z;
+      return [id, typeof own === 'number' ? own : bondZs.get(id).reduce((s, z) => s + z, 0) / bondZs.get(id).length];
+    }));
+    const zs = [...depth.values()];
+    const [near, far] = [Math.max(...zs), Math.min(...zs)];
+    if (near - far < 1e-6) continue;
+    const back = (z) => (strength * (near - Math.min(near, Math.max(far, z)))) / (near - far);
+    for (const info of list) info.color = misted(info.color, back((depth.get(info.a) + depth.get(info.b)) / 2));
+    for (const [id, z] of depth) {
+      const info = atoms.get(id);
+      const t = back(z);
+      info.color = misted(info.color, t);
+      info.mist = t;
+    }
+  }
 }
 
 // Bonds that cross on the page and both have a depth (bond.z: drawn from a
@@ -454,8 +616,12 @@ function breakCrossings(bonds, pos, bold = new Set()) {
       if (!at) continue;
       const [front, back] = p.bond.z > q.bond.z ? [p, q] : [q, p];
       const r = GAP + (front.bond.order > 1 ? 0.07 : 0) + frontWidth(front, back, at, pos, bold);
+      // (each line of the bond behind cut where it crosses the one in front: a double bond's second line lies beside
+      // the middle, and crosses a little further along)
+      const [fa, fb] = [pos(front.a), pos(front.b)];
+      const cutAt = (line) => crossing([line[0], line[1]], [line[2], line[3]], fa, fb) ?? at;
       for (const key of ['lines', 'dashed', 'dotted']) {
-        if (back.shapes[key]) back.shapes[key] = back.shapes[key].flatMap((line) => cutLine(line, at, r));
+        if (back.shapes[key]) back.shapes[key] = back.shapes[key].flatMap((line) => cutLine(line, cutAt(line), r));
       }
     }
   }
@@ -463,10 +629,12 @@ function breakCrossings(bonds, pos, bold = new Set()) {
 
 // The circle of a Newman projection (the bond seen end on, the back carbon), as a bond's shapes: a path of
 // four cubic curves (only coordinates in it, so that it scales as the other paths do).
-function newmanCircle([cx, cy], r = NEWMAN_RADIUS) {
-  const k = 0.5523 * r;
+// (`rx`, `ry`: an ellipse, the circle turning: see `turning`)
+function newmanCircle([cx, cy], rx = NEWMAN_RADIUS, ry = rx) {
+  const [k, j] = [0.5523 * rx, 0.5523 * ry];
   const p = (x, y) => `${+(cx + x).toFixed(4)} ${+(cy + y).toFixed(4)}`;
-  const d = `M${p(r, 0)}C${p(r, k)} ${p(k, r)} ${p(0, r)}C${p(-k, r)} ${p(-r, k)} ${p(-r, 0)}C${p(-r, -k)} ${p(-k, -r)} ${p(0, -r)}C${p(k, -r)} ${p(r, -k)} ${p(r, 0)}Z`;
+  const [r, s] = [rx, ry];
+  const d = `M${p(r, 0)}C${p(r, j)} ${p(k, s)} ${p(0, s)}C${p(-k, s)} ${p(-r, j)} ${p(-r, 0)}C${p(-r, -j)} ${p(-k, -s)} ${p(0, -s)}C${p(k, -s)} ${p(r, -j)} ${p(r, 0)}Z`;
   return { lines: [], polygons: [], paths: [d] };
 }
 
@@ -666,7 +834,11 @@ function bondExtent(p, q, shapes) {
 // a mark there sits between the ring's bonds; a CH2OH's text beside the corner), the direction with most room
 // (away from bonds, hydrogens, charge and electrons) deciding between equals, a little further out
 // (up to 0.3) only if that clears it; beside a double bond on its emptier side.
-function stereoMarks(stereo, atoms, bonds, pos, rings) {
+// In a Newman projection, whose two carbons lie on one point, which is which by the circle: the front carbon's inside
+// it, a little smaller, between its bonds; the back carbon's outside it, between the back bonds (`newman`: the
+// projections' { fronts, backs }).
+const FRONT_MARK = 0.62; // (the front carbon's, as large as the others times this: it fits inside the circle)
+function stereoMarks(stereo, atoms, bonds, pos, rings, newman = { fronts: new Set(), backs: new Set() }) {
   const marks = [];
   const size = STYLE.stereoFont;
   const segments = [...bonds.values()].map((scene) => [pos(scene.a), pos(scene.b)]);
@@ -677,9 +849,9 @@ function stereoMarks(stereo, atoms, bonds, pos, rings) {
     ...[...info.electrons.pairs, ...info.electrons.unpaired].map(({ point: [x, y] }) => ({ x1: x - 0.05, y1: y - 0.05, x2: x + 0.05, y2: y + 0.05 })),
   ]);
   const overlaps = (a, b) => a.x1 < b.x2 && b.x1 < a.x2 && a.y1 < b.y2 && b.y1 < a.y2;
-  const boxAt = (x, y, text) => {
+  const boxAt = (x, y, text, scale = 1) => {
     // (brackets reach above and below the capitals: about the font's size in all)
-    const [w, h] = [textWidth(text, size) / 2 + 0.06, size / 2 + 0.06];
+    const [w, h] = [textWidth(text, size * scale) / 2 + 0.06 * scale, (size * scale) / 2 + 0.06 * scale];
     return { x1: x - w, y1: y - h, x2: x + w, y2: y + h };
   };
   for (const [id, label] of stereo.atoms) {
@@ -697,19 +869,35 @@ function stereoMarks(stereo, atoms, bonds, pos, rings) {
       + marks.filter((m) => overlaps(m.box, box)).length) + rings.filter((ring) => insidePolygon([(box.x1 + box.x2) / 2, (box.y1 + box.y2) / 2], ring)).length;
     const taken = [...takenAround(info), ...(info.number ? [info.number.angle] : [])];
     const near = info.label ? 0.62 : 0.42;
+    // (a Newman projection's front carbon: inside the circle, smaller; its back carbon: outside it)
+    const front = newman.fronts.has(id) && !info.label;
+    const back = newman.backs.has(id) && !info.label;
+    const scale = front ? FRONT_MARK : 1;
+    const distances = front ? [[0.24, 0]] : back ? [[NEWMAN_RADIUS + 0.3, 0], [NEWMAN_RADIUS + 0.45, 1], [NEWMAN_RADIUS + 0.6, 2]] : [[near, 0], [near + 0.15, 1], [near + 0.3, 2]];
     let best = null;
+    // (the front carbon's: in the middle of the widest gap between its own bonds, inside the circle)
+    const widest = front && taken.length >= 2 ? (() => {
+      const sorted = [...taken].map((a) => ((a % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)).sort((p, q) => p - q);
+      let gap = null;
+      sorted.forEach((a, k) => {
+        const next = k + 1 < sorted.length ? sorted[k + 1] : sorted[0] + 2 * Math.PI;
+        if (!gap || next - a > gap.size) gap = { size: next - a, middle: (a + next) / 2 };
+      });
+      return gap.middle;
+    })() : null;
     for (let k = 0; k < 24; k++) {
-      const angle = (k * Math.PI) / 12;
+      const angle = widest ?? (k * Math.PI) / 12;
+      if (widest !== null && k > 0) break;
       const room = Math.min(Math.PI, ...taken.map((a) => angleBetween(a, angle)));
-      for (const [distance, further] of [[near, 0], [near + 0.15, 1], [near + 0.3, 2]]) {
+      for (const [distance, further] of distances) {
         const [x, y] = [info.pos[0] + distance * Math.cos(angle), info.pos[1] + distance * Math.sin(angle)];
-        const box = boxAt(x, y, text);
+        const box = boxAt(x, y, text, scale);
         const score = [clashes(box), further, -Math.round(room / (Math.PI / 24))];
         const first = best && score.findIndex((v, i) => v !== best.score[i]);
         if (!best || (first >= 0 && score[first] < best.score[first])) best = { score, x, y, box };
       }
     }
-    marks.push({ text, x: best.x, y: best.y, box: best.box });
+    marks.push({ text, x: best.x, y: best.y, box: best.box, ...(scale !== 1 && { size: size * scale }) });
   }
   for (const [id, label] of stereo.bonds) {
     const scene = bonds.get(id);
@@ -723,7 +911,7 @@ function stereoMarks(stereo, atoms, bonds, pos, rings) {
     const towards = inner ? Math.sign((inner[0] - p[0]) * normal[0] + (inner[1] - p[1]) * normal[1]) || 1 : 1;
     marks.push({ text: `(${label})`, x: mid[0] - towards * 0.38 * normal[0], y: mid[1] - towards * 0.38 * normal[1] });
   }
-  return marks.map(({ text, x, y }) => ({ text, x, y }));
+  return marks.map(({ text, x, y, size }) => ({ text, x, y, ...(size && { size }) }));
 }
 
 // Does the segment (two points) cross or lie in the box?
@@ -933,13 +1121,18 @@ const STACK_GAP = 0.12; // between things stacked on one side
 // An arrow's middle, the way to its "above" side (up; left of an upright
 // arrow) and how far its drawing reaches to either side.
 export function arrowFrame(arrow) {
+  if (isFork(arrow)) return arrowFrame(stemArrow(arrow)); // (a forked arrow: its stem's, where what is on it goes)
   const length = Math.hypot(arrow.x2 - arrow.x1, arrow.y2 - arrow.y1) || 1;
   let n = [(arrow.y2 - arrow.y1) / length, -(arrow.x2 - arrow.x1) / length];
   if (n[1] > 1e-9 || (Math.abs(n[1]) <= 1e-9 && n[0] > 0)) n = [-n[0], -n[1]];
-  const mid = [(arrow.x1 + arrow.x2) / 2, (arrow.y1 + arrow.y2) / 2];
-  const { lines, polygons, open = [] } = arrowShapes(arrow);
+  const straight = [(arrow.x1 + arrow.x2) / 2, (arrow.y1 + arrow.y2) / 2];
+  // (how far it reaches either side of its middle as drawn straight: a bent one, there, the same)
+  const { lines, polygons, open = [] } = straightArrowShapes(arrow);
   const points = [...lines.flatMap((l) => [[l[0], l[1]], [l[2], l[3]]]), ...polygons.flat(), ...open];
-  const thick = Math.max(0, ...points.map(([x, y]) => Math.abs((x - mid[0]) * n[0] + (y - mid[1]) * n[1])));
+  const thick = Math.max(0, ...points.map(([x, y]) => Math.abs((x - straight[0]) * n[0] + (y - straight[1]) * n[1])));
+  // a bent one's middle: the top of its arc, where what is on it and its side arcs go
+  const bent = arrowBend(arrow);
+  const mid = bent ? bent.map(bent.length / 2, 0) : straight;
   return { mid, n, thick };
 }
 
@@ -981,7 +1174,7 @@ function stackPlaces(frame, slot, sizes) {
 // arrow). Only an arc going out has a head, at its free end.
 // { key (`${id}|${side}-${way}`), d, head (polygon or null), samples, free
 // (its free end), out (from there away from the arrow) }.
-function sideArc(arrow, frame, entry, width) {
+function sideArc(arrow, frame, entry, width, offset = null) {
   const length = Math.hypot(arrow.x2 - arrow.x1, arrow.y2 - arrow.y1) || 1;
   let u = [(arrow.x2 - arrow.x1) / length, (arrow.y2 - arrow.y1) / length];
   const ns = entry.side === 'below' ? [-frame.n[0], -frame.n[1]] : frame.n;
@@ -995,9 +1188,17 @@ function sideArc(arrow, frame, entry, width) {
   const way = entry.way === 'in' ? -1 : 1;
   const reach = entry.reach;
   const rise = reach * ARC_RISE;
-  const off = width > 0 ? width / 2 + ARC_ROOM : 0;
+  const off = offset ?? (width > 0 ? width / 2 + ARC_ROOM : 0);
   const at = (p, along, across) => [p[0] + u[0] * along + ns[0] * across, p[1] + u[1] * along + ns[1] * across];
-  const meet = at(middle, way * off, 0);
+  let meet = at(middle, way * off, 0);
+  // (a bent arrow: where it meets the arc, not the line touching it at its middle)
+  const bent = arrowBend(arrow);
+  if (bent) {
+    const rel = [meet[0] - bent.p[0], meet[1] - bent.p[1]];
+    const along = rel[0] * bent.d[0] + rel[1] * bent.d[1];
+    const across = (meet[0] - frame.mid[0]) * bent.n[0] + (meet[1] - frame.mid[1]) * bent.n[1];
+    meet = bent.map(along, across);
+  }
   const free = at(meet, way * reach, rise);
   const nearFree = at(free, 0, -rise * 0.55);
   const nearMeet = at(meet, way * reach * 0.5, 0);
@@ -1099,11 +1300,31 @@ function placeOnArrows(doc, scene, anchored, ink) {
     join(`${on.arrow}|${slotOf(on.arrow, on.arrowSlot)}`, { order: on.arrowOrder ?? Infinity, id: Math.min(...members), frag: k, members, labels, box, sign, signAt });
   });
   for (const stack of arrowStacks.values()) stack.sort((p, q) => (p.order === q.order ? p.id - q.id : p.order < q.order ? -1 : 1));
+  // a forked arrow (several products: fork.js): its stem as long as what is on it needs along it, its stacks and
+  // its side arcs (within what the fork allows: never so long that its branches hook), the frame its stem's then
+  for (const arrow of doc.arrows.values()) {
+    if (!isFork(arrow) || !arrowFrames.has(arrow.id)) continue;
+    setStemNeed(arrow, 0);
+    const stem = stemArrow(arrow);
+    const length = Math.hypot(stem.x2 - stem.x1, stem.y2 - stem.y1) || 1;
+    const u = [(stem.x2 - stem.x1) / length, (stem.y2 - stem.y1) / length];
+    const along = (box) => Math.abs(u[0]) * (box.x2 - box.x1) + Math.abs(u[1]) * (box.y2 - box.y1);
+    const stacked = Math.max(0, ...['above', 'below'].map((side) => Math.max(0, ...(arrowStacks.get(`${arrow.id}|${side}`) ?? []).map((entry) => along(entry.box)))));
+    let need = stacked ? stacked + 2 * ARROW_GAP : 0;
+    for (const entry of arrow.sides ?? []) {
+      const arc = sideArc(stem, arrowFrames.get(arrow.id), entry, stacked);
+      need = Math.max(need, 2 * (Math.abs(arc.meetAt) + ARC_OVERHANG));
+    }
+    setStemNeed(arrow, need);
+    arrowFrames.set(arrow.id, arrowFrame(arrow));
+  }
   // the side arcs: either side of the arrow's own stack on their side, if it has one (one going in
   // and one going out on opposite sides: either side of its stack on either side); the arrow as
   // long as they need, or as it was drawn (ownLength) if that is longer: back to it when they go
-  for (const arrow of doc.arrows.values()) {
-    if ((!arrow.sides?.length && arrow.ownLength === undefined) || !arrowFrames.has(arrow.id)) continue;
+  for (const original of doc.arrows.values()) {
+    if ((!original.sides?.length && original.ownLength === undefined) || !arrowFrames.has(original.id)) continue;
+    // (a forked arrow's arcs on its stem, which is as long as they need already)
+    const arrow = isFork(original) ? stemArrow(original) : original;
     const frame = arrowFrames.get(arrow.id);
     const length = Math.hypot(arrow.x2 - arrow.x1, arrow.y2 - arrow.y1) || 1;
     const u = [(arrow.x2 - arrow.x1) / length, (arrow.y2 - arrow.y1) / length];
@@ -1112,20 +1333,37 @@ function placeOnArrows(doc, scene, anchored, ink) {
     const sides = arrow.sides ?? [];
     const crossing = sides.length === 2 && sides[0].side !== sides[1].side && sides[0].way !== sides[1].way;
     const width = (side) => (crossing ? Math.max(stackWidth('above'), stackWidth('below')) : stackWidth(side));
+    // where the arcs on a side meet the arrow, from its middle: either side of its own stack there, and far enough out
+    // that what stands at an arc's free end clears that stack, and the other arc's on that side (NAD⁺ + Pᵢ going in,
+    // NADH + H⁺ coming out, the enzyme's name between): the arrow longer for it, never anything on top of another
+    const CLEAR = 0.45;
+    const freeHalf = (entry) => Math.max(0, ...(arrowStacks.get(`${arrow.id}|${entry.side}-${entry.way}`) ?? []).map((e) => along(e.box) / 2));
+    const offsetOf = (side) => {
+      const own = width(side);
+      let off = own > 0 ? own / 2 + ARC_ROOM : 0;
+      const here = sides.filter((e) => e.side === side);
+      for (const e of here) if (own > 0 && freeHalf(e) > 0) off = Math.max(off, own / 2 + CLEAR + freeHalf(e) - e.reach);
+      if (here.length === 2 && freeHalf(here[0]) + freeHalf(here[1]) > 0) {
+        off = Math.max(off, (freeHalf(here[0]) + freeHalf(here[1]) + CLEAR - here[0].reach - here[1].reach) / 2);
+      }
+      return off;
+    };
     // (past the arcs, and past what stands at their free ends, half its width either side)
     let need = 0;
     for (const entry of sides) {
-      const arc = sideArc(arrow, frame, entry, width(entry.side));
+      const arc = sideArc(arrow, frame, entry, width(entry.side), offsetOf(entry.side));
       arrowArcs.set(arc.key, arc);
       const stacked = Math.max(0, ...(arrowStacks.get(arc.key) ?? []).map((e) => along(e.box) / 2 + ARC_ROOM));
       need = Math.max(need, Math.abs(arc.meetAt) + Math.max(ARC_OVERHANG, stacked));
     }
     arrowNeeds.set(arrow.id, need);
+    if (isFork(original)) continue;
     const own = arrow.ownLength ?? length;
     const target = Math.max(own, 2 * need);
     // (made this long by hand: left so, its ends where they were put)
     if (!arrow.lengthByHand && Math.abs(target - length) > 1e-6) {
-      const [mx, my] = frame.mid;
+      // (round the middle of its ends: a bent arrow's frame.mid is the top of its arc, and it moved out by its bulge)
+      const [mx, my] = [(arrow.x1 + arrow.x2) / 2, (arrow.y1 + arrow.y2) / 2];
       const half = target / 2;
       arrowFits.push([arrow.id, { x1: mx - u[0] * half, y1: my - u[1] * half, x2: mx + u[0] * half, y2: my + u[1] * half }, target > own + 1e-6 ? own : null]);
     }
@@ -1213,7 +1451,59 @@ export function putOnArrow(doc, { arrow, slot, index, stack }, put) {
 const EQUILIBRIUM_GAP = 0.07; // each harpoon of an equilibrium arrow from its middle (the forward one on the side of -n)
 
 // Lines and filled heads of a reaction arrow, by kind.
-export function arrowShapes({ x1, y1, x2, y2, kind, lean = null }) {
+// A reaction arrow bent along an arc (arrow.bend: how far its middle stands off the straight line between its ends,
+// a fraction of their distance; positive to the right of its direction as seen on the page, at most half: a
+// semicircle): a function from a point of it drawn straight, (along from its tail, across: to the right +) to the page,
+// and the arc's length; null for a straight one. Each point the same distance along the arc as it was along the line
+// (stretched to the arc's length) and as far out from it as it was from the line: every kind bends alike, heads too.
+export function arrowBend({ x1, y1, x2, y2, bend }) {
+  const length = Math.hypot(x2 - x1, y2 - y1);
+  const b = Math.max(-0.5, Math.min(0.5, Number(bend) || 0));
+  if (!(Math.abs(b) > 1e-3) || length < 1e-6) return null;
+  const d = [(x2 - x1) / length, (y2 - y1) / length];
+  const n = [-d[1], d[0]];
+  const h = b * length;
+  const r = (length * length / 4 + h * h) / (2 * Math.abs(h));
+  const sign = Math.sign(h);
+  const mid = [(x1 + x2) / 2, (y1 + y2) / 2];
+  const centre = [mid[0] + n[0] * (h - sign * r), mid[1] + n[1] * (h - sign * r)];
+  const sweep = 2 * Math.asin(Math.min(1, length / (2 * r))) * (Math.abs(h) > length / 2 ? -1 : 1) + (Math.abs(h) > length / 2 ? 2 * Math.PI : 0);
+  const start = Math.atan2(y1 - centre[1], x1 - centre[0]);
+  // (the way round from the tail that passes through the bulge, not the short way under it)
+  const turn = [-1, 1].find((s) => {
+    const a = start + s * sweep / 2;
+    return Math.hypot(centre[0] + r * Math.cos(a) - (mid[0] + n[0] * h), centre[1] + r * Math.sin(a) - (mid[1] + n[1] * h)) < 1e-6 * Math.max(1, r);
+  }) ?? 1;
+  const arc = r * sweep;
+  const map = (along, across) => {
+    const a = start + turn * (along / length) * sweep;
+    const out = r + sign * across; // (across: away from the centre where the arc bulges to the right, towards it else)
+    return [centre[0] + out * Math.cos(a), centre[1] + out * Math.sin(a)];
+  };
+  return { map, arc, d, n, p: [x1, y1], length };
+}
+
+export function arrowShapes(arrow) {
+  if (isFork(arrow)) return forkShapes(arrow);
+  const straight = straightArrowShapes(arrow);
+  const bent = arrowBend(arrow);
+  if (!bent) return straight;
+  // each point of it drawn straight, onto the arc; its lines in short pieces so that they follow it
+  const local = ([x, y]) => [(x - bent.p[0]) * bent.d[0] + (y - bent.p[1]) * bent.d[1], (x - bent.p[0]) * bent.n[0] + (y - bent.p[1]) * bent.n[1]];
+  const onto = (point) => bent.map(...local(point));
+  const lines = straight.lines.flatMap(([ax, ay, bx, by]) => {
+    const [p, q] = [local([ax, ay]), local([bx, by])];
+    const pieces = Math.max(1, Math.ceil(Math.abs(q[0] - p[0]) / 0.12));
+    return Array.from({ length: pieces }, (_, k) => {
+      const [s, t] = [k / pieces, (k + 1) / pieces];
+      return [...bent.map(p[0] + (q[0] - p[0]) * s, p[1] + (q[1] - p[1]) * s), ...bent.map(p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t)];
+    });
+  });
+  const samples = Array.from({ length: 33 }, (_, k) => bent.map((bent.length * k) / 32, 0));
+  return { lines, polygons: straight.polygons.map((polygon) => polygon.map(onto)), ...(straight.open && { open: straight.open.map(onto) }), samples };
+}
+
+function straightArrowShapes({ x1, y1, x2, y2, kind, lean = null }) {
   const length = Math.hypot(x2 - x1, y2 - y1) || 1;
   const d = [(x2 - x1) / length, (y2 - y1) / length];
   const n = [-d[1], d[0]];

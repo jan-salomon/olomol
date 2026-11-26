@@ -135,6 +135,12 @@ export function toKet(doc, { ids = null, settings = DEFAULT_SETTINGS, pictures =
       ...(arrow.sides?.length && { olomolSides: arrow.sides.map(({ side, way, reach }) => ({ side, way, reach: f(reach) })) }), // (its side arcs)
       ...(arrow.ownLength !== undefined && { olomolOwnLength: f(arrow.ownLength) }), // (its length as drawn, while they make it longer)
       ...(arrow.lengthByHand && { olomolLengthByHand: true }),
+      // (bent: Ketcher draws it straight; ours as olomol's, its ends as olomol has them: an equilibrium written from its
+      // other end turned back when read)
+      ...(arrow.bend && !arrow.branches?.length && { olomolBend: arrow.bend }),
+      // (a forked one's other heads: Ketcher draws the arrow to its first head; ours back as olomol's)
+      ...(arrow.branches?.length && { olomolBranches: arrow.branches.map(([x, y]) => ({ x: f(x), y: f(-y) })) }),
+      ...(arrow.branches?.length && Array.isArray(arrow.fork) && { olomolFork: { x: f(arrow.fork[0]), y: f(-arrow.fork[1]) } }),
     });
   }
   for (const plus of doc.pluses.values()) {
@@ -465,6 +471,13 @@ export function readKet(input, doc = emptyDoc(), [dx, dy] = [0, 0], { valences =
       if (sides.length) arrow.sides = sides.map(({ side, way, reach }) => ({ id: doc.nextId++, side, way, reach }));
       if (node.olomolOwnLength > 0) arrow.ownLength = node.olomolOwnLength;
       if (node.olomolLengthByHand) arrow.lengthByHand = true;
+      if (Number.isFinite(node.olomolBend) && Math.abs(node.olomolBend) <= 0.5) arrow.bend = node.olomolBend;
+      const branches = (Array.isArray(node.olomolBranches) ? node.olomolBranches : []).filter((b) => Number.isFinite(b?.x) && Number.isFinite(b?.y)).map((b) => [b.x + dx, -b.y + dy]);
+      if (branches.length) {
+        arrow.branches = branches;
+        delete arrow.bend;
+        if (Number.isFinite(node.olomolFork?.x) && Number.isFinite(node.olomolFork?.y)) arrow.fork = [node.olomolFork.x + dx, -node.olomolFork.y + dy];
+      }
       ids.push(arrow.id);
       arrowIds.push(arrow.id);
     } else if (node.type === 'plus') {

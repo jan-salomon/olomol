@@ -1,11 +1,13 @@
 // Drop-down menus under toolbar buttons: Export, Align, Settings, colours.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { align, alignReaction, GRID_GAP } from '../arrange/align.js';
+import { align, alignReaction, GRID_GAP, rowsChoice, snakeReaction } from '../arrange/align.js';
+import { arrangeCycle, arrangeIds, rearrangeCycle, schemeIds, selectedCycle, settleCycle, stepCycle, turnCycle } from '../arrange/cycle.js';
 import { FORMATS } from '../io/files.js';
 import { lostIn } from '../io/lost.js';
 import { language, LANGUAGES, pickLanguage, t } from '../i18n/i18n.js';
 import { EMBEDDED } from '../features.js';
+import { depthOf, styleOf } from '../render/style.js';
 import { copyLink, copyPicture, exportAs, openFile, openRecent, printDrawing, reloadKeepingView } from './actions.js';
 import { COLOR_GRIDS, parseColor, recentColors, rememberColor } from './colors.js';
 import { icons } from './icons.jsx';
@@ -187,16 +189,130 @@ export const AlignIcon = ({ action }) => (
   </svg>
 );
 
+// How wide a row of a scheme in rows may be (drawing units): the canvas as the window shows it, less the rail and the
+// panel at its sides
+export function rowWidth(editor) {
+  const canvas = document.querySelector('[data-testid="canvas"]')?.getBoundingClientRect();
+  return Math.max(8, ((canvas?.width ?? 1200) - 380) / editor.view.scale);
+}
+
+// A reaction cycle of the scheme, laid out round its circle: turned round like a ferris wheel, each molecule upright
+// (the slider; let go, it springs back to 0, as a 3D model's), one step round either way, its way round (clockwise
+// or not: laid out again). Each change one undo step.
+const DEG = Math.PI / 180;
+function CycleControls({ editor, found, ids }) {
+  const [angle, setAngle] = useState(0);
+  // (while the slider is dragged: the cycle as found when it started, and how far it has turned it)
+  const drag = useRef(null);
+  const now = () => selectedCycle(editor, schemeIds(editor) ?? ids) ?? found;
+  const letGo = () => {
+    if (drag.current) settleCycle(editor, now());
+    drag.current = null;
+    setAngle(0);
+  };
+  return (
+    <div data-testid="cycle-section">
+      <div className="title">{t('Cycle')}</div>
+      <label className="row" style={{ padding: '0 10px', gap: 8 }} title={t('Turn the cycle round its middle like a ferris wheel: each molecule goes round, upright')}>
+        <span className="small">{t('Turn')}</span>
+        <input type="range" min={-180} max={180} step={1} value={angle} data-testid="cycle-turn" style={{ flex: 1 }}
+          onPointerDown={() => editor.checkpoint()} onKeyDown={() => editor.checkpoint()}
+          onChange={(e) => {
+            const value = Number(e.target.value);
+            drag.current ??= { cycle: now(), at: 0 };
+            turnCycle(editor, drag.current.cycle, (value - drag.current.at) * DEG);
+            editor.touched();
+            drag.current.at = value;
+            setAngle(value);
+          }}
+          onKeyUp={letGo} onPointerUp={(e) => { letGo(); e.currentTarget.blur(); }} />
+        <span className="small">{angle}°</span>
+      </label>
+      <div className="row" style={{ padding: '2px 10px', gap: 6 }}>
+        <span className="small">{t('One step')}</span>
+        <button type="button" className="btn" onClick={() => stepCycle(editor, false, now())} title={t('Each molecule one place round, anticlockwise')} data-testid="cycle-anticlockwise"><span style={{ display: 'inline-flex', transform: 'scaleX(-1)' }}>{icons.stepClockwise}</span></button>
+        <button type="button" className="btn" onClick={() => stepCycle(editor, true, now())} title={t('Each molecule one place round, clockwise')} data-testid="cycle-clockwise">{icons.stepClockwise}</button>
+      </div>
+      <div className="row" style={{ padding: '2px 10px 4px', gap: 6 }}>
+        <span className="small">{t('Runs')}</span>
+        <Choice value={null} options={[['cw', t('clockwise')], ['ccw', t('anticlockwise')]]} onChange={(way) => rearrangeCycle(editor, now(), way === 'cw')} />
+      </div>
+    </div>
+  );
+}
+
 // Stays open, so several actions can follow each other.
 export function AlignMenu({ editor, anchor, onClose }) {
   const [columns, setColumns] = useState('');
   const [gap, setGap] = useState('');
+  const [rows, setRows] = useState(rowsChoice.rows ? String(rowsChoice.rows) : ''); // (how many; empty: as the window needs)
+  const [z, setZ] = useState(rowsChoice.z); // (snake, or every row left to right: Z)
   const run = (action) => align(editor, action, Number(columns) || 0, gap === '' || !(Number(gap) >= 0) ? GRID_GAP : Number(gap));
+  // A reaction scheme: the selection's, or (nothing selected) every one on the page (schemeIds). Arranged by hand, as
+  // drawn: its molecules as nodes to drag (the graph tool); or laid out first, then arranged by hand
+  const scheme = () => {
+    const ids = schemeIds(editor);
+    if (!ids) editor.say(t('Draw a reaction scheme first: molecules with reaction arrows between them.'));
+    return ids;
+  };
+  const byHand = (ids) => editor.setTool({ name: 'graph', ids: [...ids] });
+  const layOut = (how) => {
+    const ids = scheme();
+    if (!ids) return;
+    editor.select([...ids]);
+    how();
+    byHand(schemeIds(editor) ?? ids);
+  };
+  const inRows = (count = rows, zRows = z) => layOut(() => {
+    rowsChoice.rows = Number(count) > 0 ? Math.round(Number(count)) : 0;
+    rowsChoice.z = zRows;
+    snakeReaction(editor, rowWidth(editor));
+  });
+  // (a cycle in it, laid out round: turned here like a ferris wheel)
+  const ids = editor.doc.arrows.size ? schemeIds(editor) : null;
+  const found = ids ? selectedCycle(editor, ids) : null;
   return (
     <Popover anchor={anchor} onClose={onClose}>
-      <button type="button" className="item" onClick={() => alignReaction(editor)}>
-        {icons.alignReaction} {t('Align reaction scheme')}<span className="hint">{t('one row')}</span>
+      <div className="title">{t('Reaction scheme')}</div>
+      <button type="button" className="item" data-testid="hand-arrange"
+        onClick={() => {
+          const all = arrangeIds(editor);
+          if (!all) {
+            editor.say(t('Nothing to arrange: draw some molecules first.'));
+            return;
+          }
+          byHand(all);
+          onClose();
+        }}
+        title={t('Your drawing as it is, its molecules as nodes to drag, the reaction arrows between them following as drawn; each snaps level with another or under one, an arrow between two standing level or one under the other straight (Esc: done). Nothing selected: everything on the page')}>
+        {icons.handGraph} {t('Arrange by hand')}<span className="hint">{t('as drawn')}</span>
       </button>
+      <div className="title">{t('Lay out, then by hand')}</div>
+      <button type="button" className="item" data-testid="align-row" onClick={() => layOut(() => alignReaction(editor))}>
+        {icons.alignReaction} {t('One row')}
+      </button>
+      <div className="row" style={{ padding: 0 }}>
+        <button type="button" className="item" style={{ flex: 1 }} onClick={() => inRows()} data-testid="align-snake"
+          title={t('A long scheme in rows, as many as set (empty: as many as the window needs), broken where they come out most evenly wide; what branches off beside its step; nothing turned or redrawn')}>
+          {icons.snakeReaction} {t('In rows')}
+        </button>
+        <input className="field" type="number" min="1" placeholder={t('auto')} value={rows} onChange={(e) => setRows(e.target.value)} data-testid="align-snake-rows" style={{ width: 62, marginRight: 8 }}
+          title={t('How many rows (empty: as many as the window needs); Enter lays it out so')}
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter') return;
+            e.preventDefault();
+            inRows();
+          }} />
+      </div>
+      <div className="row" style={{ padding: '0 10px 4px' }} title={t('Snake: the next row back the other way, the arrow between them turned down. Z: every row left to right, as text is read, the arrow where a row breaks at its end')}>
+        <span className="small">{t('Rows run')}</span>
+        <Choice value={z ? 'z' : 'snake'} options={[['snake', t('Snake ⤸')], ['z', t('Z, left to right')]]} onChange={(v) => { setZ(v === 'z'); rowsChoice.z = v === 'z'; }} />
+      </div>
+      <button type="button" className="item" onClick={() => layOut(() => arrangeCycle(editor))} data-testid="align-cycle"
+        title={t('A reaction network from its arrows: each cycle round a circle of its own, its arrows bent along it, a shortcut as a lane inside, what goes in or out outside, a network without a cycle as a tree; molecules only moved, never turned')}>
+        {icons.cycleReaction} {t('Network')}<span className="hint">{t('cycles round, branches beside')}</span>
+      </button>
+      {found && <CycleControls editor={editor} found={found} ids={ids} />}
       <hr />
       {ALIGN_ROWS.map(([title, actions]) => (
         <div key={title}>
@@ -278,32 +394,45 @@ export function SettingsMenu({ editor, anchor, onClose, theme, setTheme, onCusto
         <span className="name">{t('Lone pairs')}</span>
         <Choice value={editor.drawingStyle().lonePairs ?? 'dots'} options={[['dots', t('Dots ··')], ['bars', t('Bars (Lewis)')]]} onChange={(lonePairs) => editor.setDrawingLook({ lonePairs })} />
       </div>
+      <label className="row sub slider" style={{ padding: '2px 10px' }} title={t('Molecules drawn from 3D (Turn in 3D) and 3D models: how much paler their back is, a depth cue; at the left end, even. A molecule or model can be set even on its own in the panel. For this drawing (kept in its file)')}>
+        <span className="name">{t('Depth cue')}</span>
+        <input type="range" min={0} max={0.9} step={0.05} value={depthOf(editor.drawingStyle().depth)} data-testid="depth-cue"
+          onPointerDown={() => editor.checkpoint()} onKeyDown={() => editor.checkpoint()}
+          onChange={(e) => {
+            // (one undo step a slide: a checkpoint as it starts, the style set as it goes)
+            editor.doc.style = styleOf({ ...editor.drawingStyle(), depth: Number(e.target.value) });
+            editor.touched();
+          }}
+          onPointerUp={(e) => e.currentTarget.blur()} />
+        <span className="small value">{depthOf(editor.drawingStyle().depth) === 0 ? t('even') : `${Math.round(depthOf(editor.drawingStyle().depth) * 100)} %`}</span>
+      </label>
       {/* (this drawing's style for new drawings too: only when it isn't already) */}
-      {JSON.stringify(editor.drawingStyle()) !== JSON.stringify(editor.defaultStyle()) && (
+      {/* (its look as drawn, the settings' where it says none: compared whole) */}
+      {JSON.stringify(styleOf({ ...editor.drawingStyle(), ...editor.drawingLook() })) !== JSON.stringify(editor.defaultStyle()) && (
         <div className="row" style={{ padding: '0 10px 2px' }}>
           <span className="name" />
           <span className="seg">
             <button type="button" data-testid="style-default" title={t('New drawings, and files that say no style, will be drawn in this style')}
-              onClick={() => editor.setDefaultStyle(editor.drawingStyle())}>{t('Use for new drawings')}</button>
+              onClick={() => editor.setDefaultStyle({ ...editor.drawingStyle(), ...editor.drawingLook() })}>{t('Use for new drawings')}</button>
           </span>
         </div>
       )}
       <div className="row" style={{ padding: '2px 10px' }}>
         <span className="name">{t('Atom colours')}</span>
-        <Choice value={s.colorMode} options={[['element', t('By element')], ['mono', t('Black')]]} onChange={(colorMode) => editor.setSettings({ colorMode })} />
+        <Choice value={editor.drawingLook().atomColors} options={[['element', t('By element')], ['mono', t('Black')]]} onChange={(atomColors) => editor.setDrawingLook({ atomColors })} />
       </div>
       <div className="row" style={{ padding: '2px 10px' }} title={t('All C: every carbon written (CH₃, CH₂, CH), for those who don\'t yet read a corner as a carbon')}>
         <span className="name">{t('Carbons')}</span>
-        <Choice value={s.allCarbons ? 'all' : s.terminalCarbons ? 'on' : 'off'} options={[['on', 'CH₃'], ['off', t('Plain line')], ['all', t('All C')]]}
-          onChange={(v) => editor.setSettings({ terminalCarbons: v !== 'off', allCarbons: v === 'all' })} />
+        <Choice value={{ ends: 'on', line: 'off', all: 'all' }[editor.drawingLook().carbons]} options={[['on', 'CH₃'], ['off', t('Plain line')], ['all', t('All C')]]}
+          onChange={(v) => editor.setDrawingLook({ carbons: { on: 'ends', off: 'line', all: 'all' }[v] })} />
       </div>
       <div className="row" style={{ padding: '2px 10px' }}>
         <span className="name">{t('Aromatic')}</span>
-        <Choice value={s.aromaticStyle ?? 'circle'} options={[['circle', t('Circle')], ['dashed', t('Dashed')]]} onChange={(aromaticStyle) => editor.setSettings({ aromaticStyle })} />
+        <Choice value={editor.drawingLook().aromatic} options={[['circle', t('Circle')], ['dashed', t('Dashed')]]} onChange={(aromatic) => editor.setDrawingLook({ aromatic })} />
       </div>
       <div className="row" style={{ padding: '2px 10px' }} title={t('Coordination (dative) bonds in the page: arrows from the donor, or plain lines as complexes are often drawn; with depth they are wedges either way')}>
         <span className="name">{t('Coordination')}</span>
-        <Choice value={s.dativeStyle ?? 'arrow'} options={[['arrow', '→'], ['line', t('Line')]]} onChange={(dativeStyle) => editor.setSettings({ dativeStyle })} />
+        <Choice value={editor.drawingLook().coordination} options={[['arrow', '→'], ['line', t('Line')]]} onChange={(coordination) => editor.setDrawingLook({ coordination })} />
       </div>
       <div className="row" style={{ padding: '2px 10px' }} title={t('The invisible links that make molecules one compound (One compound in the panel), on screen only')}>
         <span className="name">{t('Links')}</span>

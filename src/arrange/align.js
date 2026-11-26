@@ -4,16 +4,20 @@
 // conditions put on it; drawings never change. "Centre" is the middle of the
 // whole selection, "left" its leftmost edge. One undo step per action.
 import { bondsByAtom, bracketsOfMolecule, forEachPoint, freeIds, keepMargins, mapBracket, moveObjects, otherEnd, turningOrbitals } from '../model/doc.js';
-import { fragments } from '../model/graph.js';
+import { fragments, smallestRings } from '../model/graph.js';
+import { readChair } from '../chem/ringFlip.js';
 import { buildScene, DEFAULT_SETTINGS } from '../render/scene.js';
 import { t } from '../i18n/i18n.js';
 import { groupChain, wholeGroups } from '../editor/grouping.js';
 import { attachLabels, attachRiders, centre, height, itemsOf, labelsOnOneLine, selectedItems, unionBox, width } from './items.js';
+import { arrangeNetworkRows, networkBranches, networkIds } from './cycle.js';
+import { arrowLength, arrowNeeds } from './needs.js';
+
+export { arrowNeeds };
 
 export const GRID_GAP = 1.25; // between grid cells, in bond lengths (the Align menu can set another)
 const ROW_GAP = 0.7; // between neighbours in a reaction row
 const READ_ARROW = 2; // a read reaction's arrows, before Align makes them as long as they need (as one clicked in)
-const ARROW_OVERHANG = 0.5; // how far an arrow reaches past the reagents over it, at each end
 
 // What a molecule is lined up by: across, its whole box; up and down, its
 // atoms and their symbols only, so that a charge, written hydrogens or lone
@@ -301,24 +305,268 @@ export function alignReadReaction(doc, ids, settings = DEFAULT_SETTINGS) {
   if (items.some((item) => item.kind === 'arrow')) lineUpReaction(doc, scene, items);
 }
 
+
+// A forked arrow's other heads moved as its own head was (from `before`): the Y kept as it was drawn
+function shiftBranches(a, before) {
+  if (!a.branches?.length) return;
+  delete a.fork; // (where it forks, set by hand: olomol's again, its ends moved)
+  const [dx, dy] = [a.x2 - before[0], a.y2 - before[1]];
+  a.branches = a.branches.map(([x, y]) => [x + dx, y + dy]);
+}
+
 // An arrow made horizontal from `left`, long enough for what is on it (that
 // follows it: placed by the arrow).
 function placeArrow(arrow, left, baseline, scene) {
   const a = arrow.object;
   const [oldMidX, oldMidY] = [(a.x1 + a.x2) / 2, (a.y1 + a.y2) / 2];
-  const on = ['above', 'below'].flatMap((slot) => scene.arrowStacks.get(`${a.id}|${slot}`) ?? []);
-  // (one with side arcs: just as long as they need, with what stands at their ends)
-  const arcs = scene.arrowNeeds?.get(a.id) ?? 0;
-  const needed = Math.max(Math.max(0, ...on.map((entry) => entry.box.x2 - entry.box.x1)) + 2 * ARROW_OVERHANG, 2 * arcs);
-  const length = a.sides?.length ? needed : Math.max(Math.hypot(a.x2 - a.x1, a.y2 - a.y1), needed);
+  const length = arrowLength(arrow, scene);
   if (a.sides?.length) delete a.ownLength;
   delete a.lengthByHand; // (Align makes it as long as it needs)
+  delete a.bend; // (a row's arrows straight)
   const pointsRight = a.x2 >= a.x1;
+  const head = [a.x2, a.y2];
   [a.x1, a.x2] = pointsRight ? [left, left + length] : [left + length, left];
   a.y1 = baseline;
   a.y2 = baseline;
+  shiftBranches(a, head);
   const [dx, dy] = [left + length / 2 - oldMidX, baseline - oldMidY];
   arrow.riders.forEach((rider) => rider.move(dx, dy));
+}
+
+// --- Reaction scheme in rows ---
+
+// A long scheme (a mechanism step by step) in rows, as a page or a slide holds it: each row as many steps as fit in
+// `maxWidth` (five of small molecules, four of larger ones), the next row under it running the other way, the arrow
+// between them turned down at the row's end (a snake). Read in the order it is drawn: one long row left to right, or
+// rows already (each read the way its arrows point, an upright arrow from one row to the next). A step is what stands
+// between two arrows (A + B together); a row breaks only at an arrow. Nothing is turned or redrawn: molecules, "+"
+// and arrows only moved, each arrow as long as what is on it needs, the molecules of a row on its line. One undo step.
+const TURN_ARROW = 1.6; // an arrow down from one row to the next, at least
+const ROW_SPACE = 0.5; // between a row and the arrow down from it, and between that arrow and the next row
+const Z_ROW_GAP = 1.2; // between Z rows (no arrow between them)
+// How a scheme in rows was last asked for (Reaction scheme in rows, the panel's Rows): how many rows (0: as the
+// window needs), Z or snake; kept while the page is open
+export const rowsChoice = { rows: 0, z: false };
+
+// The scheme of the selection (its reaction network, all that its arrows join: networkIds; selected whole then) in
+// rows: `rows` how many, `z` as rowsChoice
+export function snakeReaction(ed, maxWidth, rows = rowsChoice.rows, { z = rowsChoice.z } = {}) {
+  const ids = networkIds(ed);
+  if (!ids) {
+    ed.say(t('Select a molecule or a reaction arrow of the scheme.'));
+    return;
+  }
+  // (a scheme that branches, a fork in it or a molecule with three arrows: its main line in rows, what branches off
+  // beside its step: arrangeNetworkRows)
+  if (networkBranches(ed, ids)) {
+    arrangeNetworkRows(ed, { rows, z, maxWidth });
+    return;
+  }
+  const items = itemsOf(ed.doc, ed.scene, ids);
+  ed.checkpoint();
+  ed.select([...ids]);
+  snakeLayout(ed.doc, ed.scene, groupsAsItems(ed, items), maxWidth, { rows, justify: false, z });
+  ed.touched();
+  // (again, each arrow as long as the drawing made it: side arcs and reagents together can take more than either
+  // alone, which the editor gives it once drawn, and laid out on the first pass's lengths they ran into the molecules;
+  // measured unstretched, so that the rows' stretch never feeds back into where they break)
+  void ed.scene;
+  const lengths = new Map([...ed.doc.arrows.values()].filter((a) => Math.abs(a.x2 - a.x1) >= Math.abs(a.y2 - a.y1)).map((a) => [a.id, Math.hypot(a.x2 - a.x1, a.y2 - a.y1)]));
+  snakeLayout(ed.doc, ed.scene, groupsAsItems(ed, itemsOf(ed.doc, ed.scene, ids)), maxWidth, { rows, lengths, z });
+  ed.touched();
+}
+
+// `rows`: how many (0: as `maxWidth` needs); `justify`: the shorter rows stretched to the longest (their arrows longer),
+// the scheme a rectangle; `lengths`: Map(arrow id -> at least this long), as the drawing made them (snakeReaction).
+// `z`: every row left to right, as text is read: the arrow where a row breaks stays at its end, pointing on (its
+// reagents by the molecule before it, which they react with: their curved arrows short), the next row from the left
+// edge again.
+export function snakeLayout(doc, scene, items, maxWidth, { rows: rowCount = 0, justify = true, lengths = null, z = false } = {}) {
+  // (each arrow in the rows as long as one clicked in, or as what is on it needs: one rhythm, and the same however
+  // often it is arranged)
+  const lengthOf = (arrow) => Math.max(arrowNeeds(arrow, scene), READ_ARROW, lengths?.get(arrow.object.id) ?? 0);
+  // (a bracket round resonance forms with their arrow: lined up inside first, then one thing in the scheme)
+  for (const block of items.filter((item) => item.kind === 'block' && item.members.some((member) => member.kind === 'arrow'))) {
+    const contents = () => unionBox(block.members.map((member) => member.box()));
+    const before = contents();
+    lineUpReaction(doc, scene, block.members);
+    keepMargins(block.object, before, contents());
+  }
+  attachRiders(items, doc);
+  attachLabels(items);
+  const parts = items.filter((item) => item.kind !== 'text' && !item.rides);
+  const isArrow = (item) => item.kind === 'arrow';
+  const upright = (item) => isArrow(item) && Math.abs(item.object.y2 - item.object.y1) > Math.abs(item.object.x2 - item.object.x1);
+  const middleY = (item) => (isArrow(item) ? (item.object.y1 + item.object.y2) / 2 : centre(item.core?.() ?? item.box())[1]);
+  const span = (item) => {
+    const sides = (item.labels ?? []).filter((label) => label.object.slot === 'left' || label.object.slot === 'right');
+    return sides.length ? unionBox([item.box(), ...sides.map((label) => label.box())]) : item.box();
+  };
+  // (all of it with what follows it: reagents on an arrow, names under a molecule)
+  const outline = (item) => unionBox([span(item), ...(item.riders ?? []).map((rider) => rider.box()), ...(item.labels ?? []).map((label) => label.box())]);
+
+  // --- the order: rows as drawn, top to bottom, each the way its arrows point; an upright arrow between them ---
+  const rows = [];
+  for (const item of parts.filter((p) => !upright(p)).sort((p, q) => middleY(p) - middleY(q))) {
+    const box = isArrow(item) ? { minY: middleY(item) - 0.3, maxY: middleY(item) + 0.3 } : item.core?.() ?? item.box();
+    const row = rows.at(-1);
+    if (row && middleY(item) <= row.maxY + 0.3) {
+      row.items.push(item);
+      row.maxY = Math.max(row.maxY, box.maxY);
+    } else rows.push({ items: [item], minY: box.minY, maxY: box.maxY });
+  }
+  const entries = [...rows.map((row) => ({ y: (row.minY + row.maxY) / 2, row })), ...parts.filter(upright).map((arrow) => ({ y: middleY(arrow), arrow }))]
+    .sort((p, q) => p.y - q.y);
+  const order = entries.flatMap(({ row, arrow }) => {
+    if (arrow) return [arrow];
+    const way = Math.sign(row.items.filter(isArrow).reduce((sum, a) => sum + Math.sign(a.object.x2 - a.object.x1), 0)) || 1;
+    return [...row.items].sort((p, q) => way * (centre(p.box())[0] - centre(q.box())[0]));
+  });
+  // --- steps between the arrows ---
+  const steps = [[]];
+  const arrows = [];
+  for (const item of order) {
+    if (isArrow(item)) {
+      arrows.push(item);
+      steps.push([]);
+    } else steps.at(-1).push(item);
+  }
+  const stepWidth = (step) => step.reduce((sum, item) => sum + width(span(item)), 0) + ROW_GAP * Math.max(0, step.length - 1);
+  // --- the rows: `rowCount` of them (else as many as `maxWidth` needs), broken at the arrows that make them as evenly
+  // wide as can be (the widest as narrow as it can be, then the rest as even), five small steps or three large ones ---
+  const n = steps.length;
+  const rowWidth = (i, j) => { // steps i…j with the arrows between them (in Z rows the one after the last too, but the scheme's end)
+    let w = 0;
+    for (let k = i; k <= j; k++) w += stepWidth(steps[k]) + (k < j || (z && k < n - 1) ? 2 * ROW_GAP + lengthOf(arrows[k]) : 0);
+    return w;
+  };
+  let count = rowCount;
+  if (!count) {
+    count = 1;
+    for (let i = 0, j = 0; j < n; j++) {
+      if (j > i && rowWidth(i, j) > maxWidth) {
+        count += 1;
+        i = j;
+      }
+    }
+  }
+  count = Math.max(1, Math.min(count, n));
+  // best[r][j]: steps 0…j-1 in r rows, as [widest, sum of squares], and where its last row starts
+  const best = Array.from({ length: count + 1 }, () => Array(n + 1).fill(null));
+  best[0][0] = { cost: [0, 0], from: -1 };
+  // (as even as another within rounding: the one whose earlier rows are fuller, as text fills its lines: tried in
+  // order, the later break wins; else which of two equal ones won would hang on rounding, and arranging again moved it)
+  const near = (p, q) => Math.abs(p - q) <= 1e-6 * Math.max(1, Math.abs(p), Math.abs(q));
+  const better = (a, b) => !b || (a[0] < b[0] && !near(a[0], b[0])) || (near(a[0], b[0]) && (a[1] < b[1] || near(a[1], b[1])));
+  for (let r = 1; r <= count; r++) {
+    for (let j = r; j <= n; j++) {
+      for (let i = r - 1; i < j; i++) {
+        if (!best[r - 1][i]) continue;
+        const w = rowWidth(i, j - 1);
+        const [widest, squares] = best[r - 1][i].cost;
+        const cost = [Math.max(widest, w), squares + w * w];
+        if (better(cost, best[r][j]?.cost)) best[r][j] = { cost, from: i };
+      }
+    }
+  }
+  const starts = [];
+  for (let r = count, j = n; r > 0; r--) {
+    const i = best[r][j].from;
+    starts.unshift(i);
+    j = i;
+  }
+  const lines = starts.map((start, r) => {
+    const end = (starts[r + 1] ?? n) - 1;
+    return { steps: Array.from({ length: end - start + 1 }, (_, k) => start + k), arrows: Array.from({ length: end - start }, (_, k) => start + k) };
+  });
+  const turns = starts.slice(1).map((start) => start - 1); // (the arrow before each row's first step: turned down)
+  // --- each row along its line, left to right, then right to left… ---
+  const placeAt = (item, left, baseline) => {
+    if (isArrow(item)) return;
+    const [box, outer] = [item.box(), span(item)];
+    const [dx, dy] = [left + (box.minX - outer.minX) - box.minX, baseline - centre(item.core?.() ?? box)[1]];
+    item.move(dx, dy);
+    item.labels?.forEach((label) => label.move(dx, dy));
+  };
+  const setArrow = (arrow, [x1, y1], [x2, y2]) => {
+    const a = arrow.object;
+    const [oldX, oldY] = [(a.x1 + a.x2) / 2, (a.y1 + a.y2) / 2];
+    if (a.sides?.length) delete a.ownLength;
+    delete a.lengthByHand;
+    delete a.bend; // (a row's arrows straight)
+    const head = [a.x2, a.y2];
+    Object.assign(a, { x1, y1, x2, y2 });
+    shiftBranches(a, head);
+    arrow.riders?.forEach((rider) => rider.move((x1 + x2) / 2 - oldX, (y1 + y2) / 2 - oldY));
+  };
+  // (the first molecule stays where it is, the rest laid out from it: arranged again, nothing moves, however often)
+  const first = steps[0][0] ?? order[0];
+  const left0 = span(first).minX;
+  let baseline = middleY(first);
+  let anchor = null; // the middle of the last step of the row before: where the next row starts, under it
+  const placedRows = [];
+  // (justified: each row as wide as the widest, from the same left edge to the same right one, the room left in a
+  // shorter row shared out among its arrows)
+  const natural = (line) => rowWidth(line.steps[0], line.steps.at(-1));
+  const full = Math.max(...lines.map(natural));
+  lines.forEach((line, r) => {
+    const way = r % 2 && !z ? -1 : 1;
+    // the row's things in reading order: step, arrow, step… (Z: and the arrow on to the next row)
+    const trailing = z && r < lines.length - 1 ? [arrows[turns[r]]] : [];
+    const sequence = [...line.steps.flatMap((s, k) => (k ? [arrows[line.arrows[k - 1]], steps[s]] : [steps[s]])), ...trailing];
+    const stretchable = line.arrows.length + trailing.length;
+    const stretch = justify && stretchable ? (full - natural(line)) / stretchable : 0;
+    const widthOf = (thing) => (Array.isArray(thing) ? stepWidth(thing) : lengthOf(thing) + stretch);
+    const firstWidth = widthOf(sequence[0]);
+    let cursor = justify || z ? (way > 0 ? left0 : left0 + full)
+      : anchor === null ? left0 : way > 0 ? anchor - firstWidth / 2 : anchor + firstWidth / 2;
+    const placed = [];
+    for (const thing of sequence) {
+      const w = widthOf(thing);
+      const from = way > 0 ? cursor : cursor - w; // (its left edge)
+      if (Array.isArray(thing)) {
+        let x = from;
+        for (const item of thing) {
+          placeAt(item, x, baseline);
+          x += width(span(item)) + ROW_GAP;
+          placed.push(item);
+        }
+      } else {
+        setArrow(thing, way > 0 ? [from, baseline] : [from + w, baseline], way > 0 ? [from + w, baseline] : [from, baseline]);
+        placed.push(thing);
+      }
+      cursor += way * (w + ROW_GAP);
+    }
+    const last = steps[line.steps.at(-1)];
+    anchor = last.length ? (Math.min(...last.map((item) => span(item).minX)) + Math.max(...last.map((item) => span(item).maxX))) / 2 : cursor;
+    placedRows.push({ placed, baseline });
+    labelsOnOneLine(placed.filter((item) => item.kind === 'molecule'));
+    // Z: the next row under this one, from the left edge again
+    if (z && r < lines.length - 1) {
+      const below = Math.max(baseline, ...placed.map((item) => outline(item).maxY)) - baseline;
+      const next = lines[r + 1];
+      const above = Math.max(0, ...next.steps.flatMap((s) => steps[s]).map((item) => centre(item.core?.() ?? item.box())[1] - outline(item).minY),
+        ...next.arrows.map((k) => arrows[k]).map((arrow) => middleY(arrow) - outline(arrow).minY));
+      baseline += below + Z_ROW_GAP + above;
+    }
+    // the next row: under this one, the arrow down between them
+    else if (r < lines.length - 1) {
+      const turn = arrows[turns[r]];
+      const below = Math.max(baseline, ...placed.map((item) => outline(item).maxY)) - baseline;
+      // (how far the next row reaches above its line: its molecules, the reagents over its arrows)
+      const next = lines[r + 1];
+      const above = Math.max(0, ...next.steps.flatMap((s) => steps[s]).map((item) => centre(item.core?.() ?? item.box())[1] - outline(item).minY),
+        ...next.arrows.map((k) => arrows[k]).map((arrow) => middleY(arrow) - outline(arrow).minY));
+      const riders = (turn.riders ?? []).map((rider) => rider.box());
+      const length = Math.max(TURN_ARROW, 2 * (scene.arrowNeeds?.get(turn.object.id) ?? 0), ...riders.map((b) => b.maxY - b.minY + 2 * ARROW_OVERHANG));
+      const top = baseline + below + ROW_SPACE;
+      // (justified, the next row's first step at its edge: the arrow down midway between the two steps it joins)
+      const nextWidth = stepWidth(steps[next.steps[0]]);
+      const x = justify ? (anchor + (way > 0 ? left0 + full - nextWidth / 2 : left0 + nextWidth / 2)) / 2 : anchor;
+      setArrow(turn, [x, top], [x, top + length]);
+      baseline = top + length + ROW_SPACE + above;
+    }
+  });
 }
 
 // --- flips and straightening ---
@@ -336,55 +584,73 @@ export function flip(ed, horizontal) {
     return;
   }
   const points = [];
-  const each = (fn) => {
-    const wanted = new Set(ids);
-    for (const atom of ed.doc.atoms.values()) if (wanted.has(atom.id)) fn(atom, 'x', 'y');
-    for (const item of [...ed.doc.arrows.values(), ...ed.doc.brackets.values()]) {
-      if (!wanted.has(item.id)) continue;
-      fn(item, 'x1', 'y1');
-      fn(item, 'x2', 'y2');
-    }
-    for (const item of [...ed.doc.pluses.values(), ...(ed.doc.models?.values() ?? [])]) if (wanted.has(item.id)) fn(item, 'x', 'y');
-  };
-  each((o, kx, ky) => points.push([o[kx], o[ky]]));
+  eachFlipped(ed.doc, ids, (o, kx, ky) => points.push([o[kx], o[ky]]));
   const xs = points.map((p) => p[0]);
   const ys = points.map((p) => p[1]);
-  const [cx, cy] = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
+  const centre = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
   const atoms = new Set(ids.filter((id) => ed.doc.atoms.has(id)));
   // a Fischer or Haworth projection has no wedges to swap: flipped, it is its mirror image (D to L), and said so
   const projection = [...atoms].some((id) => ed.doc.atoms.get(id).projection)
     || [...ed.doc.bonds.values()].some((b) => b.stereo === 'perspective' && atoms.has(b.a) && atoms.has(b.b));
-  ed.change((doc) => {
-    // (their orbitals mirrored with them)
-    turningOrbitals(doc, atoms, () => each((o, kx, ky) => {
-      if (horizontal) o[kx] = 2 * cx - o[kx];
-      else o[ky] = 2 * cy - o[ky];
-    }), (a) => (horizontal ? Math.PI - a : -a));
-    // a 3D model turned half round in space as a molecule is (its wedges swapped: the same molecule, turned over),
-    // about the page's upright for a flip left to right, about its level for one up and down; not mirrored (that
-    // would show the other enantiomer)
-    const half = horizontal ? [-1, 1, -1] : [1, -1, -1];
-    for (const model of doc.models?.values() ?? []) {
-      if (!ids.includes(model.id)) continue;
-      model.rotation = (model.rotation ?? [[1, 0, 0], [0, 1, 0], [0, 0, 1]]).map((row, k) => row.map((v) => v * half[k]));
-    }
-    // (hydrogens and groups written on a side by a template, HO and HOH2C on the left: on the other side, OH)
-    const sides = horizontal ? { left: 'right', right: 'left' } : { up: 'down', down: 'up' };
-    for (const id of atoms) {
-      const atom = doc.atoms.get(id);
-      if (sides[atom.hSide]) atom.hSide = sides[atom.hSide];
-    }
-    for (const bond of doc.bonds.values()) {
-      if (!atoms.has(bond.a) || !atoms.has(bond.b)) continue;
-      if (bond.stereo === 'wedge') bond.stereo = 'hash';
-      else if (bond.stereo === 'hash') bond.stereo = 'wedge';
-      bond.side = { left: 'right', right: 'left' }[bond.side] ?? bond.side;
-      if (typeof bond.z === 'number') bond.z = -bond.z; // (what was behind is in front now)
-      if (bond.newman) [bond.a, bond.b] = [bond.b, bond.a]; // (a Newman projection: its back carbon now in front)
-    }
-    turnedInSpace(doc, atoms);
-  });
+  // a chair flipped left to right is its mirror image too: a chair is read as seen from above, its upper edge at the
+  // back, and mirrored that edge would come to the front (top to bottom it is turned over: the same molecule, each
+  // group axial or equatorial as it was, up down; with Ring flip and Turn a chair every drawing of it is reached)
+  const chair = horizontal && !projection && [...new Map([...smallestRings(ed.doc).values()].map((r) => [[...r].sort().join(), r])).values()]
+    .some((ring) => ring.length === 6 && ring.every((id) => atoms.has(id)) && !readChair(ed.doc, ring).error);
+  ed.change((doc) => turnHalf(doc, ids, horizontal, centre));
   if (projection) ed.say(t('A Fischer or Haworth projection flipped is its mirror image (D becomes L): it has no wedges to swap.'), 'info', 6000);
+  else if (chair) ed.say(t('A chair flipped left to right is its mirror image: it has no wedges to swap. To turn a chair over (the same molecule), flip it top to bottom.'), 'info', 7000);
+}
+
+// What a flip moves among `ids`: its atoms, arrows and brackets (both ends), pluses and 3D models: fn(object, key of
+// its x, key of its y)
+function eachFlipped(doc, ids, fn) {
+  const wanted = new Set(ids);
+  for (const atom of doc.atoms.values()) if (wanted.has(atom.id)) fn(atom, 'x', 'y');
+  for (const item of [...doc.arrows.values(), ...doc.brackets.values()]) {
+    if (!wanted.has(item.id)) continue;
+    fn(item, 'x1', 'y1');
+    fn(item, 'x2', 'y2');
+  }
+  for (const item of [...doc.pluses.values(), ...(doc.models?.values() ?? [])]) if (wanted.has(item.id)) fn(item, 'x', 'y');
+}
+
+// `ids` turned half round in space, left to right (`horizontal`) or top to bottom, about `centre` ([x, y]): the same
+// molecules seen from behind, not their mirror images. Flip left–right and top–bottom; a Newman projection seen from
+// the other side (its back carbon now in front).
+export function turnHalf(doc, ids, horizontal, [cx, cy]) {
+  const atoms = new Set(ids.filter((id) => doc.atoms.has(id)));
+  // (their orbitals mirrored with them)
+  turningOrbitals(doc, atoms, () => eachFlipped(doc, ids, (o, kx, ky) => {
+    if (horizontal) o[kx] = 2 * cx - o[kx];
+    else o[ky] = 2 * cy - o[ky];
+  }), (a) => (horizontal ? Math.PI - a : -a));
+  // a 3D model turned half round in space as a molecule is (its wedges swapped: the same molecule, turned over),
+  // about the page's upright for a flip left to right, about its level for one up and down; not mirrored (that
+  // would show the other enantiomer)
+  const half = horizontal ? [-1, 1, -1] : [1, -1, -1];
+  const wanted = new Set(ids);
+  for (const model of doc.models?.values() ?? []) {
+    if (!wanted.has(model.id)) continue;
+    model.rotation = (model.rotation ?? [[1, 0, 0], [0, 1, 0], [0, 0, 1]]).map((row, k) => row.map((v) => v * half[k]));
+  }
+  // (a bent reaction arrow bulges to the other side of its direction now: mirrored in the page)
+  for (const arrow of doc.arrows.values()) if (wanted.has(arrow.id) && arrow.bend) arrow.bend = -arrow.bend;
+  // (hydrogens and groups written on a side by a template, HO and HOH2C on the left: on the other side, OH)
+  const sides = horizontal ? { left: 'right', right: 'left' } : { up: 'down', down: 'up' };
+  for (const id of atoms) {
+    const atom = doc.atoms.get(id);
+    if (sides[atom.hSide]) atom.hSide = sides[atom.hSide];
+  }
+  for (const bond of doc.bonds.values()) {
+    if (!atoms.has(bond.a) || !atoms.has(bond.b)) continue;
+    if (bond.stereo === 'wedge') bond.stereo = 'hash';
+    else if (bond.stereo === 'hash') bond.stereo = 'wedge';
+    bond.side = { left: 'right', right: 'left' }[bond.side] ?? bond.side;
+    if (typeof bond.z === 'number') bond.z = -bond.z; // (what was behind is in front now)
+    if (bond.newman) [bond.a, bond.b] = [bond.b, bond.a]; // (a Newman projection: its back carbon now in front)
+  }
+  turnedInSpace(doc, atoms);
 }
 
 // Half a turn in space (a flip, a turn over a bond): for the orbitals on `atoms` from a 3D view, what was behind
@@ -447,7 +713,8 @@ export function turnOver(doc, bond, ids) {
 
 // What turns over `bond` when nothing is selected: the smaller part of the
 // molecule on one side of it (atom ids), or null for a bond in a ring.
-export function smallerSide(doc, bond) {
+// (`larger`: the other side, the larger one: Shift with Flip over a bond)
+export function smallerSide(doc, bond, { larger = false } = {}) {
   const byAtom = bondsByAtom(doc);
   const side = (start) => {
     const seen = new Set([start]);
@@ -467,7 +734,7 @@ export function smallerSide(doc, bond) {
   };
   const [one, two] = [side(bond.a), side(bond.b)];
   if (one.has(bond.b)) return null;
-  return [...(one.size <= two.size ? one : two)];
+  return [...((one.size <= two.size) !== larger ? one : two)];
 }
 
 // Turns a bond's molecule so that the bond is horizontal or vertical,

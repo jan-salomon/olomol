@@ -514,8 +514,9 @@ export default async function run() {
     await paste('CCN');
     const box = await page.getByTestId('canvas').boundingBox();
     const atomAt = (k) => state((k) => { const a = [...olomol.doc.atoms.values()][k]; const { scale, tx, ty } = olomol.view; return [a.x * scale + tx, a.y * scale + ty, a.x, a.y]; }, k);
-    const drag = async (k, select) => {
+    const drag = async (k, select, alt = false) => {
       await state(select);
+      if (alt) await page.keyboard.down('Alt');
       const [x, y, ax] = await atomAt(k);
       await page.mouse.move(box.x + x, box.y + y);
       await page.mouse.down();
@@ -528,13 +529,15 @@ export default async function run() {
         return [...document.querySelectorAll('.selection line.halo')].every((l) => near(+l.getAttribute('x1'), +l.getAttribute('y1')) && near(+l.getAttribute('x2'), +l.getAttribute('y2')));
       });
       await page.mouse.up();
+      if (alt) await page.keyboard.up('Alt');
       const after = await state(() => document.querySelectorAll('.drawing > g[transform]').length);
       const [, , bx] = await atomAt(k);
       return { slid, after, moved: +(bx - ax).toFixed(2), halosMeet };
     };
     const scale = await state(() => olomol.view.scale);
     const whole = await drag(0, () => olomol.select([...olomol.doc.atoms.keys()].slice(0, 7)));
-    const part = await drag(0, () => olomol.select([...olomol.doc.atoms.keys()].slice(0, 2)));
+    // (Alt: where let go, not where its bonds to the rest would be right)
+    const part = await drag(0, () => olomol.select([...olomol.doc.atoms.keys()].slice(0, 2)), true);
     check(whole.slid === 1 && whole.after === 0 && Math.abs(whole.moved - 80 / scale) < 0.01 && part.slid === 0 && Math.abs(part.moved - 80 / scale) < 0.01 && whole.halosMeet && part.halosMeet,
       `a molecule dragged whole slides as drawn (${whole.slid} layer slid, ${whole.after} after), part of one is drawn again (${part.slid}); both moved by the drag (${whole.moved}, ${part.moved}), bond halos on the atom halos (${whole.halosMeet}, ${part.halosMeet})`);
   }
@@ -659,6 +662,14 @@ export default async function run() {
     }, [where.upperId, where.lowerId]);
     check(aligned.same && aligned.apart < 0.05, `Align left edges on the group of both rows: the rows lined up as blocks, each as drawn (${JSON.stringify(aligned)})`);
     await state(() => olomol.undo());
+    // a triple click on a grouped row: its group (the innermost round it), not the reaction row nor the group of both
+    await state(() => olomol.clearSelection());
+    await page.mouse.click(where.upper[0], where.upper[1], { clickCount: 3 });
+    await page.waitForTimeout(150);
+    const tripled = await selected();
+    check(tripled === rowSize, `a triple click in a group: the group it is in (${tripled} selected, the row's group ${rowSize})`);
+    // (Esc after a triple click: nothing waits on it)
+    await page.keyboard.press('Escape');
     // the Objects panel: the groups listed (both rows in one), a row lit in the drawing while pointed at, a click
     // on it selects it
     await state(() => olomol.clearSelection());
@@ -827,5 +838,50 @@ export default async function run() {
     }, what);
     check(order.arrow > order.left && order.arrowRight < order.right && order.formsIn && order.off < 0.3 && (what === 'bracket' || order.gap < 2),
       `Align reaction scheme over resonance forms in brackets (${what === 'all' ? 'all selected' : 'only the bracket and what is in it'}): the resonance arrow inside the bracket (${order.arrow.toFixed(1)}–${order.arrowRight.toFixed(1)} in ${order.left.toFixed(1)}–${order.right.toFixed(1)}), the forms in it and on the arrow's line (${order.formsIn}, ${order.off.toFixed(2)} off)${what === 'all' ? `, no gap after the first molecule (${order.gap.toFixed(1)})` : ''}`);
+  }
+  // --- a text dragged near a molecule's place for text: snapped there; with Shift or Alt held, no places shown and
+  // none taken, the text free where it is let go ---
+  {
+    await clear();
+    await paste('CCO');
+    const placed = await state(async () => {
+      const { addText } = await import('/src/model/doc.js');
+      // (the text up and to the right of the molecule, both in the middle of the canvas: no panel over them)
+      const atoms = [...olomol.doc.atoms.values()];
+      const xs = atoms.map((a) => a.x), ys = atoms.map((a) => a.y);
+      let id = null;
+      olomol.change((doc) => { id = addText(doc, Math.max(...xs) + 2.5, Math.min(...ys) - 1.5, 'note').id; });
+      olomol.setTool({ name: 'select' });
+      olomol.clearSelection();
+      const r = document.querySelector('[data-testid="canvas"]').getBoundingClientRect();
+      olomol.fit(r.width, r.height);
+      return { id, under: [(Math.min(...xs) + Math.max(...xs)) / 2, Math.max(...ys) + 0.9] };
+    });
+    const dragText = async (key) => {
+      const [from, to] = await state(({ id, under }) => {
+        const box = olomol.scene.texts.get(id).box;
+        const { scale, tx, ty } = olomol.view;
+        const r = document.querySelector('[data-testid="canvas"]').getBoundingClientRect();
+        const px = (p) => [r.left + p[0] * scale + tx, r.top + p[1] * scale + ty];
+        return [px([(box.x1 + box.x2) / 2, (box.y1 + box.y2) / 2]), px(under)];
+      }, placed);
+      await page.mouse.move(from[0], from[1]);
+      await page.mouse.down();
+      await page.mouse.move((from[0] + to[0]) / 2, (from[1] + to[1]) / 2, { steps: 4 });
+      if (key) await page.keyboard.down(key);
+      await page.mouse.move(to[0], to[1], { steps: 6 });
+      const shown = await state(() => olomol.preview?.kind === 'slots');
+      await page.mouse.up();
+      if (key) await page.keyboard.up(key);
+      await page.waitForTimeout(150);
+      const anchored = await state((id) => olomol.doc.texts.get(id)?.anchor != null, placed.id);
+      await state(() => olomol.undo());
+      return { shown, anchored };
+    };
+    const plain = await dragText(null);
+    const withShift = await dragText('Shift');
+    const withAlt = await dragText('Alt');
+    check(plain.shown && plain.anchored && !withShift.shown && !withShift.anchored && !withAlt.shown && !withAlt.anchored,
+      `a text dragged to a molecule's place: snapped (${plain.anchored}); with Shift or Alt no places shown (${withShift.shown}, ${withAlt.shown}) and it stays free (${!withShift.anchored}, ${!withAlt.anchored})`);
   }
 }

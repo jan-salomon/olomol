@@ -64,7 +64,26 @@ test('.olom: recognised by its content, with its version', () => {
   assert.ok(!isOlom('{"root":{"nodes":[]}}'));
   // (the lowest version that holds it: a drawing without a 3D model is 1.0; this olomol writes up to VERSION)
   assert.equal(JSON.parse(text).version, '1.0');
-  assert.equal(VERSION, '1.1');
+  assert.equal(VERSION, '1.2');
+});
+
+test('.olom: a forked reaction arrow (several products) kept with its branches, the file 1.2', () => {
+  const doc = emptyDoc();
+  const arrow = addArrow(doc, 0.5, 0.5, -1.5, 3, 'forward', { branches: [[1.5, 3], [3, 2]] });
+  const text = writeOlom(doc);
+  assert.equal(JSON.parse(text).version, '1.2');
+  const back = [...readOlom(text).doc.arrows.values()][0];
+  assert.deepEqual([back.x1, back.y1, back.x2, back.y2], [arrow.x1, arrow.y1, arrow.x2, arrow.y2]);
+  assert.deepEqual(back.branches, [[1.5, 3], [3, 2]]);
+});
+
+test('.olom: where a forked arrow forks, set by hand, kept; its stem then runs to there', async () => {
+  const { forkGeometry } = await import('../src/render/fork.js');
+  const doc = emptyDoc();
+  addArrow(doc, 0.5, 0.5, -1.5, 3, 'forward', { branches: [[1.5, 3]], fork: [0.5, 2] });
+  const back = [...readOlom(writeOlom(doc)).doc.arrows.values()][0];
+  assert.deepEqual(back.fork, [0.5, 2]);
+  assert.deepEqual(forkGeometry(back).fork, [0.5, 2]);
 });
 
 test('.olom: what a reader does not know is kept and written back', () => {
@@ -468,4 +487,32 @@ test('.olom: a file says the lowest version that holds it (1.0 without a 3D mode
   const read = readOlom(JSON.stringify(withModel));
   assert.ok(!read.newer && read.doc.models.size === 1, 'a 1.1 file read whole');
   assert.equal(toOlom(read.doc).version, '1.1');
+});
+
+test('.olom 1.2: the drawing\'s look in its style (atom colours, carbons, aromatic rings, coordination bonds), read back the same whatever the reader\'s settings', () => {
+  const doc = emptyDoc();
+  addAtom(doc, 0, 0, 'O');
+  doc.style = { style: 'acs', atomColors: 'mono', carbons: 'line', aromatic: 'dashed', coordination: 'line' };
+  const file = toOlom(doc);
+  assert.equal(file.version, '1.2', 'a look of its own: 1.2');
+  assert.deepEqual(file.style, { preset: 'acs', atomColors: 'mono', carbons: 'line', aromatic: 'dashed', coordination: 'line' });
+  const back = readOlom(JSON.stringify(file)).doc;
+  assert.deepEqual(back.style, doc.style);
+  // a 1.2 file that leaves part of its look out: the default, not the reader's settings
+  const partly = readOlom(JSON.stringify({ format: 'olom', version: '1.2', style: { preset: 'screen', aromatic: 'dashed' }, atoms: [{ id: 1, element: 'C', x: 0, y: 0 }] })).doc;
+  assert.deepEqual(partly.style, { style: 'screen', atomColors: 'element', carbons: 'ends', aromatic: 'dashed', coordination: 'arrow' });
+});
+
+test('.olom: a file older than 1.2 never said its look: drawn as the reader\'s settings say, as it always was; written back as before', () => {
+  const old = readOlom(JSON.stringify({ format: 'olom', version: '1.0', style: { preset: 'acs', charges: 'circled' }, atoms: [{ id: 1, element: 'C', x: 0, y: 0 }] })).doc;
+  assert.deepEqual(old.style, { style: 'acs', charges: 'circled' });
+  const again = toOlom(old);
+  assert.equal(again.version, '1.0');
+  assert.deepEqual(again.style, { preset: 'acs', charges: 'circled' });
+  // (a drawing in the default look, its writer's settings otherwise: the look written, so that it reads back so)
+  const doc = emptyDoc();
+  addAtom(doc, 0, 0, 'O');
+  doc.style = { style: 'screen', carbons: 'ends' };
+  assert.deepEqual(toOlom(doc, { settings: { terminalCarbons: false } }).style, { preset: 'screen', carbons: 'ends' });
+  assert.equal(toOlom(doc).style, 'screen');
 });
