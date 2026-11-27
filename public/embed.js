@@ -15,7 +15,7 @@
 // auto), arrowcolor (curved arrows' colour, e.g. 1035a9), changedelay (ms after a change settles, 150 without) and the
 // drawing as smiles="…" or drawing="…" (a link's #d=…); height (px, 420 without); lang (olomol's words: en, cs, de).
 // Calls, each a promise: get('curvedArrows' | 'canonicalForms' | 'olom' | 'smiles' | 'inchi' | 'inchikeys' |
-// 'molfile' | 'svg' | 'png' | 'partsOn' | 'version'), get(what, drawing) (the same about another drawing, read on the
+// 'molfile' | 'svg' | 'png' | 'partsOn' | 'version' | 'scheme'), get(what, drawing) (the same about another drawing, read on the
 // side: an answer's, get('canonicalForms', answer)); set(drawing, { only, off, locked }),
 // setParts({ only, off }), lock(atomIds | 'all' | null), pick({ kinds, count, colour }), highlight(targets, colour or
 // null), showMessage(text, { kind, seconds }), readOnly(true | false), clear(), fit().
@@ -131,7 +131,8 @@
       });
     }
 
-    get(what, drawing, options) { return drawing === undefined ? this.call('get', what) : options === undefined ? this.call('get', what, drawing) : this.call('get', what, drawing, options); }
+    // (options without a drawing, get('scheme', undefined, { blanks }): about the one on screen, the options kept)
+    get(what, drawing, options) { return options !== undefined ? this.call('get', what, drawing ?? null, options) : drawing === undefined ? this.call('get', what) : this.call('get', what, drawing); }
     set(drawing, options = {}) { return this.call('set', drawing, options); }
     setParts(parts) { return this.call('setParts', parts); }
     lock(atomIds) { return this.call('lock', atomIds); }

@@ -14,7 +14,9 @@
 //     with the lone pairs and δ shown, formula, chiral, contains: get(what, drawing, { group: a drawing, atoms }), those
 //     atoms of it in the molecule, bonded so, their heteroatoms' H as there }), 'names' (each molecule's IUPAC name,
 //     checked: [{ atoms, name }], name null where there is none, with `why`), 'hydrogens' ({ atomId: its implicit H }), 'stereocentres' ([{ atom, label: R, S or ? }]), 'molfile', 'svg' (text), 'png' (a data: URL),
-//     'partsOn' (the parts switched on, features.js), 'version' ({ olomol, protocol }). (Their names before 0.6.0,
+//     'partsOn' (the parts switched on, features.js), 'version' ({ olomol, protocol }), 'scheme' (the reaction scheme
+//     as a directed graph: its places with their molecules and classes, alike places one class, each arrow's label;
+//     get('scheme', drawing, { blanks: atom ids students supply }); embed/scheme.js). (Their names before 0.6.0,
 //     arrows, canonical, inchikey and parts, still read.)
 //   get(what, drawing): the same about another drawing (the same kinds as set takes), read on the side; the one on
 //     screen untouched. For an answer key: get('canonicalForms', key.answer) is the answer's canonical form by this olomol.
@@ -51,6 +53,7 @@ import { arrowsOf } from './arrows.js';
 import { conformationsOf } from './conformations.js';
 import { isHighlight } from '../model/colour.js';
 import { atomClasses, canonicalForms, canonicalSmilesOf, moleculeFacts } from './canonical.js';
+import { schemeOf } from './scheme.js';
 import { sidesOf } from './sides.js';
 import { getRDKit } from '../io/rdkit.js';
 import { writeMolfile } from '../io/molfile.js';
@@ -58,7 +61,7 @@ import { electronsByAtom } from '../chem/valence.js';
 import { nameOf } from '../chem/naming.js';
 
 const VERSION = 1;
-const KINDS = ['curvedArrows', 'canonicalForms', 'olom', 'smiles', 'inchi', 'inchikeys', 'canonicalSmiles', 'molecules', 'names', 'hydrogens', 'stereocentres', 'atomClasses', 'conformations', 'selection', 'molfile', 'svg', 'png', 'partsOn', 'version'];
+const KINDS = ['curvedArrows', 'canonicalForms', 'scheme', 'olom', 'smiles', 'inchi', 'inchikeys', 'canonicalSmiles', 'molecules', 'names', 'hydrogens', 'stereocentres', 'atomClasses', 'conformations', 'selection', 'molfile', 'svg', 'png', 'partsOn', 'version'];
 // (the names used before 0.6.0, still read)
 const OLD_KINDS = { arrows: 'curvedArrows', canonical: 'canonicalForms', inchikey: 'inchikeys', parts: 'partsOn' };
 
@@ -178,13 +181,16 @@ export function startBridge(editor, { fit, opened: first = { opened: false, erro
   const calls = {
     // (with a drawing given: about that one, read on the side, the student's untouched: the answer key's answer worked
     // out by this olomol, the same way as the student's, so the two compare whatever olomol's version)
-    get: async (what, drawing, { group = null, atoms = null } = {}) => {
+    get: async (what, drawing, { group = null, atoms = null, blanks = [] } = {}) => {
       const { settings } = editor;
       void editor.scene; // (texts and arrows in their places)
       const doc = drawing === undefined || drawing === null ? editor.doc : await read(drawing);
       switch (OLD_KINDS[what] ?? what) {
         case 'curvedArrows': return arrowsOf(doc);
         case 'canonicalForms': return canonicalForms(doc, await getRDKit(), sidesOf(doc));
+        // (the reaction scheme as a graph: its places, alike or not, each arrow's label; blanks: the molecules students
+        // supply, left out of what makes places alike; embed/scheme.js)
+        case 'scheme': return schemeOf(doc, await getRDKit(), { blanks });
         case 'olom': return toOlom(doc, { settings, title: editor.title });
         case 'partsOn': return partsOn();
         case 'version': return { olomol: typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'dev', protocol: VERSION };

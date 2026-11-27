@@ -511,6 +511,16 @@ function withoutDrawnHs(lines, keep) {
   return { lines: out, at };
 }
 
+// These atoms' canonical SMILES (RDKit's, isomeric, hydrogens drawn out or not alike, labels told apart), '?' if RDKit
+// can't read them: a molecule of a scheme (scheme.js)
+export function smilesOfAtoms(doc, ids, RDKit) {
+  try {
+    return canonicalSmiles(RDKit, writeMolfile(doc, ids).molfile, { removeHs: true }) ?? '?';
+  } catch {
+    return '?';
+  }
+}
+
 // Each molecule's canonical SMILES (RDKit's, isomeric, hydrogens drawn out or not alike, labels told apart), in the
 // drawing's order: to compare molecules where bond orders and charges count (resonance forms), which InChIKeys don't tell apart
 export function canonicalSmilesOf(doc, RDKit) {

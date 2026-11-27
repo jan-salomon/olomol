@@ -255,12 +255,19 @@ test('moved by hand: a molecule snaps level with another, its arrow following st
   assert.ok(Math.abs(arrow.y2 - arrow.y1) < 1e-9, 'its arrow level');
 });
 
-test('a "+" in a scheme goes with the molecule nearest it (it broke the Align menu)', () => {
+test('a "+" in a scheme joins the molecules either side of it into one node, the plus with them (it broke the Align menu once)', () => {
   const doc = scheme([[0, 0], [4, 0], [10, 0]], [[1, 2]]);
   const plus = addPlus(doc, 2, 0.4);
   const graph = graphOf(doc, itemsOf(doc, buildScene(doc), new Set([...doc.atoms.keys(), ...doc.bonds.keys(), ...doc.arrows.keys(), plus.id])));
-  assert.equal(graph.nodes.length, 3);
+  assert.equal(graph.nodes.length, 2, 'the first two, A + B, one side');
   assert.equal(graph.nodes.filter((node) => node.members.some((m) => m.kind === 'plus')).length, 1);
+  assert.equal(graph.nodes.find((node) => node.members.some((m) => m.kind === 'plus')).molecules.length, 2);
+  // (a "+" by one molecule only: with it, as before)
+  const lone = scheme([[0, 0], [10, 0]], [[0, 1]]);
+  const alone = addPlus(lone, 4.2, 0.4);
+  const g = graphOf(lone, itemsOf(lone, buildScene(lone), new Set([...lone.atoms.keys(), ...lone.bonds.keys(), ...lone.arrows.keys(), alone.id])));
+  assert.equal(g.nodes.length, 2);
+  assert.equal(g.nodes.filter((node) => node.members.some((m) => m.kind === 'plus')).length, 1);
 });
 
 test('a forked arrow\'s second head near the mirror image of the first: snapped there (across the upright through its tail, or its stem set by hand)', async () => {

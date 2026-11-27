@@ -15,6 +15,7 @@ import { t } from '../i18n/i18n.js';
 import { arrowNeeds } from './needs.js';
 import { groupChain } from '../editor/grouping.js';
 import { attachLabels, attachRiders, centre, height, itemsOf, labelsOnOneLine, unionBox, width } from './items.js';
+import { sidesOf } from './plusSides.js';
 
 const GAP = 0.65; // between a molecule (its labels and charges too) and the end of an arrow
 const ARROW = 2; // an arrow's length at least (as one clicked in)
@@ -64,6 +65,19 @@ export function graphOf(doc, items, { bare = false } = {}) {
   // lookup didn't find; a node too, but in a layout only where a reaction arrow joins it: a caption stays out)
   for (const text of items.filter((item) => item.kind === 'text' && !item.rides && !item.isLabel && !nodes.some((node) => node.members.includes(item)))) {
     nodes.push({ item: text, molecules: [text], members: [text], group: null, text: true });
+  }
+  // (molecules a plus joins, A + B, one side of a reaction: one node, the plus with them; plusSides.js)
+  for (const side of sidesOf(items)) {
+    const joined = nodes.filter((node) => node.molecules.some((m) => side.items.includes(m)));
+    if (joined.length < 2) continue;
+    const [first, ...rest] = joined;
+    for (const node of rest) {
+      first.molecules.push(...node.molecules);
+      first.members.push(...node.members);
+      nodes.splice(nodes.indexOf(node), 1);
+    }
+    first.members.push(...side.pluses.filter((plus) => !first.members.includes(plus)));
+    first.text = first.text && rest.every((node) => node.text);
   }
   if (nodes.length < (bare ? 1 : 2)) return null;
   const boxOf = (node) => unionBox(node.members.map((m) => m.box()));
@@ -1242,7 +1256,8 @@ export const moveHandNode = (graph, k, to, scale) => moveHandNodes(graph, [k], k
 // Molecules `ks` of a hand graph moved together as `k` (one of them, the one taken) goes to `to`, from where the drag
 // began (`start`, handStart; none: from where they are), snapped level with another molecule of it, or under one, when
 // it comes within SNAP_PX (`scale` px per unit). Their arrows follow their edges (the line from molecule to molecule):
-// each as far along it and as far beside it as it was drawn, turned and stretched with it (a bent one as bent, its
+// each as far along it as it was drawn and, the only arrow between its two molecules, on it (several between the same
+// two: each as far beside it as it was), turned and stretched with it (a bent one as bent, its
 // side arcs and what is on it with it); one whose two molecules now stand level, or one under the other, straight
 // between them, for as long as they do. One not drawn along its edge (a Z row's break, pointing on at its row's end)
 // moves with the molecule at its tail; a forked one's tail and heads each with theirs. Returns the guides snapped to
@@ -1314,9 +1329,13 @@ export function moveHandNodes(graph, ks, k, to, scale, start = handStart(graph, 
       const u = [(B[0] - A[0]) / length, (B[1] - A[1]) / length];
       const u2 = [(B2[0] - A2[0]) / length2, (B2[1] - A2[1]) / length2];
       const [leave, reach] = [edgeOf(nodes[e.from], B2), edgeOf(nodes[e.to], A2)];
+      // (the only arrow between its two molecules: on the line between their middles, whatever moved them off it
+      // before, a side lined up by its plus, a molecule moved with the select tool; several between the same two,
+      // A → B and B → A drawn apart, each as far beside it as it was)
+      const alone = edges.filter((x) => (x.from === e.from && x.to === e.to) || (x.from === e.to && x.to === e.from)).length === 1;
       const keep = (point, from, to) => {
         const [rx, ry] = [point[0] - from[0], point[1] - from[1]];
-        const [t, s] = [rx * u[0] + ry * u[1], rx * -u[1] + ry * u[0]];
+        const [t, s] = [rx * u[0] + ry * u[1], alone ? 0 : rx * -u[1] + ry * u[0]];
         return [to[0] + u2[0] * t - u2[1] * s, to[1] + u2[1] * t + u2[0] * s];
       };
       let [p, q] = [keep([a.x1, a.y1], drawn.ends[0], leave), keep([a.x2, a.y2], drawn.ends[1], reach)];

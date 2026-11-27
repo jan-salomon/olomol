@@ -13,6 +13,7 @@ import { endOnBonds, plainNewmans } from '../chem/newman.js';
 import { withProjectionStereo } from '../chem/projections.js';
 import { collapseGroups, withGroupsDrawnOut } from '../editor/abbreviate.js';
 import { alignReadReaction } from '../arrange/align.js';
+import { reactionSides } from '../arrange/scheme.js';
 import { applyCdxmlHydrogens, attachmentPoints, isCdxml, prepareCdxml, takeCdxmlMarks } from './cdxml.js';
 import { bytesOf, drawingInPng, drawingInSvg, pngWithResolution } from './embedded.js';
 import { convert } from './indigo.js';
@@ -346,25 +347,8 @@ async function forKetcher(doc, ids) {
   return [out, { ids: drawn.ids, superatoms, projected, scale }];
 }
 
-// The molecules of the one reaction among these objects (oneReaction), by side: { reactants, agents, products },
-// each a list of atom ids (a molecule as drawn, a complex with its dative bonds whole). Those on the arrow are its
-// agents; the others are before or after it along it (a retrosynthesis, target ⇒ precursors, the other way round).
-export function reactionSides(doc, ids) {
-  const kept = (id) => !ids || ids.includes(id);
-  const arrow = [...doc.arrows.values()].find((a) => kept(a.id) && REACTION_ARROWS.includes(a.kind));
-  const length = Math.hypot(arrow.x2 - arrow.x1, arrow.y2 - arrow.y1) || 1;
-  const [ux, uy] = [(arrow.x2 - arrow.x1) / length, (arrow.y2 - arrow.y1) / length];
-  const sides = { reactants: [], agents: [], products: [] };
-  for (const members of fragments(doc)) {
-    const atoms = members.filter(kept).map((id) => doc.atoms.get(id));
-    if (!atoms.length) continue;
-    const [cx, cy] = ['x', 'y'].map((key) => (Math.min(...atoms.map((a) => a[key])) + Math.max(...atoms.map((a) => a[key]))) / 2);
-    const along = (cx - arrow.x1) * ux + (cy - arrow.y1) * uy;
-    const where = atoms.some((a) => a.arrow === arrow.id) || (along >= 0 && along <= length) ? 'agents' : (along < 0) !== (arrow.kind === 'retro') ? 'reactants' : 'products';
-    sides[where].push(...atoms.map((a) => a.id));
-  }
-  return sides;
-}
+// (reactionSides: arrange/scheme.js, from the scheme's graph; here for the exports below and for embed/sides.js's callers)
+export { reactionSides };
 
 // The drawing as other programs' formats hold it (a copy where it differs): arrows that are no reaction (or all
 // but one reaction's: oneReaction) left out, the molecules then alone; partial bonds (forming, breaking) left out,

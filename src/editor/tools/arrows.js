@@ -1,6 +1,7 @@
 // Reaction arrows with their side arcs, "+" signs and text.
 // (Part of the drawing tools: src/editor/tools.js puts them together.)
 import { addArrow, addPlus, emptyDoc } from '../../model/doc.js';
+import { lineUpAtPlus } from '../../arrange/plusSides.js';
 import { arrowFrame, textAlign } from '../../render/scene.js';
 import { FORK_KINDS, stemArrow, symmetricHead } from '../../render/fork.js';
 import { snapAngle } from '../build.js';
@@ -271,8 +272,10 @@ export const plus = {
   hover(ed, point) {
     floating(ed, point, 'plus', (doc) => addPlus(doc, 0, 0));
   },
+  // (put between two molecules, A + B: the three lined up on one line; next to one, the plus on its line)
   click(ed, g) {
-    ed.change((doc) => addPlus(doc, g.start[0], g.start[1]));
+    const scene = ed.scene;
+    ed.change((doc) => lineUpAtPlus(doc, scene, addPlus(doc, g.start[0], g.start[1]).id));
   },
 };
 

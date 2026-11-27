@@ -10,6 +10,7 @@ import { idsInPolygon, idsInRect } from '../hit.js';
 import { DEGREE, rectOf } from './shared.js';
 import { snapReach, symmetricPreview } from './arrows.js';
 import { turnOrbital } from './orbitals.js';
+import { plusGapTargets } from '../../arrange/plusSides.js';
 
 // --- select: click, shift-click, drag a box (or a lasso), move, rotate ---
 
@@ -596,13 +597,21 @@ function guidesOf(ed, g) {
     ...[...doc.arrows.values()].filter((a) => !moving.has(a.id) && a.kind !== 'dipole').map(arrowMiddle),
     ...[...doc.pluses.values()].filter((p) => !moving.has(p.id)).map((p) => [p.x, p.y]),
   ];
-  return others.length ? { from, others } : null;
+  // (a molecule next to a plus with a molecule on its other side: as far from the plus as that one, on its line)
+  const gaps = touched.length === 1 && g.hit?.kind !== 'arrow' && g.hit?.kind !== 'plus' ? plusGapTargets(doc, ed.scene, moving, from) : [];
+  return others.length || gaps.length ? { from, others, gaps } : null;
 }
 // The move (dx, dy) snapped: the taken molecule's middle level with another's, or under one, when within GUIDE_PX;
 // `set` given the move snapped. Returns the guides ([x1, y1, x2, y2]).
-function guide(ed, { from, others }, set, dx, dy) {
+function guide(ed, { from, others, gaps = [] }, set, dx, dy) {
   let [x, y] = [from[0] + dx, from[1] + dy];
   const near = (v, w) => Math.abs(v - w) * ed.view.scale < GUIDE_PX;
+  // (next to a plus: the same gap from it as the molecule on its other side, on that one's line; before the rest)
+  const gap = gaps.filter((t) => near(t.at[0], x) && near(t.at[1], y)).sort((p, q) => Math.hypot(p.at[0] - x, p.at[1] - y) - Math.hypot(q.at[0] - x, q.at[1] - y))[0];
+  if (gap) {
+    set([gap.at[0] - from[0], gap.at[1] - from[1]]);
+    return [gap.line];
+  }
   const sameX = others.filter((p) => near(p[0], x)).sort((p, q) => Math.abs(p[0] - x) - Math.abs(q[0] - x))[0];
   const sameY = others.filter((p) => near(p[1], y)).sort((p, q) => Math.abs(p[1] - y) - Math.abs(q[1] - y))[0];
   if (sameX) x = sameX[0];

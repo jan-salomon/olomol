@@ -96,6 +96,7 @@ with an error, and a drawing given with other colours is drawn without them.
 |---|---|
 | `get('curvedArrows')` | the curved arrows (below) |
 | `get('canonicalForms')` | the step as strings the same for every drawing of the same answer (below) |
+| `get('scheme', drawing, { blanks })` | the reaction scheme as a directed graph: `{ nodes, edges, canonical }`. A node is a place: a molecule, a side (`A + B`, molecules a "+" joins on its line) or a text standing for one: `{ atoms, texts, smiles: [canonical SMILES, one a molecule], names, class }`, places alike (the scheme maps one onto the other, every arrow's direction and label kept) in one `class`. An edge is an arrow, an equilibrium two: `{ arrow, kind, from, to, branch, back, agents, in, out, texts, textsIn, textsOut, lean }` (what is on it, what comes in and goes out on its side arcs). `canonical`: one string, the same however the scheme is laid out or its arrows were drawn. `blanks`: atom ids of the molecules students supply, left out of what makes places alike. Without a drawing, about the one on screen: `get('scheme', undefined, { blanks })` |
 | `get('olom')` | the whole drawing as an object: olomol's file format ([olom.md](olom.md)), with every atom's `id` |
 | `get('smiles')`, `get('inchi')`, `get('molfile')` | the structures, as text |
 | `get('inchikeys')` | the InChIKey of each molecule, one a line, in the drawing's order: to compare products molecule by molecule |
