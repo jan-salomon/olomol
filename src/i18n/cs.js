@@ -1797,4 +1797,6 @@ export default {
   "Side chains and rings: numbered from where each joins, with primes in the order the name cites them (1′, 1″, …), as its IUPAC name numbers them.": "Postranní řetězce a cykly: číslované od místa připojení, s čárkami v pořadí, v jakém je název uvádí (1′, 1″, …), tak jak je čísluje název podle IUPAC.",
   "Its name under it, kept up to date as the molecule changes": "Její název pod ni, aktualizovaný, jak se molekula mění",
   "A metal or another element outside B, C, N, O, P, S and the halogens goes in brackets: [Fe], [Na+].": "Kov nebo jiný prvek než B, C, N, O, P, S a halogeny patří do hranatých závorek: [Fe], [Na+].",
+  "Help: how to use it, the keyboard shortcuts (?)": "Nápověda: jak s ním pracovat, klávesové zkratky (?)",
+  "Pick a tool on the left: the line at the bottom says how to use it. Right-click a molecule, an arrow or the empty page for what you can do with it. Ctrl+Z undoes, Ctrl+Shift+Z redoes.": "Vyberte nástroj vlevo: řádek dole říká, jak s ním pracovat. Pravým tlačítkem na molekule, šipce nebo prázdné stránce uvidíte, co s nimi jde dělat. Ctrl+Z vrací zpět, Ctrl+Shift+Z znovu.",
 };

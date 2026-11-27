@@ -160,7 +160,7 @@ export const startingTool = () => [{ name: 'bond', order: 1, stereo: '' }, { nam
 
 const DIALOG_PARTS = { layout: 'redraw', turn3d: 'turn-in-3d', templates: 'templates', periodic: 'structure', embed: 'export' };
 // (olomol.org's own: its help, versions, reports; not in an embedded editor)
-const SITE_DIALOGS = new Set(['examples', 'keys', 'versions', 'report', 'style', 'embed']);
+const SITE_DIALOGS = new Set(['examples', 'versions', 'report', 'style', 'embed']);
 
 export const dialogAllowed = (name) => !(EMBEDDED && SITE_DIALOGS.has(name)) && allowed(DIALOG_PARTS[name]) && (name !== 'templates' || allowed('structure'));
 

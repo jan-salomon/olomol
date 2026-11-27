@@ -25,7 +25,7 @@ import Canvas from './Canvas.jsx';
 import DebugPanel from './DebugPanel.jsx';
 import { ContextMenu } from './ContextMenu.jsx';
 import { ShowBar, useShow } from './Show.jsx';
-import { NameDialog, PeriodicTable, QuestionDialog, Report, Shortcuts, StyleDialog, VersionsDialog } from './Dialogs.jsx';
+import { EmbedHelp, NameDialog, PeriodicTable, QuestionDialog, Report, Shortcuts, StyleDialog, VersionsDialog } from './Dialogs.jsx';
 import { EmbedDialog } from './EmbedDialog.jsx';
 import { loadRecent } from './history.js';
 import Inspector from './Inspector.jsx';
@@ -445,7 +445,7 @@ export default function App() {
       {!isReadOnly() && (!EMBEDDED || panelOpen) && <Inspector editor={editor} short={editor.debug} onTurn3D={() => setDialog('turn3d')} />}
       {!isReadOnly() && <ObjectsPanel editor={editor} />}
       {!EMBEDDED && <HelpButton onHelp={() => setDialog('examples')} />}
-      {EMBEDDED ? <EmbedMark /> : <VersionMark />}
+      {EMBEDDED ? <EmbedMark onHelp={isReadOnly() ? null : () => setDialog('help')} /> : <VersionMark />}
       {editor.debug && <DebugPanel editor={editor} />}
       {!EMBEDDED && isEmpty(editor.doc) && !editor.gesture && !editor.editing && !dialog && <EmptyExample editor={editor} dark={dark} />}
       <div className="messages">
@@ -473,6 +473,7 @@ export default function App() {
         }} />
       )}
       {dialog === 'keys' && <Shortcuts onClose={() => setDialog(null)} />}
+      {dialog === 'help' && <EmbedHelp onClose={() => setDialog(null)} onKeys={() => setDialog('keys')} />}
       {dialog === 'versions' && <VersionsDialog editor={editor} onClose={() => setDialog(null)} />}
       {dialog === 'style' && <StyleDialog editor={editor} onClose={() => setDialog(null)} />}
       {dialog === 'report' && <Report editor={editor} onClose={() => setDialog(null)} />}
@@ -485,7 +486,7 @@ export default function App() {
         <div className="tool-hint" aria-live="polite">
           {/* (one line: what the tool mostly does; all of it, and the kinds behind the button's corner, in the
               button's tooltip; the keys on the sheet, ?) */}
-          {mainHint(toolHint(editor.tool))}{!EMBEDDED && <> · <kbd>?</kbd> {t('all keys')}</>}
+          {mainHint(toolHint(editor.tool))}{!isReadOnly() && <> · <kbd>?</kbd> {t('all keys')}</>}
         </div>
       )}
     </>

@@ -1798,4 +1798,6 @@ export default {
   "Side chains and rings: numbered from where each joins, with primes in the order the name cites them (1′, 1″, …), as its IUPAC name numbers them.": "Seitenketten und -ringe: nummeriert von ihrer Verknüpfungsstelle aus, mit Strichen in der Reihenfolge, in der der Name sie nennt (1′, 1″, …), wie ihr IUPAC-Name sie nummeriert.",
   "Its name under it, kept up to date as the molecule changes": "Sein Name darunter, aktuell gehalten, wenn sich das Molekül ändert",
   "A metal or another element outside B, C, N, O, P, S and the halogens goes in brackets: [Fe], [Na+].": "Ein Metall oder ein anderes Element außer B, C, N, O, P, S und den Halogenen gehört in eckige Klammern: [Fe], [Na+].",
+  "Help: how to use it, the keyboard shortcuts (?)": "Hilfe: wie man es benutzt, die Tastenkürzel (?)",
+  "Pick a tool on the left: the line at the bottom says how to use it. Right-click a molecule, an arrow or the empty page for what you can do with it. Ctrl+Z undoes, Ctrl+Shift+Z redoes.": "Wählen Sie links ein Werkzeug: Die Zeile unten sagt, wie man es benutzt. Ein Rechtsklick auf ein Molekül, einen Pfeil oder die leere Seite zeigt, was man damit tun kann. Strg+Z macht rückgängig, Strg+Umschalt+Z wiederholt.",
 };

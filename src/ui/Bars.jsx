@@ -659,10 +659,14 @@ export function VersionMark() {
 
 // An embedded editor's corner (embed.html): olomol's name, a link to it, for the students to find it and the
 // teachers to cite it
-export function EmbedMark() {
+export function EmbedMark({ onHelp = null }) {
   return (
+    <>
+    {/* (help: a small ? beside it, not olomol.org's big button, in what may be a small frame) */}
+    {onHelp && <button type="button" className="embed-help-button" onClick={onHelp} title={t('Help: how to use it, the keyboard shortcuts (?)')} aria-label={t('Help')} data-testid="embed-help-button">?</button>}
     <a className="version-mark embed-mark" href="https://olomol.org/" target="_blank" rel="noopener" title={`${t('olomol: drawing chemical structures and mechanisms (opens olomol.org)')}\n${VERSION}`} data-testid="embed-mark">
       <img src="icons/icon.svg" alt="" width="14" height="14" />olomol {__APP_VERSION__}
     </a>
+    </>
   );
 }

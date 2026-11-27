@@ -7,7 +7,8 @@ import { isEmpty } from '../model/doc.js';
 import { t } from '../i18n/i18n.js';
 import { icons } from './icons.jsx';
 import { SHORTCUTS } from './keys.js';
-import { copyRows, CONTACT_ADDRESS, mailLink, REPORT_ADDRESS, reportRows } from './report.js';
+import { ABOUT_PAGE, copyRows, CONTACT_ADDRESS, DOCS, mailLink, REPORT_ADDRESS, reportRows } from './report.js';
+import { EMBEDDED } from '../features.js';
 import { readAny, svgOf } from '../io/files.js';
 import { shownTitle } from './tabs.js';
 import { applyStyle, clampPoints, fromPoints, LIMITS, POINTS, STYLE } from '../render/style.js';
@@ -159,11 +160,14 @@ export function Report({ editor, onClose }) {
   );
 }
 
+// (an embedded editor has no files and no tabs: their keys left out)
+const SITE_KEYS = () => [t('Ctrl+S, Ctrl+O'), t('Ctrl+Shift+S'), t('Ctrl+Tab, Ctrl+Shift+Tab'), t('` (left of 1), Shift+`')];
 export function Shortcuts({ onClose }) {
+  const site = EMBEDDED ? new Set(SITE_KEYS()) : new Set();
   return (
     <Dialog title={t('Keyboard shortcuts')} onClose={onClose}>
       <div className="body shortcuts">
-        {SHORTCUTS.map(([section, rows]) => (
+        {SHORTCUTS.map(([section, all]) => [section, all.filter(([keys]) => !site.has(keys))]).map(([section, rows]) => (
           <section key={section}>
             <h3>{section}</h3>
             <table>
@@ -173,6 +177,25 @@ export function Shortcuts({ onClose }) {
             </table>
           </section>
         ))}
+      </div>
+    </Dialog>
+  );
+}
+
+// Help in an embedded editor (? beside olomol's mark): a few words on finding one's way, the quick start and the
+// manual in a new tab, the keyboard shortcuts. Not olomol.org's help window: its examples would take the place of
+// the drawing the page gave, and its reports and versions are the site's.
+export function EmbedHelp({ onClose, onKeys }) {
+  return (
+    <Dialog title={t('Help')} onClose={onClose} width="min(480px, calc(100vw - 32px))">
+      <div className="body embed-help" data-testid="embed-help">
+        <p>{t('Pick a tool on the left: the line at the bottom says how to use it. Right-click a molecule, an arrow or the empty page for what you can do with it. Ctrl+Z undoes, Ctrl+Shift+Z redoes.')}</p>
+        <nav className="help-links">
+          <a className="btn" href={DOCS.quickStart} target="_blank" rel="noopener" title={t('PDF, a few pages')} data-testid="help-quick-start">{icons.external}<span className="label">{t('Quick start')}</span></a>
+          <a className="btn" href={DOCS.manual} target="_blank" rel="noopener" title={t('Every tool explained, on the web')} data-testid="help-manual">{icons.external}<span className="label">{t('Manual')}</span></a>
+          <button type="button" className="btn" onClick={onKeys} title="?" data-testid="help-keys">{icons.keyboard}<span className="label">{t('Keyboard shortcuts')}</span></button>
+          <a className="btn" href={ABOUT_PAGE} target="_blank" rel="noopener" title={t('About, credits and licences')} data-testid="help-about">{icons.info}<span className="label">{t('About')}</span></a>
+        </nav>
       </div>
     </Dialog>
   );

@@ -35,11 +35,20 @@ export default async function run() {
 
   // --- what is there ---
   check((await shown('.tabs')) === 0 && (await shown('.topright')) === 0 && (await shown('.help-button')) === 0 && (await shown('[data-testid=new-drawing], [data-testid=open], [data-testid=save]')) === 0,
-    'embedded: no tabs, no settings, no help, no New/Open/Save');
+    "embedded: no tabs, no settings, no olomol.org help window, no New/Open/Save");
   check(JSON.stringify(await railTools()) === JSON.stringify(['select', 'erase', 'charge', 'pairs', 'curve']), `the rail: only Select, Erase, charges, lone pairs, curved arrows (${await railTools()})`);
   check((await shown('.dock')) === 0 && (await shown('[data-testid=export], [data-testid=relayout], [data-testid=turn3d], [data-testid=align], [data-testid=projections]')) === 0,
     'no bottom bar (elements, rings, templates, search), no Export, Redraw, Turn in 3D, Align, projections');
   check((await page.getByTestId('embed-mark').getAttribute('href')) === 'https://olomol.org/', "olomol's mark, a link to olomol.org");
+  // help: a small ? beside the mark, with the quick start, the manual and the keys (without the site's own: save, tabs)
+  const mark = await page.getByTestId('embed-mark').textContent();
+  await page.getByTestId('embed-help-button').click();
+  const helpLinks = await page.locator('[data-testid=embed-help] .help-links').innerText().catch(() => '');
+  await page.getByTestId('help-keys').click();
+  const sheet = await page.locator('.shortcuts').innerText().catch(() => '');
+  await page.keyboard.press('Escape');
+  check(/olomol \S+/.test(mark) && /Quick start/.test(helpLinks) && /Manual/.test(helpLinks) && /Ctrl\+Z/.test(sheet) && !/Ctrl\+S, Ctrl\+O/.test(sheet) && !/Ctrl\+Tab/.test(sheet),
+    `help: ? beside the mark (${mark}), the quick start, manual and keys, without the site's files and tabs`);
   check((await state(() => [olomol.doc.atoms.size, olomol.doc.bonds.size, olomol.undoStack.length, olomol.tool.name])).join() === '7,5,0,curve',
     'the drawing from #smiles=: acetic acid and ethanol, nothing to undo, the curved-arrow tool (no bonds to draw)');
 

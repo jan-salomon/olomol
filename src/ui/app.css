@@ -1266,6 +1266,14 @@ body.showing .canvas { background-image: none !important; cursor: default !impor
 .embed-mark { flex-direction: row; align-items: center; gap: 5px; left: auto; right: 14px; bottom: 10px; text-decoration: none; color: var(--muted); }
 body:has(.dock) .embed-mark { bottom: 64px; }
 .embed-mark:hover { color: var(--accent); }
+/* an embedded editor's help: a small round ? over olomol's mark */
+.embed-help-button { position: fixed; right: 14px; bottom: 34px; z-index: 12; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%;
+  background: linear-gradient(135deg, #1035a9, #2e6fdb); color: white; font: 700 13px/1 var(--ui-font); cursor: pointer; box-shadow: 0 2px 6px var(--accent-glow); }
+.embed-help-button:hover { transform: scale(1.08); }
+body:has(.dock) .embed-help-button { bottom: 88px; }
+body.showing .embed-help-button { display: none; }
+.embed-help p { margin: 0 0 12px; line-height: 1.45; max-width: 46ch; }
+.embed-help .help-links { display: flex; flex-wrap: wrap; gap: 6px; }
 @media (max-width: 1259px), (max-height: 809px) { .version-mark.embed-mark { display: flex; } }
 /* an embedded editor, often low: the rail's buttons their size, the rail scrolling, above the bottom bar */
 :root[data-embed] .rail .btn { flex-shrink: 0; }
