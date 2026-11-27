@@ -15,6 +15,7 @@ import { language, t as translate } from '../i18n/i18n.js';
 import { allowed, EMBEDDED, toolAllowed } from '../features.js';
 import { copyLink, copyPicture, exportAs, newDrawing, openFile, printDrawing, saveFile, snapPressed } from './actions.js';
 import { ALIASES } from './aliases.js';
+import { nameAll, nameSelected } from './naming.js';
 import { icons } from './icons.jsx';
 import { AlignIcon, rowWidth } from './Menus.jsx';
 import { keyOf } from './keys.js';
@@ -40,7 +41,7 @@ function entry({ en, vars }, run, { key = null, icon = null, kind = 'action', to
 const ACTION_PARTS = {
   Redraw: 'redraw', 'Turn in 3D': 'turn-in-3d', 'Align reaction scheme': 'align-flip', 'Reaction scheme in rows': 'align-flip', 'Reaction network': 'align-flip', 'Arrange by hand': 'align-flip', 'Arrange in a grid': 'align-flip', 'Flip left–right': 'align-flip', 'Flip top–bottom': 'align-flip',
   'Horizontal / vertical': 'align-flip', 'One compound': 'structure', Separate: 'structure', Aromatize: 'structure', 'Kekulé': 'structure', Abbreviate: 'structure',
-  'Draw out': 'structure', 'Periodic table': 'structure', Templates: 'templates', 'Export {format}': 'export', 'Copy as picture': 'export', 'PDF / Print…': 'export',
+  'Draw out': 'structure', 'Periodic table': 'structure', Name: 'names', 'Name all': 'names', Templates: 'templates', 'Export {format}': 'export', 'Copy as picture': 'export', 'PDF / Print…': 'export',
 };
 const ALIGNING = /^(Align |Horizontally: |Vertically: )/;
 const SITE = new Set(['New drawing', 'Duplicate drawing', 'Open a file from this computer…', 'Save', 'Save as', 'Copy link', 'Show', 'Earlier versions of {name}', 'Help',
@@ -162,6 +163,8 @@ function all(editor, ui, { say, tool, opens, page, zoom }) {
       if (linked) keepApart(editor, atoms);
       else say(t('Select molecules made one compound to separate them again.'));
     }),
+    entry(t('Name'), () => nameSelected(editor), { icon: icons.name }),
+    entry(t('Name all'), () => nameAll(editor), { icon: icons.name }),
     entry(t('Aromatize'), () => aromatize(editor), { icon: icons.aromatic }),
     entry(t('Kekulé'), () => kekulize(editor), { icon: icons.benzene }),
     entry(t('Abbreviate'), () => {

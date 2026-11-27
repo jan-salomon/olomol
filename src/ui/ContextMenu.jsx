@@ -47,6 +47,7 @@ export function ContextMenu({ editor, ui, at, point, hit, onClose }) {
       allowed('export') && item('picture', t('Copy as picture'), icons.copy, () => copyPicture(editor), 'Ctrl+Shift+C'), item('paste', t('Paste'), icons.paste, paste, 'Ctrl+V'),
       item('delete', t('Delete'), icons.trash, () => editor.deleteSelection(), 'Del')],
     atoms.length ? [from('Redraw'), from('Turn in 3D')] : [],
+    atoms.length ? [from('Name')] : [],
     [from('Flip left–right'), from('Flip top–bottom'),
       // (a bond right-clicked: it horizontal or vertical, its molecule turning; again: a quarter further)
       // (the selection turning if the bond is in it, as with the snap tool; else its molecule)
@@ -58,6 +59,7 @@ export function ContextMenu({ editor, ui, at, point, hit, onClose }) {
   ] : [
     [item('paste', t('Paste'), icons.paste, paste, 'Ctrl+V'), from('Select all')],
     [from('Fit'), from('Back to 100%'), from('Show')],
+    editor.doc.atoms.size ? [from('Name all')] : [],
     [from('Duplicate drawing')], // (a copy in a new tab; with one drawing there are no tabs to right-click)
   ];
   // what was right-clicked is in a group: that group (the one round the group selected, if it is selected already)

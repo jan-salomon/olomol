@@ -13,6 +13,7 @@ Object.assign(globalThis, {
   __RDKIT_WASM_SIZE__: 0,
   __INDIGO_WASM_SIZE__: 0,
   __OCL_RESOURCES_SIZE__: 0,
+  __OPSIN_DATA_SIZE__: 0,
   __APP_VERSION__: 'node',
   __BUILD_DATE__: '',
   __RELEASE_DATE__: '',

@@ -92,6 +92,8 @@ export const ALIASES = {
   'Back to 100%': ['actual size', 'reset zoom', 'zoom', 'skutečná velikost', 'Originalgröße'],
   Fit: ['fit', 'whole', 'overview', 'zoom', 'celé', 'přehled', 'Übersicht', 'einpassen'],
   // the panel's (on the selection)
+  Name: ['IUPAC name', 'nomenclature', 'systematic name', 'název', 'pojmenovat', 'názvosloví', 'benennen', 'Nomenklatur', 'IUPAC-Name'],
+  'Name all': ['name everything', 'IUPAC names', 'pojmenovat vše', 'alle benennen'],
   'One compound': ['keep together', 'join', 'link', 'salt', 'combine', 'ion pair', 'držet pohromadě', 'spojit', 'sůl', 'zusammenhalten', 'verbinden', 'Salz'],
   'Separate': ['keep apart', 'split', 'separate compounds', 'rozdělit', 'trennen'],
   Aromatize: ['aromatic', 'circle', 'delocalize', 'aromatický', 'kroužek', 'aromatisch', 'Kreis'],

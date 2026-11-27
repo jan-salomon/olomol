@@ -139,7 +139,7 @@ export const SHORTCUTS = [
     [t('Ctrl+Z, Ctrl+Shift+Z'), t('undo, redo')],
     [t('Ctrl+C, Ctrl+X, Ctrl+V'), t('copy, cut, paste (also SMILES and molfiles)')],
     [t('Ctrl+Shift+C'), t('copy as a picture (PNG), for Word, PowerPoint, Docs')],
-    [t('Ctrl+A'), t('part of a molecule selected: all of it; again: with the molecules curved arrows join it to; again: its reaction row; again: everything')],
+    [t('Ctrl+A'), t('part of a molecule or its name selected: all of it; again: with the molecules curved arrows join it to; again: its reaction row; again: everything')],
     [t('Ctrl+D'), t('a copy of the selection, to put down with a click')],
     [t('Ctrl+G, Ctrl+Shift+G'), t('group the selection, take a group apart (one level)')],
     [t('Ctrl+click'), t('a group (again: the group round it); Ctrl+drag moves it')],

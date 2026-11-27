@@ -159,6 +159,7 @@ const LOADING = {
   RDKit: () => t('Loading the chemistry engine (RDKit)…'),
   Indigo: () => t('Loading the file converter (Indigo)…'),
   OpenChemLib: () => t('Loading the 3D engine (OpenChemLib)…'),
+  OPSIN: () => t('Loading the namer (Octet Draw, OPSIN)…'),
 };
 const percent = new Intl.NumberFormat(language, { style: 'percent' });
 
@@ -451,7 +452,15 @@ export default function App() {
         <Downloads />
         <XyzJob editor={editor} />
         {editor.notice && (
-          <div key={editor.notice.id} className={`glass notice ${editor.notice.kind}`} role="status">{editor.notice.text}</div>
+          <div key={editor.notice.id} className={`glass notice ${editor.notice.kind}${editor.notice.actions?.length ? ' with-actions' : ''}`} role="status" data-testid="notice">
+            <span className="notice-text">{editor.notice.text}</span>
+            {editor.notice.actions?.map(({ label, run }) => (
+              <button key={label} type="button" className="btn" onClick={() => {
+                editor.clearNotice();
+                run();
+              }}>{label}</button>
+            ))}
+          </div>
         )}
       </div>
       {dialog === 'layout' && <LayoutDialog editor={editor} onClose={() => setDialog(null)} />}

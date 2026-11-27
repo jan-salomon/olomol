@@ -12,7 +12,8 @@
 //     class }, alike atoms one class, stereo as drawn), 'conformations' (chairs' axial and equatorial groups, Newman
 //     projections' anti and gauche ones: embed/conformations.js), 'molecules' (each molecule: { atoms, smiles, lewis:
 //     with the lone pairs and δ shown, formula, chiral, contains: get(what, drawing, { group: a drawing, atoms }), those
-//     atoms of it in the molecule, bonded so, their heteroatoms' H as there }), 'hydrogens' ({ atomId: its implicit H }), 'stereocentres' ([{ atom, label: R, S or ? }]), 'molfile', 'svg' (text), 'png' (a data: URL),
+//     atoms of it in the molecule, bonded so, their heteroatoms' H as there }), 'names' (each molecule's IUPAC name,
+//     checked: [{ atoms, name }], name null where there is none, with `why`), 'hydrogens' ({ atomId: its implicit H }), 'stereocentres' ([{ atom, label: R, S or ? }]), 'molfile', 'svg' (text), 'png' (a data: URL),
 //     'partsOn' (the parts switched on, features.js), 'version' ({ olomol, protocol }). (Their names before 0.6.0,
 //     arrows, canonical, inchikey and parts, still read.)
 //   get(what, drawing): the same about another drawing (the same kinds as set takes), read on the side; the one on
@@ -54,9 +55,10 @@ import { sidesOf } from './sides.js';
 import { getRDKit } from '../io/rdkit.js';
 import { writeMolfile } from '../io/molfile.js';
 import { electronsByAtom } from '../chem/valence.js';
+import { nameOf } from '../chem/naming.js';
 
 const VERSION = 1;
-const KINDS = ['curvedArrows', 'canonicalForms', 'olom', 'smiles', 'inchi', 'inchikeys', 'canonicalSmiles', 'molecules', 'hydrogens', 'stereocentres', 'atomClasses', 'conformations', 'selection', 'molfile', 'svg', 'png', 'partsOn', 'version'];
+const KINDS = ['curvedArrows', 'canonicalForms', 'olom', 'smiles', 'inchi', 'inchikeys', 'canonicalSmiles', 'molecules', 'names', 'hydrogens', 'stereocentres', 'atomClasses', 'conformations', 'selection', 'molfile', 'svg', 'png', 'partsOn', 'version'];
 // (the names used before 0.6.0, still read)
 const OLD_KINDS = { arrows: 'curvedArrows', canonical: 'canonicalForms', inchikey: 'inchikeys', parts: 'partsOn' };
 
@@ -239,6 +241,15 @@ export function startBridge(editor, { fit, opened: first = { opened: false, erro
           const example = group && (await read(group));
           const query = example && { doc: example, ids: atoms ?? [...example.atoms.keys()] };
           return moleculeFacts(doc, await getRDKit(), query, (d, ids) => withGroupsDrawnOut(d, ids));
+        }
+        // (each molecule's IUPAC name, checked by OPSIN reading it back: { atoms, name } or { atoms, name: null, why })
+        case 'names': {
+          const all = [];
+          for (const members of fragments(doc)) {
+            const { name, why } = await nameOf(doc, members);
+            all.push(name ? { atoms: members, name } : { atoms: members, name: null, why });
+          }
+          return all;
         }
         // (atom id -> its class: the same for atoms alike, stereo as drawn; "click the most acidic H")
         case 'atomClasses': return Object.fromEntries(atomClasses(doc, await getRDKit()));

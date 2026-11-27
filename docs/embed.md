@@ -48,7 +48,8 @@ The parts:
 | `align-flip` | aligning and flipping |
 | `redraw` | Redraw |
 | `turn-in-3d` | Turn in 3D and 3D models |
-| `molecule-info` | information about molecules: formula, mass, names, identifiers, R/S |
+| `molecule-info` | information about molecules: formula, mass, identifiers, R/S |
+| `names` | IUPAC names: Name and Name all, and putting a name under a molecule (a name already under one stays and stays up to date). `get('names')` answers the page whatever is switched off |
 | `export` | export and copying as a picture |
 
 (Before 0.6.0 some had shorter names: `arrows`, `electrons`, `reactions`, `colours`, `import`, `pubchem`,
@@ -99,6 +100,7 @@ with an error, and a drawing given with other colours is drawn without them.
 | `get('smiles')`, `get('inchi')`, `get('molfile')` | the structures, as text |
 | `get('inchikeys')` | the InChIKey of each molecule, one a line, in the drawing's order: to compare products molecule by molecule |
 | `get('canonicalSmiles')` | each molecule's canonical SMILES, one a line, in the drawing's order: bond orders and charges count (resonance forms apart, which InChIKeys aren't) |
+| `get('names')` | each molecule's IUPAC name, in the drawing's order: `[{ atoms, name }]`, by atom ids (a salt made One compound is one molecule). A name is given only where OPSIN reads it back as the molecule drawn, stereo and charges included; elsewhere `name` is `null` and `why` says why: `'namer'` (the namer doesn't cover it yet), `'other'` and `'unread'` (its name didn't read back as it), `'label'`, `'radical'`, `'bond'`, `'failed'`. The first call downloads the namer and OPSIN (about 1.5 MB) |
 | `get('conformations')` | how the drawing shows its molecules in space: `{ chairs: [{ ring, groups: [{ atom, first, slot: 'axial' \| 'equatorial' }] }], newmans: [{ front, back, pairs: [{ front, back, dihedral, relation: 'anti' \| 'gauche' \| 'eclipsed' \| 'anticlinal' }] }] }`, by atom ids |
 | `get('molecules', drawing, { group })` | each molecule: `{ atoms, smiles, lewis, pairs, formula, chiral, contains }`: its canonical SMILES; the same with the lone pairs shown and δ+/δ− counted (`lewis`), with the lone pairs alone (`pairs`); its formula (`C4H10O`, `NO3-`); chiral (not its own mirror image as drawn; drawn flat, with a stereocentre); with `group` (a drawing of a few atoms), whether it has them bonded so. Abbreviations are drawn out first |
 | `get('atomClasses')` | `{ atomId: class }`: atoms alike have the same class (the three H of a methyl; stereo counts as drawn), to accept any of equivalent atoms |

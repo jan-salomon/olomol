@@ -4,7 +4,7 @@ import { defineConfig } from 'vite';
 
 export default defineConfig({
   logLevel: 'warn',
-  define: { 'process.env.NODE_ENV': '"production"', __APP_VERSION__: '"bench"', __BUILD_DATE__: '""', __RELEASE_DATE__: '""', __COMMIT__: '""', __RDKIT_WASM_SIZE__: 0, __INDIGO_WASM_SIZE__: 0, __OCL_RESOURCES_SIZE__: 0 },
+  define: { 'process.env.NODE_ENV': '"production"', __APP_VERSION__: '"bench"', __BUILD_DATE__: '""', __RELEASE_DATE__: '""', __COMMIT__: '""', __RDKIT_WASM_SIZE__: 0, __INDIGO_WASM_SIZE__: 0, __OCL_RESOURCES_SIZE__: 0, __OPSIN_DATA_SIZE__: 0 },
   build: {
     outDir: new URL('../report/', import.meta.url).pathname,
     emptyOutDir: false,

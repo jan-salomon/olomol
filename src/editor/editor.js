@@ -8,6 +8,7 @@ import { bondsByAtom, cloneDoc, completeDoc, deleteObjects, emptyDoc, getObject,
 import { bracketFits, buildScene, DEFAULT_SETTINGS, hiddenAtoms, keepDrawnCurves } from '../render/scene.js';
 import { applyStyle, defaultStyleOf, LOOK_DEFAULTS, lookOfSettings, lookSettings, styleOf } from '../render/style.js';
 import { fragments } from '../model/graph.js';
+import { cachedNumbering } from '../chem/numbering.js';
 import { hitTest } from './hit.js';
 import { TOOLS } from './tools.js';
 import { takeOff } from './tools/select.js';
@@ -114,6 +115,12 @@ export class Editor {
     this.shownTurns = new Map();
     this.shownTurnsVersion = 0;
     this.stereo = null; // R/S and E/Z labels, when shown: { atoms, bonds, version }
+    // names under molecules kept up to date (text.liveName, liveNames.js) that are hidden while their molecule has
+    // none: text id -> { text, drawingId }
+    this.hiddenNames = new Map();
+    // IUPAC numbers of fused, bridged and spiro systems, as their checked names number them (updateNumbers): { byAtom:
+    // atom id -> locant, version }
+    this.namedNumbers = null;
     this.title = newTitle(); // the drawing's name, for files
     this.nameRequest = null; // a save waiting for a file name: { name, ext, resolve }
     this.question = null; // a choice to make in a dialog: { title, text, choices: [{ id, label, primary }], resolve }
@@ -169,11 +176,11 @@ export class Editor {
     const stereo = this.stereo;
     this.applyDrawingStyle();
     const turned = this.showing && this.shownTurns.size;
-    const key = `${this.docVersion}|${this.debug}|${stereo?.version}|${this.styleKey}|${turned ? this.shownTurnsVersion : 0}`;
+    const key = `${this.docVersion}|${this.debug}|${stereo?.version}|${this.styleKey}|${turned ? this.shownTurnsVersion : 0}|${this.namedNumbers?.version}`;
     if (this.sceneCache?.key !== key) {
       const turns = turned ? (id) => this.shownTurns.get(`${this.drawingId}:${id}`) : null;
       const started = performance.now();
-      let scene = buildScene(this.doc, this.settings, { debug: this.debug, stereo, turns });
+      let scene = buildScene(this.doc, this.settings, { debug: this.debug, stereo, turns, namedNumbers: this.namedNumbers?.byAtom });
       // a reaction arrow as long as its side arcs need, or as drawn (then drawn again)
       if (scene.arrowFits.length) {
         for (const [id, ends, own] of scene.arrowFits) {
@@ -182,18 +189,18 @@ export class Editor {
           if (own === null) delete arrow.ownLength;
           else arrow.ownLength = own;
         }
-        scene = buildScene(this.doc, this.settings, { debug: this.debug, stereo, turns });
+        scene = buildScene(this.doc, this.settings, { debug: this.debug, stereo, turns, namedNumbers: this.namedNumbers?.byAtom });
       }
       // molecules on an arrow go where the arrow puts them, brackets made round atoms fit them (then drawn again)
       const fits = scene.arrowMoves.length ? [] : bracketFits(this.doc, scene);
       if (scene.arrowMoves.length || fits.length) {
         for (const { atoms, dx, dy } of scene.arrowMoves) moveObjects(this.doc, atoms, dx, dy);
         for (const [id, box] of fits) Object.assign(this.doc.brackets.get(id), box);
-        scene = buildScene(this.doc, this.settings, { debug: this.debug, stereo, turns });
+        scene = buildScene(this.doc, this.settings, { debug: this.debug, stereo, turns, namedNumbers: this.namedNumbers?.byAtom });
         const more = bracketFits(this.doc, scene); // (after a move along an arrow)
         if (more.length) {
           for (const [id, box] of more) Object.assign(this.doc.brackets.get(id), box);
-          scene = buildScene(this.doc, this.settings, { debug: this.debug, stereo, turns });
+          scene = buildScene(this.doc, this.settings, { debug: this.debug, stereo, turns, namedNumbers: this.namedNumbers?.byAtom });
         }
       }
       this.sceneCache = { key, scene, ms: performance.now() - started };
@@ -223,6 +230,44 @@ export class Editor {
         console.error('[stereo labels]', error);
       }
     }, 150);
+  }
+
+  // The names under molecules (text.liveName) named again a little after each change, if there are any
+  // (liveNames.js: the namer and OPSIN load only once a name is asked for)
+  updateNames() {
+    clearTimeout(this.namesTimer);
+    if (![...this.doc.texts.values()].some((text) => text.liveName) && ![...this.hiddenNames.values()].some((h) => h.drawingId === this.drawingId)) return;
+    this.namesTimer = setTimeout(() => {
+      import('./liveNames.js').then(({ refreshLiveNames }) => refreshLiveNames(this)).catch((error) => console.error('[names]', error));
+    }, 300);
+  }
+
+  // IUPAC numbering (atom.autoNumber) as the molecule's checked name numbers it (chem/naming.js, the namer and OPSIN
+  // loaded for it), a little after each change: fused, bridged and spiro systems, which chem/numbering.js leaves, and
+  // the substituents of every parent (scene.js takes what it needs)
+  updateNumbers() {
+    clearTimeout(this.numbersTimer);
+    if (![...this.doc.atoms.values()].some((a) => a.autoNumber)) return;
+    this.numbersTimer = setTimeout(async () => {
+      const version = this.docVersion;
+      const byAtom = bondsByAtom(this.doc);
+      const systems = fragments(this.doc, byAtom).filter((members) => members.some((id) => this.doc.atoms.get(id).autoNumber) && cachedNumbering(this.doc, members, byAtom).parent);
+      if (!systems.length) return;
+      const doc = cloneDoc(this.doc);
+      try {
+        const { nameLocants } = await import('../chem/naming.js');
+        const numbers = new Map();
+        for (const members of systems) for (const [id, locant] of (await nameLocants(doc, members)) ?? []) numbers.set(id, locant);
+        if (version !== this.docVersion) return;
+        const key = JSON.stringify([...numbers]);
+        if (key === this.namedNumbersKey) return;
+        this.namedNumbersKey = key;
+        this.namedNumbers = { byAtom: numbers, version: (this.namedNumbers?.version ?? 0) + 1 };
+        this.emit();
+      } catch (error) {
+        console.error('[numbers]', error);
+      }
+    }, 300);
   }
 
   // --- changing the document ---
@@ -332,6 +377,8 @@ export class Editor {
     }
     this.docVersion += 1;
     this.updateStereo();
+    this.updateNames();
+    this.updateNumbers();
     // (what has gone leaves the selection; a side arc, no kind of its own, stays while its arrow has it)
     const arcs = new Set([...this.doc.arrows.values()].flatMap((arrow) => (arrow.sides ?? []).map((arc) => arc.id)));
     for (const id of [...this.selection]) if (!kindOf(this.doc, id) && !arcs.has(id)) this.selection.delete(id);
@@ -489,6 +536,8 @@ export class Editor {
     this.checkpoint();
     this.doc = completeDoc(doc);
     this.selection.clear();
+    // (names hidden in the drawing before: theirs, not this one's, whose ids may be the same)
+    for (const [id, hidden] of this.hiddenNames) if (hidden.drawingId === this.drawingId) this.hiddenNames.delete(id);
     this.touched();
   }
 
@@ -526,9 +575,10 @@ export class Editor {
   }
 
   // A short message; it goes away after `duration` ms (Infinity: stays
-  // until the next one).
-  say(text, kind = 'info', duration = 3500) {
-    const notice = { text, kind, id: Math.random() };
+  // until the next one). `actions`: buttons in it, [{ label, run }] (a click
+  // runs one and closes the message).
+  say(text, kind = 'info', duration = 3500, actions = []) {
+    const notice = { text, kind, id: Math.random(), actions };
     this.notice = notice;
     this.emit();
     if (duration !== Infinity) {
@@ -725,6 +775,8 @@ export class Editor {
     if (!this.refuseChange(g.labels) && this.keepFischer()) {
       this.docVersion += 1;
       this.updateStereo();
+      this.updateNames();
+      this.updateNumbers();
     }
     this.hover = this.hitAt(point);
     this.emit();

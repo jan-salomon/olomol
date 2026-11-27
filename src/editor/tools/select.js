@@ -725,7 +725,10 @@ export function growSelection(ed) {
     return;
   }
   const grown = (ids) => [...ids].some((id) => !before.has(id));
-  const touched = new Set(ed.selectedAtoms());
+  // (a text on a molecule's anchor, its name or number, counts as its molecule: Ctrl+A on a name takes the molecule
+  // first, then on as from the molecule)
+  const anchors = [...before].map((id) => ed.doc.texts.get(id)?.anchor).filter((id) => id != null && ed.doc.atoms.has(id));
+  const touched = new Set([...ed.selectedAtoms(), ...anchors]);
   const whole = fragments(ed.doc).filter((members) => members.some((id) => touched.has(id))).flatMap((members) => moleculeIds(ed, members));
   if (grown(whole)) {
     ed.select([...before, ...whole]);

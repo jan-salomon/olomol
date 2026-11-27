@@ -48,7 +48,7 @@ export function ringsOf(doc, byAtom = bondsByAtom(doc)) {
   return lastRings.rings;
 }
 
-export function buildScene(doc, settingsGiven = DEFAULT_SETTINGS, { debug = false, stereo = null, turns = null } = {}) {
+export function buildScene(doc, settingsGiven = DEFAULT_SETTINGS, { debug = false, stereo = null, turns = null, namedNumbers = null } = {}) {
   // (molecules hidden behind their 3D model: drawn without them; the models read their colours from the whole drawing)
   const whole = doc;
   const hidden = hiddenAtoms(doc);
@@ -180,7 +180,21 @@ export function buildScene(doc, settingsGiven = DEFAULT_SETTINGS, { debug = fals
   const shownNumbers = new Map();
   frags.forEach((members, k) => {
     if (members.some((id) => doc.atoms.get(id).autoNumber)) {
-      const result = cachedNumbering(doc, members, byAtom);
+      let result = cachedNumbering(doc, members, byAtom);
+      // (a fused, bridged or spiro system, which numbering.js leaves: numbered as its checked IUPAC name numbers it,
+      // once the editor has that, namedNumbers: atom id -> locant)
+      const named = result.parent?.kind === 'system' && namedNumbers ? members.filter((id) => namedNumbers.has(id)) : [];
+      if (named.length) result = { ...result, numbers: new Map(named.map((id) => [id, namedNumbers.get(id)])), why: { parent: 'name', substituents: named.some((id) => /[′″‴]/.test(namedNumbers.get(id))) } };
+      // (another parent, numbered here: its substituents as the name numbers them, 1′ and on, where the name's parent
+      // is the same chain or ring)
+      else if (namedNumbers && result.numbers.size) {
+        const own = members.filter((id) => namedNumbers.has(id));
+        const parent = own.filter((id) => !/[′″‴]/.test(namedNumbers.get(id)));
+        const subs = own.filter((id) => /[′″‴]/.test(namedNumbers.get(id)) && !result.numbers.has(id));
+        if (subs.length && parent.length === result.numbers.size && parent.every((id) => result.numbers.has(id))) {
+          result = { ...result, numbers: new Map([...result.numbers, ...subs.map((id) => [id, namedNumbers.get(id)])]), why: { ...result.why, substituents: true } };
+        }
+      }
       numbering.set(k, result);
       for (const [id, n] of result.numbers) shownNumbers.set(id, n);
     } else {

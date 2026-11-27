@@ -1,4 +1,4 @@
-# The .olom file format, version 1.2
+# The .olom file format, version 1.3
 
 `.olom` is olomol's own file: a drawing of molecules, reactions and mechanisms as olomol holds it. It is JSON
 (UTF-8), so any program, script or language model can read and write it. The name: **O**lomol **L**ayout
@@ -60,7 +60,7 @@ olomol also opens KET (Ketcher's format, and olomol's own files before 0.5.0), a
 | key | | |
 |---|---|---|
 | `format` | required | always `"olom"`: how a file is recognised, whatever its name |
-| `version` | required | `"1.2"`, or the lowest version that holds what is in the file: a drawing without a 3D model and without a look of its own (below) is `"1.0"` |
+| `version` | required | `"1.3"`, or the lowest version that holds what is in the file: a drawing without a 3D model and without a look of its own (below) is `"1.0"` |
 | `app` | | what wrote it (`"olomol 0.5.0"`); informative only |
 | `title` | | the drawing's name |
 | `style` | | a preset by its name, `"screen"`, `"acs"`, `"rsc"` or `"slides"`; or a style of one's own, `{ "bond", "line", "bold", "hash", "margin", "label" (the bond length, the line, bold and wedge widths, the hash spacing, the margin round labels and the labels' size, all in points), "font": "sans" \| "serif" }`; with charges circled or lone pairs as bars, `"charges": "circled"` (⊕ ⊖; default `"plain"`) and `"lonePairs": "bars"` (Lewis; default `"dots"`) beside the sizes, and how much paler the back of a molecule drawn from 3D (and of a 3D model) is, `"depthCue"` from `0` (even) to `0.9` (default `0.55`); since 1.2 the rest of its look, `"atomColors": "element" \| "mono"`, `"carbons": "ends" \| "line" \| "all"` (CH₃ at chain ends, plain line ends, every carbon written; a molecule's own choice wins), `"aromatic": "circle" \| "dashed"`, `"coordination": "arrow" \| "line"` (the first of each the default, written when not, or when the writer's settings differ); in a 1.2 file what is left out of the look is the default, in an older one the reader's settings; a preset then as `{ "preset": "acs", … }`; none: the reader's style for new drawings |
@@ -145,6 +145,7 @@ molecule for the chemistry (a formula, a SMILES). `id`, `atoms` (`[a, b]`, requi
 | `font` | the style's | `"sans"` or `"serif"` |
 | `align` | left | `"left"`, `"center"`, `"right"` |
 | `onMolecule` | — | placed by a molecule: `{ "atom": id, "slot": "below" (default) \| "above" \| "left" \| "right", "drop", "order" }` |
+| `liveName` | false | (since 1.3, with `onMolecule`) the text is its molecule's IUPAC name, which olomol keeps up to date as the molecule changes (and hides while the molecule has none); `text` holds the name as last given. A reader that doesn't name molecules shows `text` as it is |
 | `onArrow` | — | conditions on a reaction arrow: `{ "arrow": id, "slot": "above" \| "below" \| "above-in" \| "above-out" \| "below-in" \| "below-out", "sign": "+" \| "-", "order" }` (the `-in` and `-out` slots: at the free end of a side arc, NADH and NAD⁺; `sign`: + or − in front, as of a molecule) |
 
 ## electronArrows

@@ -85,6 +85,27 @@ Telex and Roboto fonts and Boost's headers.
 |---|---|---|---|
 | [megane-rdkit](https://github.com/hodakamori/megane-rdkit) (RDKit 2026.03.6 compiled to WebAssembly with Boost headers, zlib, Eigen and the Emscripten runtime): 3D conformers and MMFF94s | 0.1.0 | BSD-3-Clause (wrapper, RDKit); BSL-1.0, zlib, MPL-2.0 (Eigen, source at https://gitlab.com/libeigen/eigen), MIT/NCSA | `megane-rdkit-LICENSE.txt`, `megane-rdkit-THIRD_PARTY.md`, `eigen-COPYING.MPL2.txt` |
 
+## Octet Draw's namer and OPSIN (names of molecules)
+
+Copied into olomol's source (`src/vendor/octet`, `src/vendor/opsin`) from
+[Octet Draw](https://github.com/SamChemMan/Octet-Draw) at commit `0b0818d`,
+and loaded only when a name is asked for. olomol's copy of Octet's
+`namer.ts` has seven changes of olomol's (listed in `src/vendor/octet/README.md`
+and at the top of the file); Octet's other files are unchanged. OPSIN is
+Octet's build of it, compiled from Java to JavaScript with TeaVM, with two
+ring names Octet adds to its data.
+
+| Component | Version | License | Files |
+|---|---|---|---|
+| [Octet Draw](https://github.com/SamChemMan/Octet-Draw)'s namer, Sam Ellis | commit `0b0818d` | Apache-2.0, with a NOTICE file | `octet-draw-LICENSE.txt`, `octet-draw-NOTICE.txt` |
+| [OPSIN](https://github.com/dan2097/opsin), Daniel Lowe | 2.8.0 | MIT | `opsin-NOTICES.txt` |
+| [dk.brics.automaton](https://www.brics.dk/automaton/), Anders Møller (in OPSIN; one class changed by Octet) | 1.12-4 | BSD-3-Clause | `opsin-NOTICES.txt` |
+| [TeaVM](https://teavm.org) class library and runtime | 0.16.0 | Apache-2.0 | `opsin-NOTICES.txt` |
+| Unicode character data (used by TeaVM) | | Unicode License v3 | `opsin-NOTICES.txt` |
+
+`opsin-NOTICES.txt` is Octet Draw's `src/vendor/opsin/NOTICES.txt`, which
+holds all four licences.
+
 ## Not certain
 
 - **Eigen in RDKit's file.** RDKit's build image installs Debian bookworm's

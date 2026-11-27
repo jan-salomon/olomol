@@ -11,7 +11,8 @@ import { withPart } from '../chem/partSearch.js';
 import { AMINO_ACID_CODES } from '../chem/searchParts.js';
 import { readAny, svgOf } from '../io/files.js';
 import { readMolfile } from '../io/molfile.js';
-import { cidOf, lookUp } from '../io/pubchem.js';
+import { cidOf } from '../io/pubchem.js';
+import { findByName, structureFromName } from '../chem/naming.js';
 import { getRDKit, orientedMolfile, smilesToMolfile } from '../io/rdkit.js';
 import { readSmiles } from '../io/readMol.js';
 import { splitStructures } from '../io/several.js';
@@ -150,7 +151,7 @@ async function manyStructures(parts, names) {
     let doc = null;
     try {
       const text = part.text;
-      const source = text.startsWith('InChI=') || (!cidOf(text) && await isSmiles(text)) ? text : names ? (await lookUp(text)).smiles : null;
+      const source = text.startsWith('InChI=') || (!cidOf(text) && await isSmiles(text)) ? text : names ? (await findByName(text)).smiles : null;
       if (source) doc = (await readAny(source)).doc;
     } catch {
       doc = null;
@@ -191,6 +192,23 @@ export function useLookup(query, onDoc, settings) {
   const [error, setError] = useState('');
   const [preview, setPreview] = useState(null);
   const inchi = text.startsWith('InChI=');
+  // a name read by OPSIN as it is typed (a moment after it stops): { text, smiles (null: not read) }. Not a SMILES,
+  // an InChI or a PubChem number; OPSIN loads the first time (about 1.5 MB)
+  const [named, setNamed] = useState(null);
+  const maybeName = Boolean(text) && !inchi && !cidOf(text) && !looksLikeSmiles(text) && /[a-z]{3}/i.test(text) && allowed('structures-from-names');
+  useEffect(() => {
+    if (!maybeName) return undefined;
+    let current = true;
+    const timer = setTimeout(async () => {
+      const smiles = await structureFromName(text);
+      if (current) setNamed({ text, smiles });
+    }, 250);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [text, maybeName]);
+  const nameRead = !smiles && maybeName && named?.text === text ? named.smiles : null;
   useEffect(() => {
     let current = true;
     setError('');
@@ -211,16 +229,18 @@ export function useLookup(query, onDoc, settings) {
       current = false;
     };
   }, [text, inchi]);
-  // the picture follows the typing (a moment after it stops); an unreadable text keeps the last one
+  // the picture follows the typing (a moment after it stops); an unreadable text keeps the last one (a name: the
+  // structure OPSIN reads it as)
+  const shown = inchi || smiles ? text : nameRead;
   useEffect(() => {
-    if (!text || !(inchi || smiles)) {
+    if (!text || !shown) {
       if (!text) setPreview(null);
       return undefined;
     }
     let current = true;
     const timer = setTimeout(async () => {
       try {
-        const { doc } = await readAny(text);
+        const { doc } = await readAny(shown);
         if (current) setPreview({ text, src: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgOf(doc, settings, { scale: 26 }))}` });
       } catch {
         // half typed
@@ -230,7 +250,7 @@ export function useLookup(query, onDoc, settings) {
       current = false;
       clearTimeout(timer);
     };
-  }, [text, inchi, smiles, settings]);
+  }, [text, shown, settings]);
   const run = async (job) => {
     setBusy(true);
     setError('');
@@ -252,11 +272,14 @@ export function useLookup(query, onDoc, settings) {
     if (await isSmiles(text)) return draw();
     if (meantAsSmiles) return null; // a SMILES with a mistake: what is wrong is shown
     if (!allowed('structures-from-names')) return setError(refusal('structures-from-names'));
+    // (a name OPSIN reads: drawn from that, here; else PubChem)
     return run(async () => {
-      const found = await lookUp(text);
+      const found = await findByName(text);
       return { title: found.title, source: found.smiles };
     });
   };
+  // the structure OPSIN read the name as, drawn (nothing sent anywhere)
+  const drawName = () => run(async () => ({ title: text, source: nameRead }));
   // (several, `;` or arrows between them: all of them in a row, splitStructures)
   const parts = splitStructures(text);
   if (parts) {
@@ -287,6 +310,7 @@ export function useLookup(query, onDoc, settings) {
   if (text && (inchi || smiles) && allowed('structures-from-text')) actions.push({ key: 'draw', label: inchi ? t('Draw this InChI') : t('Draw this SMILES'), icon: icons.templates, testId: 'draw-identifier', run: () => draw() });
   const fix = !smiles && meantAsSmiles ? problem?.fixed : null;
   if (fix && allowed('structures-from-text')) actions.push({ key: 'fix', label: t('Draw {smiles} instead', { smiles: fix }), icon: icons.templates, testId: 'draw-fixed', run: () => draw(fix) });
+  if (nameRead) actions.push({ key: 'name', label: t('Draw {name}', { name: text }), icon: icons.templates, testId: 'draw-name', run: drawName, title: t('Read from its name here, by OPSIN: nothing is sent anywhere') });
   if (text && !inchi && !smiles && !meantAsSmiles && allowed('structures-from-names')) {
     const label = busy ? t('Looking up…') : cid ? t('Look up CID {cid} on PubChem', { cid }) : t('Look up “{name}” on PubChem', { name: text });
     actions.push({ key: 'pubchem', label, icon: icons.search, testId: 'pubchem', run: ask });
@@ -296,11 +320,11 @@ export function useLookup(query, onDoc, settings) {
     actions.push({ key: 'page', label: t('PubChem page'), icon: icons.external, testId: 'pubchem-open',
       title: t('Open its page on PubChem (this sends what you typed there)'), href: pubchemLink(by) });
   }
-  const submit = () => (!text || busy ? null : inchi ? draw() : fix ? draw(fix) : ask());
+  const submit = () => (!text || busy ? null : inchi ? draw() : fix ? draw(fix) : nameRead ? drawName() : ask());
   // the last picture, faint while the text is not (yet) what it shows
   return {
-    text, inchi, smiles, actions, submit, busy, error, problem: !smiles && meantAsSmiles ? problem : null,
-    preview: preview && { ...preview, stale: preview.text !== text || !(inchi || smiles) },
+    text, inchi, smiles, named: Boolean(nameRead), actions, submit, busy, error, problem: !smiles && meantAsSmiles ? problem : null,
+    preview: preview && { ...preview, stale: preview.text !== text || !shown },
   };
 }
 

@@ -14,6 +14,7 @@ import { matchScore, plain, ranked } from '../editor/match.js';
 import { cidOf } from '../io/pubchem.js';
 import { looksLikeSmiles } from '../io/smiles.js';
 import { language, t } from '../i18n/i18n.js';
+import { EMBEDDED } from '../features.js';
 import { openLink, openRecent } from './actions.js';
 import { olomolLink, structuresIn } from '../io/link.js';
 import { commands } from './commands.jsx';
@@ -23,7 +24,32 @@ import { allTemplates, picture, pickTemplate, placeFound, splitStructures, templ
 import { LABEL_NAMES } from '../chem/labels.js';
 
 const MOST = { templates: 6, actions: 8, files: 4, containing: 24 };
-const PANEL_WIDTH = 580; // px, at most
+
+// What was typed and done before, the last first, as a command line keeps it: ↑ in the empty field brings it back.
+// Kept in the browser (not in an embedded editor, which keeps nothing: features.js)
+const HISTORY_KEY = 'olomol-search-history';
+const HISTORY_SIZE = 50;
+let history = null;
+function pastSearches() {
+  if (!history) {
+    try {
+      history = EMBEDDED ? [] : JSON.parse(localStorage.getItem(HISTORY_KEY) ?? '[]').filter((entry) => typeof entry === 'string');
+    } catch {
+      history = [];
+    }
+  }
+  return history;
+}
+function remember(text) {
+  if (!text) return;
+  history = [text, ...pastSearches().filter((entry) => entry !== text)].slice(0, HISTORY_SIZE);
+  try {
+    if (!EMBEDDED) localStorage.setItem(HISTORY_KEY, JSON.stringify(history));
+  } catch {
+    // (private window: kept for this visit only)
+  }
+}
+const PANEL_WIDTH = 660; // px, at most
 // small words, in the three languages, that a two-letter search doesn't find an action by
 const SMALL_WORDS = new Set(['as', 'at', 'by', 'in', 'of', 'on', 'or', 'to', 'an', 'do', 'na', 've', 'ze', 'se', 'im', 'zu', 'am', 'um']);
 // an element's name in the interface's language (English where it has none of its own)
@@ -36,10 +62,12 @@ export function SearchBar({ editor, ui, field }) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const [chosen, setChosen] = useState(false); // ↑ or ↓ pressed: Enter does what is highlighted
+  const [back, setBack] = useState(null); // going through what was typed before (↑, ↓): its place in it
   const list = useRef(null);
   const text = query.trim();
   const done = () => {
     setQuery('');
+    setBack(null);
     setOpen(false);
     setActive(0);
     setChosen(false);
@@ -69,7 +97,8 @@ export function SearchBar({ editor, ui, field }) {
   // word: aspirin's "as", "asp" are aromatic arsenic to a SMILES reader, but a name to whoever types them)
   const word = /^[a-z]+$/.test(text);
   // (several at once, `;` or arrows between: those first too)
-  const structureFirst = part === null && !link && Boolean(text) && (text.startsWith('InChI=') || Boolean(cidOf(text)) || Boolean(splitStructures(text)) || (!word && (lookup.smiles || looksLikeSmiles(text))));
+  // (a name OPSIN reads: first too, unless it is one plain word, which may be a template's, an element's or an action's: ethanol, iron)
+  const structureFirst = part === null && !link && Boolean(text) && (text.startsWith('InChI=') || Boolean(cidOf(text)) || Boolean(splitStructures(text)) || (!word && (lookup.smiles || lookup.named || looksLikeSmiles(text))));
 
   // what the text can mean, in sections: [{ key, section, label, hint, icon, picture, run, href, testId }]
   const rows = useMemo(() => {
@@ -143,6 +172,7 @@ export function SearchBar({ editor, ui, field }) {
 
   const run = (row) => {
     if (!row) return;
+    remember(text);
     if (row.href) {
       window.open(row.href, '_blank', 'noopener');
       done();
@@ -154,6 +184,7 @@ export function SearchBar({ editor, ui, field }) {
     }
   };
   const enter = () => {
+    remember(text);
     // a SMILES, InChI or CID: drawn or looked up (also before its check is in), unless another row was chosen
     if (structureFirst && !chosen) lookup.submit();
     else if (rows.length) run(rows[active]);
@@ -161,6 +192,16 @@ export function SearchBar({ editor, ui, field }) {
   };
   const onKeyDown = (e) => {
     e.stopPropagation(); // (the keys are the field's, not the drawing's)
+    // what was typed before: ↑ in the empty field, the one before that, ↓ back towards the empty field
+    const past = pastSearches();
+    if ((e.key === 'ArrowUp' && (!query || back !== null) && past.length) || (e.key === 'ArrowDown' && back !== null)) {
+      e.preventDefault();
+      const next = e.key === 'ArrowUp' ? Math.min((back ?? -1) + 1, past.length - 1) : back - 1;
+      setBack(next < 0 ? null : next);
+      setQuery(next < 0 ? '' : past[next]);
+      setOpen(true);
+      return;
+    }
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       if (!rows.length) return;
@@ -172,6 +213,7 @@ export function SearchBar({ editor, ui, field }) {
       enter();
     } else if (e.key === 'Escape') {
       e.preventDefault();
+      setBack(null);
       if (query) setQuery('');
       else done();
     }
@@ -220,10 +262,11 @@ export function SearchBar({ editor, ui, field }) {
       {icons.search}
       <input ref={field} className="search-field" type="search" value={query} spellCheck={false} autoComplete="off"
         placeholder={t('Name, SMILES or action…')}
-        title={`${t('Type a name, SMILES or InChI to draw it, or what you want to do: ring flip, export SVG, Newman.')} (/)\n\n${t('aspirin, CC(=O)Oc1ccccc1C(=O)O, InChI=1S/…, CID 2244')}\n${t('A name, SMILES or InChI; ?S, ?oh, ?ester, ?C=O: the templates with that element or group in them')}\n\n${t('SMILES and InChI are drawn here, in your browser. Names and PubChem numbers (CID 2244) are looked up on PubChem (pubchem.ncbi.nlm.nih.gov), and so is whatever you open the PubChem page of: only what you typed is sent, never your drawing. Ctrl+V on the canvas pastes a SMILES, InChI or molfile straight in.')}${language !== 'en' ? ` ${t('PubChem knows names in English only.')}` : ''}`}
+        title={`${t('Type a name, SMILES or InChI to draw it, or what you want to do: ring flip, export SVG, Newman.')} (/)\n\n${t('aspirin, CC(=O)Oc1ccccc1C(=O)O, InChI=1S/…, CID 2244')}\n${t('A name, SMILES or InChI; ?S, ?oh, ?ester, ?C=O: the templates with that element or group in them')}\n\n${t("SMILES, InChI and systematic names are drawn here, in your browser (names read by OPSIN). Names it doesn't know (aspirin) and PubChem numbers (CID 2244) are looked up on PubChem (pubchem.ncbi.nlm.nih.gov), and so is whatever you open the PubChem page of: only what you typed is sent, never your drawing. Ctrl+V on the canvas pastes a SMILES, InChI or molfile straight in.")}${language !== 'en' ? ` ${t('PubChem knows names in English only.')}` : ''}`}
         aria-label={t('Name, SMILES or action…')} data-testid="from-name-field"
         onChange={(e) => {
           setQuery(e.target.value);
+          setBack(null);
           setOpen(true);
         }}
         onFocus={() => setOpen(true)}
@@ -237,7 +280,7 @@ export function SearchBar({ editor, ui, field }) {
             {blocks(0, split).map(block)}
             {text && lookup.problem && <p className="small error-text search-note" data-testid="smiles-problem">{lookup.problem.message}</p>}
             {text && lookup.error && <p className="small error-text search-note">{lookup.error}</p>}
-            {text && structureFirst && lookup.preview && (
+            {text && (structureFirst || lookup.named) && lookup.preview && (
               <div className="search-preview">
                 <img src={lookup.preview.src} alt={lookup.text} className={lookup.preview.stale ? 'stale' : ''} data-testid="smiles-preview" />
               </div>

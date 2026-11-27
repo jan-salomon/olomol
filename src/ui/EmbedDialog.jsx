@@ -30,7 +30,7 @@ const GROUPS = [
   ]],
   [() => t('Mechanisms'), [['curved-arrows', () => t('Curved arrows')], ['orbitals', () => t('Orbitals')]]],
   [() => t('Arranging and 3D'), [['chairs-projections', () => t('Chairs and projections')], ['align-flip', () => t('Align and flip')], ['redraw', () => t('Redraw')], ['turn-in-3d', () => t('Turn in 3D')]]],
-  [() => t('Information and export'), [['molecule-info', () => t('Molecule info')], ['export', () => t('Export')]]],
+  [() => t('Information and export'), [['molecule-info', () => t('Molecule info')], ['names', () => t('Names')], ['export', () => t('Export')]]],
 ];
 // the usual choices: the parts each switches on (PubChem aside), and whether PubChem is on with it; Only to look
 // at: none, ?readonly

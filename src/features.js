@@ -33,7 +33,8 @@ export const FEATURES = {
   'align-flip': () => t('aligning and flipping'),
   redraw: () => t('Redraw'),
   'turn-in-3d': () => t('Turn in 3D and 3D models'),
-  'molecule-info': () => t('information about molecules (formula, mass, names, identifiers, R/S)'),
+  'molecule-info': () => t('information about molecules (formula, mass, identifiers, R/S)'),
+  names: () => t('IUPAC names of molecules (Name, names under molecules)'),
   export: () => t('export and copying as a picture'),
 };
 

@@ -263,6 +263,12 @@ export function AlignMenu({ editor, anchor, onClose }) {
     how();
     byHand(schemeIds(editor) ?? ids);
   };
+  // (a number typed in the grid's fields: Enter arranges the grid, as the button beside them)
+  const gridOnEnter = (e) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    run('grid');
+  };
   const inRows = (count = rows, zRows = z) => layOut(() => {
     rowsChoice.rows = Number(count) > 0 ? Math.round(Number(count)) : 0;
     rowsChoice.z = zRows;
@@ -327,10 +333,10 @@ export function AlignMenu({ editor, anchor, onClose }) {
       <div className="title">{t('Grid')}</div>
       <div className="row" style={{ padding: '0 6px 4px' }}>
         <span className="small">{t('Columns')}</span>
-        <input className="field" type="number" min="1" placeholder={t('auto')} value={columns} onChange={(e) => setColumns(e.target.value)} />
+        <input className="field" type="number" min="1" placeholder={t('auto')} value={columns} onChange={(e) => setColumns(e.target.value)} onKeyDown={gridOnEnter} data-testid="grid-columns" />
         <span className="small" title={t('Space between the cells, in bond lengths')}>{t('Gap')}</span>
         <input className="field" type="number" min="0" step="0.25" placeholder={String(GRID_GAP)} value={gap} onChange={(e) => setGap(e.target.value)}
-          title={t('Space between the cells, in bond lengths')} data-testid="grid-gap" />
+          title={t('Space between the cells, in bond lengths')} data-testid="grid-gap" onKeyDown={gridOnEnter} />
         <button type="button" className="btn" title={t('Arrange in a grid')} aria-label={t('Arrange in a grid')} onClick={() => run('grid')}><AlignIcon action="grid" /></button>
       </div>
     </Popover>

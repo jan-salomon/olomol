@@ -64,7 +64,7 @@ test('.olom: recognised by its content, with its version', () => {
   assert.ok(!isOlom('{"root":{"nodes":[]}}'));
   // (the lowest version that holds it: a drawing without a 3D model is 1.0; this olomol writes up to VERSION)
   assert.equal(JSON.parse(text).version, '1.0');
-  assert.equal(VERSION, '1.2');
+  assert.equal(VERSION, '1.3');
 });
 
 test('.olom: a forked reaction arrow (several products) kept with its branches, the file 1.2', () => {

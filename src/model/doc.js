@@ -69,7 +69,9 @@
 //        (conditions), slot 'above' | 'below', arrowSign ('+' | '−' in front
 //        of it, as of a molecule: − AlCl₃); order: its place in the stack
 //        on its anchor or arrow, from the molecule or arrow out; align:
-//        'left' | 'center' | 'right' for its lines, or none (see textAlign)
+//        'left' | 'center' | 'right' for its lines, or none (see textAlign);
+//        liveName: true on a molecule's anchor: its molecule's IUPAC name, kept
+//        up to date (editor/liveNames.js)
 // model: { id, x, y (its middle on the page), size (a bond's length in it, in the drawing's bond lengths), rotation
 //        (3×3: how it is turned), atoms (the drawing's atoms it was built from, in its order: its first
 //        model.drawn), model ({ elements, points (3D, a bond 1 long, round their middle), bonds: [[a, b, order,

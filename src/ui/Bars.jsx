@@ -661,8 +661,8 @@ export function VersionMark() {
 // teachers to cite it
 export function EmbedMark() {
   return (
-    <a className="version-mark embed-mark" href="https://olomol.org/" target="_blank" rel="noopener" title={t('olomol: drawing chemical structures and mechanisms (opens olomol.org)')} data-testid="embed-mark">
-      <img src="icons/icon.svg" alt="" width="14" height="14" />olomol
+    <a className="version-mark embed-mark" href="https://olomol.org/" target="_blank" rel="noopener" title={`${t('olomol: drawing chemical structures and mechanisms (opens olomol.org)')}\n${VERSION}`} data-testid="embed-mark">
+      <img src="icons/icon.svg" alt="" width="14" height="14" />olomol {__APP_VERSION__}
     </a>
   );
 }

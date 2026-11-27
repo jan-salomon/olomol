@@ -71,6 +71,7 @@ export default defineConfig({
     __RDKIT_WASM_SIZE__: size('@rdkit/rdkit/dist/RDKit_minimal.wasm'),
     __INDIGO_WASM_SIZE__: size('indigo-ketcher/indigo-ketcher-norender-1.46.0.wasm'),
     __OCL_RESOURCES_SIZE__: size('openchemlib/dist/resources.json'),
+    __OPSIN_DATA_SIZE__: statSync(new URL('src/vendor/opsin/opsin-data.bin', import.meta.url)).size,
     __APP_VERSION__: JSON.stringify(version),
     __BUILD_DATE__: JSON.stringify(new Date().toISOString().slice(0, 10)),
     __RELEASE_DATE__: JSON.stringify(releaseDate()),

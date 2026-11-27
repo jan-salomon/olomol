@@ -160,6 +160,7 @@ export function toKet(doc, { ids = null, settings = DEFAULT_SETTINGS, pictures =
       olomol: {
         text: text.text, x: f(at[0]), y: f(-at[1]), ...(text.color && { color: text.color }), ...(text.bold && { bold: true }), ...(text.align && { align: text.align }),
         ...(text.size > 0 && text.size !== 1 && { size: f(text.size) }), ...(['sans', 'serif'].includes(text.family) && { family: text.family }),
+        ...(text.liveName && where.has(text.anchor) && { liveName: true }),
         ...(where.has(text.anchor) && { anchor: { mol: where.get(text.anchor)[0], atom: where.get(text.anchor)[1] }, ...(text.slot && text.slot !== 'below' && { slot: text.slot }), ...(text.drop && { drop: f(text.drop) }) }),
         ...(arrowIndex.has(text.arrow) && { arrow: arrowIndex.get(text.arrow), slot: slotOnArrow(text.slot), ...(text.arrowSign && { arrowSign: text.arrowSign }) }),
         ...((where.has(text.anchor) || arrowIndex.has(text.arrow)) && Number.isInteger(text.order) && { order: text.order }),
@@ -485,7 +486,7 @@ export function readKet(input, doc = emptyDoc(), [dx, dy] = [0, 0], { valences =
       plusIds.push(ids.at(-1));
     } else if (node.type === 'text') {
       if (node.olomol) {
-        const { anchor, bold, slot, drop, arrow, align, size, family, arrowSign } = node.olomol;
+        const { anchor, bold, slot, drop, arrow, align, size, family, arrowSign, liveName } = node.olomol;
         const order = node.olomol.order ?? node.olomol.arrowOrder; // (arrowOrder: drafts of 2026-10-28)
         const anchorId = anchor && atomIds[anchor.mol]?.[anchor.atom];
         const anchored = anchorId !== undefined && anchorId !== null;
@@ -493,7 +494,7 @@ export function readKet(input, doc = emptyDoc(), [dx, dy] = [0, 0], { valences =
         ids.push(addText(doc, node.olomol.x + dx, -node.olomol.y + dy, older(node.olomol.text), {
           color: node.olomol.color ?? null, ...(bold && { bold: true }), ...(['left', 'center', 'right'].includes(align) && { align }),
           ...(size > 0 && size !== 1 && { size: Math.min(8, Math.max(0.2, size)) }), ...(['sans', 'serif'].includes(family) && { family }),
-          ...(anchored && { anchor: anchorId, ...(['above', 'left', 'right'].includes(slot) && { slot }), ...(drop > 0 && { drop }) }),
+          ...(anchored && { anchor: anchorId, ...(['above', 'left', 'right'].includes(slot) && { slot }), ...(drop > 0 && { drop }), ...(liveName === true && { liveName: true }) }),
           ...(!anchored && arrowId !== undefined && { arrow: arrowId, slot: slotOnArrow(slot), ...(['+', '−'].includes(arrowSign) && { arrowSign }) }),
           ...((anchored || arrowId !== undefined) && Number.isInteger(order) && { order }),
         }).id);

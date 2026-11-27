@@ -10,6 +10,8 @@ const CACHE = 'olomol-VERSION';
 const FILES = FILE_LIST; // what the page loads to open: kept when it installs
 const LATER = LATER_LIST; // the chemistry engines and the rest: kept one at a time once it runs, RDKit first
 const later = new Set(LATER.map((file) => new URL(file, self.registration.scope).href));
+// OPSIN's two files (names of molecules: not kept at install, kept once run)
+const OPSIN = /\/assets\/opsin(-data)?-[^/]+\.(js|bin)$/;
 
 // One download of a file into the copy, shared: the page asking for a file on its way waits for it,
 // not for a second download. `priority`: low for the engines kept for later (the page's own come first).
@@ -61,6 +63,12 @@ self.addEventListener('activate', (event) => {
         const kept = !(await cache.match(url)) && (await old.match(url));
         if (kept) await cache.put(url, kept);
       }
+      // (and OPSIN, if it ran: the same file while its name is the same)
+      for (const request of await old.keys()) {
+        if (!OPSIN.test(new URL(request.url).pathname) || (await cache.match(request))) continue;
+        const kept = await old.match(request);
+        if (kept) await cache.put(request, kept);
+      }
       await caches.delete(name);
     }
     await self.clients.claim();
@@ -102,6 +110,21 @@ self.addEventListener('fetch', (event) => {
       } catch {
         return (await caches.match(request, { ignoreVary: true })) ?? Response.error();
       }
+    })());
+    return;
+  }
+  // OPSIN (names of molecules: 8.5 MB, for those who name molecules): not kept when olomol installs, kept once it
+  // has run (its files' names change with their contents, so a copy kept is never out of date)
+  if (OPSIN.test(url.pathname)) {
+    event.respondWith((async () => {
+      const kept = await caches.match(request, { ignoreVary: true });
+      if (kept) return kept;
+      const response = await fetch(request);
+      if (response.ok) {
+        const copy = response.clone();
+        event.waitUntil(caches.open(CACHE).then((cache) => cache.put(request, copy)));
+      }
+      return response;
     })());
     return;
   }

@@ -218,6 +218,12 @@ each with a DOI of its own (0.5.0: 10.5281/zenodo.24375817).
 - The KET file format is that of **Ketcher** (EPAM Systems, Apache 2.0), so
   drawings move between the two. No Ketcher code is copied into this
   repository.
+- **Octet Draw**'s namer by Sam Ellis, Apache License 2.0: IUPAC names of
+  molecules (`src/vendor/octet`, with seven changes of olomol's listed in its
+  README).
+- **OPSIN** 2.8.0 by Daniel Lowe, MIT License, as compiled to JavaScript
+  with TeaVM (Apache 2.0) by Octet Draw: reads each name back, so that only
+  names that describe the molecule drawn are given (`src/vendor/opsin`).
 - **React** (MIT) for the panels and menus.
 - **PubChem** (US National Library of Medicine) answers name and number
   lookups when asked; nothing of it is bundled.

@@ -6,6 +6,8 @@
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 
+const OPSIN = /^assets\/opsin(-data)?-[^/]+\.(js|bin)$/;
+
 const files = readdirSync('dist', { recursive: true })
   .map((file) => file.split('\\').join('/'))
   .filter((file) => file !== 'sw.js' && statSync(`dist/${file}`).isFile())
@@ -17,6 +19,8 @@ const files = readdirSync('dist', { recursive: true })
   // the about page's pictures and videos and the link preview: not for the app, and a video from the
   // cache would answer a range request with the whole file, which Safari doesn't play
   .filter((file) => !file.startsWith('about/') && file !== 'og.png')
+  // OPSIN (names of molecules, 8.5 MB): only for those who name molecules, kept once it has run (sw.js)
+  .filter((file) => !OPSIN.test(file))
   .sort();
 const worker = readFileSync(new URL('sw.js', import.meta.url), 'utf8');
 const hash = createHash('sha256').update(worker);

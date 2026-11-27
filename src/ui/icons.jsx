@@ -78,6 +78,10 @@ export const icons = {
   dipole: <Icon><path d="M4 12h12.5M7 8.5v7" /><path d="M20.5 12l-4.6-2.8v5.6z" fill="currentColor" /></Icon>,
   bracket: <Icon><path d="M8 4.5H5v15h3M16 4.5h3v15h-3" /><text x="21.5" y="7" fontSize="6" fill="currentColor" stroke="none">‡</text></Icon>,
   text: <Icon><path d="M5 6.5V5h14v1.5M12 5v14M9.5 19h5" /></Icon>,
+  // a name: a tag, as on a bottle
+  name: <Icon><path d="M3.5 12.6V4.5a1 1 0 011-1h8.1l8 8a1.4 1.4 0 010 2l-7.1 7.1a1.4 1.4 0 01-2 0z" /><circle cx="8.2" cy="8.2" r="1.5" /></Icon>,
+  // put under the molecule: a ring, lines of text under it
+  putBelow: <Icon><path d="M12 2.8l4.3 2.5v4.9L12 12.7l-4.3-2.5V5.3z" /><path d="M5.5 16.5h13M8 20h8" /></Icon>,
   // a text's lines from the left, centred, from the right
   alignLeft: <Icon size={18}><path d="M4 6h16M4 10h10M4 14h16M4 18h10" /></Icon>,
   alignCentre: <Icon size={18}><path d="M4 6h16M7 10h10M4 14h16M7 18h10" /></Icon>,

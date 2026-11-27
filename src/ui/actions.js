@@ -24,7 +24,7 @@ import { identifiers } from '../io/rdkit.js';
 import { writeOlom } from '../io/olom.js';
 import { parseMarkup } from '../render/text.js';
 import { drawingIn, linkTo, olomolLink, structuresIn, withoutStructures } from '../io/link.js';
-import { lookUp } from '../io/pubchem.js';
+import { findByName } from '../chem/naming.js';
 import { writeMolfile } from '../io/molfile.js';
 import { newTitle } from '../editor/editor.js';
 import { TOOLS } from '../editor/tools.js';
@@ -606,7 +606,7 @@ export async function openEmbedded(ed) {
     const [first] = structuresIn(link);
     if (first) {
       let text = first.value;
-      if (first.kind === 'name' || first.kind === 'cid') text = (await lookUp(first.kind === 'cid' ? `CID ${first.value}` : first.value)).smiles;
+      if (first.kind === 'name' || first.kind === 'cid') text = (await findByName(first.kind === 'cid' ? `CID ${first.value}` : first.value)).smiles;
       if (first.kind === 'inchi' && !text.startsWith('InChI=')) text = `InChI=${text}`;
       ({ doc } = await readAny(text, { name: first.kind === 'inchi' ? 'link.inchi' : 'link.smi', settings: ed.settings }));
     } else {
@@ -637,8 +637,8 @@ async function openStructures(ed, link, own) {
       let text = value;
       let name = title;
       if (kind === 'name' || kind === 'cid') {
-        ed.say(t('Looking up {name} on PubChem…', { name: value }), 'info', Infinity);
-        const found = await lookUp(kind === 'cid' ? `CID ${value}` : value);
+        ed.say(t('Looking up {name}…', { name: value }), 'info', Infinity);
+        const found = await findByName(kind === 'cid' ? `CID ${value}` : value);
         text = found.smiles;
         name ??= found.title;
       }

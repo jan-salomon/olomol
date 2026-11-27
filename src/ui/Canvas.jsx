@@ -189,6 +189,16 @@ function StaleModels({ scene }) {
   return frames.length ? <g>{frames}</g> : null;
 }
 
+// Names kept up to date (text.liveName, editor/liveNames.js): a dotted line under each, on the canvas only, so
+// that one can tell them from text typed in
+function LiveNames({ scene }) {
+  const lines = [];
+  for (const [id, { text, box }] of scene.texts) {
+    if (text.liveName && box) lines.push(<line key={id} className="live-name" x1={box.x1} y1={box.y2 + 0.07} x2={box.x2} y2={box.y2 + 0.07} data-testid="live-name" />);
+  }
+  return lines.length ? <g>{lines}</g> : null;
+}
+
 // Rings read as chairs (drawn as the templates draw them or by hand, readChair), per scene: Map (each of their
 // atoms and bonds -> the ring's bonds). Pointed at or an atom of one dragged, the ring lights up in the chairs'
 // colour instead of the pointer's blue: nothing is drawn on the canvas for it otherwise.
@@ -666,8 +676,13 @@ function TextEditor({ editor }) {
     if (editing.id !== null) {
       if (!text) editor.change((doc) => doc.texts.delete(editing.id));
       else if (text !== editing.value || newAlign !== editing.align || lookChanged) {
+        let unnamed = false; // (a live name typed over: plain text from now on, said so)
         editor.change((doc) => {
           const changed = doc.texts.get(editing.id);
+          if (changed.liveName && text !== editing.value) {
+            delete changed.liveName;
+            unnamed = true;
+          }
           changed.text = text;
           if (editing.bold) delete changed.bold; // (its bold is in the text now: editText)
           if (newAlign) changed.align = newAlign;
@@ -676,7 +691,8 @@ function TextEditor({ editor }) {
             else changed[key] = look[key];
           }
         });
-        autoFormula(editing.id, text, modelOf(editing.value ?? '').map((c) => c.ch).join(''));
+        if (unnamed) editor.say(t('The name is plain text now: it no longer follows its molecule.'), 'info', 8000, [{ label: t('Undo'), run: () => editor.undo() }]);
+        else autoFormula(editing.id, text, modelOf(editing.value ?? '').map((c) => c.ch).join(''));
       } else editor.emit();
     } else if (text) {
       let made = null;
@@ -1068,6 +1084,7 @@ export default function Canvas({ editor, dark, onContextMenu }) {
           <g transform={`matrix(${scale} 0 0 ${scale} ${tx} ${ty})`}>
             <ErrorRings scene={scene} />
             <StaleModels scene={scene} />
+            <LiveNames scene={scene} />
             <Links editor={editor} scene={scene} />
             {editor.debug && <DebugLayer editor={editor} scene={scene} />}
             <SelectionFrame editor={editor} scale={scale} />

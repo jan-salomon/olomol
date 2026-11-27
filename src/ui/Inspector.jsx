@@ -41,6 +41,9 @@ import { shapeOf } from '../layout/shape3d.js';
 import { covalentPieces } from '../layout/scene3d.js';
 
 import { nextDoubleSide as nextSide } from './keys.js';
+import { copyText, nameSelected, noNameText, putUnder } from './naming.js';
+import { nameOf } from '../chem/naming.js';
+import { liveNameOf } from '../editor/liveNames.js';
 
 const Seg = ({ value, options, onChange }) => (
   <span className="seg">
@@ -162,7 +165,9 @@ const GROUP_NAMES = {
 // which parent, and which rule chose the way round. For the panel.
 function numberingReasons({ parent, why }) {
   if (why.parent === 'none') return [t('Nothing to number: no carbon chain or ring.')];
-  if (why.parent === 'system') return [t('Fused, bridged and spiro rings have a numbering of their own, not worked out here: the atom number tool numbers them by hand.')];
+  if (why.parent === 'system') return [t("Fused, bridged and spiro rings have a numbering of their own: shown once the molecule's IUPAC name is worked out (Octet Draw's namer, checked by OPSIN). Without a name, the atom number tool numbers them by hand.")];
+  const sides = why.substituents ? [t('Side chains and rings: numbered from where each joins, with primes in the order the name cites them (1′, 1″, …), as its IUPAC name numbers them.')] : [];
+  if (why.parent === 'name') return [t("Numbered as its IUPAC name numbers it (Octet Draw's namer, checked by OPSIN): fused, bridged and spiro rings have a numbering of their own."), ...sides];
   const group = parent.group && GROUP_NAMES[parent.group];
   const ring = parent.kind === 'ring';
   const n = parent.length;
@@ -188,7 +193,7 @@ function numberingReasons({ parent, why }) {
     substituents: t('Numbered so that the substituents get the lowest numbers: {chosen}, not {other}.', w),
     alphabet: t('Numbered so that {name}, first in the alphabet, gets the lower number: {chosen}, not {other}.', w),
   }[w.rule];
-  return [first, second];
+  return [first, second, ...sides];
 }
 
 // The formula of the selected molecules; a click on it opens the info list
@@ -197,7 +202,7 @@ function numberingReasons({ parent, why }) {
 // worked out here (nothing is sent anywhere unless its PubChem page is
 // asked for: then the InChIKey goes to PubChem). A click on a row copies it
 // as a lab report writes it.
-function MoleculeInfo({ editor, doc, atomIds, which }) {
+function MoleculeInfo({ editor, doc, atomIds, which, single }) {
   const [, redraw] = useState(0);
   const open = infoOf === which;
   const setOpen = (value) => {
@@ -210,7 +215,8 @@ function MoleculeInfo({ editor, doc, atomIds, which }) {
   const sign = charge ? `${Math.abs(charge) > 1 ? Math.abs(charge) : ''}${charge > 0 ? '+' : '−'}` : '';
   let molfile = null;
   try {
-    molfile = open ? writeMolfile(doc, atomIds).molfile : null;
+    // (one molecule: its name and SMILES shown in the panel; several: only in the card, once opened)
+    molfile = open || single ? writeMolfile(doc, atomIds).molfile : null;
   } catch {
     // too large for a molfile
   }
@@ -223,6 +229,21 @@ function MoleculeInfo({ editor, doc, atomIds, which }) {
       current = false;
     };
   }, [molfile]);
+  // its IUPAC name, once asked for (Name: chem/naming.js, the namer and OPSIN download the first time), then again a
+  // little after each change of the molecule while it stays selected
+  const [named, setNamed] = useState(null);
+  const [asked, setAsked] = useState(null); // (the molecule it was asked for: `which`)
+  const naming = asked === which;
+  useEffect(() => {
+    if (!single || !molfile || !naming) return undefined;
+    let current = true;
+    setNamed(null);
+    const timer = setTimeout(() => nameOf(doc, atomIds).then((result) => current && setNamed(result)), 250);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [molfile, single, naming]);
   const copy = async (name, text) => {
     try {
       await navigator.clipboard.writeText(text);
@@ -237,7 +258,7 @@ function MoleculeInfo({ editor, doc, atomIds, which }) {
     ...(exact !== null ? [[t('Exact mass'), exact.toFixed(4), exact.toFixed(4)]] : []),
     ...ions.map((ion) => [ionName(ion.ion), ion.mz.toFixed(4), ion.text]),
     ...(analysis ? [[t('Anal. calcd'), analysis.parts.map(([el, p]) => `${el} ${p.toFixed(2)}`).join(', '), analysis.text]] : []),
-    ...(found && !found.error ? [['SMILES', found.smiles], ['InChI', found.inchi], ['InChIKey', found.inchikey]].filter(([, text]) => text).map(([name, text]) => [name, text, text]) : []),
+    ...(found && !found.error ? [...(single ? [] : [['SMILES', found.smiles]]), ['InChI', found.inchi], ['InChIKey', found.inchikey]].filter(([, text]) => text).map(([name, text]) => [name, text, text]) : []),
   ];
   const shownFormula = (
     <span className="formula">
@@ -252,6 +273,35 @@ function MoleculeInfo({ editor, doc, atomIds, which }) {
         {shownFormula}
         <span className="more">{t('Info')}{icons.chevron}</span>
       </button>
+      {single && (
+        <div className="names" data-testid="molecule-names">
+          {/* the name: a click copies it; beside it, put under the molecule (where it stays up to date) */}
+          {!naming && allowed('names') && (
+            <button type="button" className="btn" onClick={() => setAsked(which)} data-testid="name-molecule"
+              title={t('Its IUPAC name, checked by reading it back (Octet Draw\'s namer, OPSIN): to copy, or to put under the molecule, where it stays up to date')}>
+              {icons.name}<span className="label">{t('Name')}</span>
+            </button>
+          )}
+          {naming && <div className="name-line">
+            <button type="button" className="ident iupac" data-testid="molecule-name" disabled={!named?.name}
+              title={named?.name ? t('Copy: {text}', { text: named.name }) : named ? noNameText(named) : t('Naming…')}
+              onClick={() => named?.name && copyText(editor, named.name)}>
+              {named?.name ?? <span className="small">{named ? t('No name') : t('Naming…')}</span>}
+            </button>
+          </div>}
+          {naming && named?.name && !liveNameOf(doc, atomIds) && (
+            <button type="button" className="btn" onClick={() => putUnder(editor, [{ members: atomIds, name: named.name }])}
+              title={t('Its name under it, kept up to date as the molecule changes')} data-testid="put-name-under">
+              {icons.putBelow}<span className="label">{t('Put under the molecule')}</span>
+            </button>
+          )}
+          {found?.smiles && (
+            <button type="button" className="ident smiles" title={t('Copy: {text}', { text: found.smiles })} onClick={() => copy('SMILES', found.smiles)}>
+              <span className="name">SMILES</span><code>{found.smiles}</code>
+            </button>
+          )}
+        </div>
+      )}
       {/* in the page itself: inside the panel, position: fixed would be relative to it */}
       {open && createPortal(
         <div className="glass info-card" aria-label={t('Info')}>
@@ -725,7 +775,15 @@ function InspectorPanel({ editor, short, onTurn3D = null }) {
       {molecules.length > 0 && (
         <section>
           <h3>{molecules.length === 1 ? t('Molecule') : t('{n} molecules', { n: molecules.length })}</h3>
-          {allowed('molecule-info') && <MoleculeInfo editor={editor} doc={doc} atomIds={molecules.flat()} which={which} />}
+          {allowed('molecule-info') && <MoleculeInfo editor={editor} doc={doc} atomIds={molecules.flat()} which={which} single={molecules.length === 1} />}
+          {allowed('names') && molecules.length > 1 && (
+            <div className="row">
+              <button type="button" className="btn" onClick={() => nameSelected(editor)} data-testid="name-molecule"
+                title={t('Their IUPAC names, each checked by reading it back (Octet Draw\'s namer, OPSIN): to copy, or to put under the molecules, where they stay up to date')}>
+                {icons.name}<span className="label">{t('Names')}</span>
+              </button>
+            </div>
+          )}
           {carbons.length > 0 && (() => {
             // the carbons selected (a whole molecule: all of them): CH3 at the chain ends, plain line ends, or every carbon
             // written. A charged carbon is written (C+) unless set to line: then only its charge, at the corner

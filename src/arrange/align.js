@@ -217,13 +217,19 @@ function groupsAsItems(ed, items) {
   return [...parts.values()].map((members) => {
     if (members.length === 1) return members[0];
     const molecules = members.filter((m) => m.kind === 'molecule');
+    const atomIds = molecules.flatMap((m) => m.atomIds);
+    // (texts on its molecules' anchors grouped with it, its name: labels, as any molecule's, lined up with the row's
+    // and moved by the layout as theirs are; not part of its box, or the row's other names went under it)
+    const labels = members.filter((m) => m.kind === 'text' && atomIds.includes(m.object.anchor));
+    const body = members.filter((m) => !labels.includes(m));
     return {
       kind: molecules.length ? 'molecule' : members[0].kind,
-      atomIds: molecules.flatMap((m) => m.atomIds),
+      atomIds,
       members,
-      box: () => unionBox(members.map((m) => m.box())),
+      ...(labels.length && { labels }),
+      box: () => unionBox(body.map((m) => m.box())),
       ...(molecules.length && { core: () => unionBox(molecules.map((m) => m.core?.() ?? m.box())) }),
-      move: (dx, dy) => members.forEach((m) => m.move(dx, dy)),
+      move: (dx, dy) => body.forEach((m) => m.move(dx, dy)),
     };
   });
 }

@@ -15,7 +15,7 @@ import { t } from '../i18n/i18n.js';
 import { clampPoints, defaultStyleOf, LOOK_DEFAULTS, lookOfSettings, STYLES, styleOf } from '../render/style.js';
 
 export const FORMAT = 'olom';
-export const VERSION = '1.2';
+export const VERSION = '1.3';
 const [MAJOR, MINOR] = VERSION.split('.').map(Number);
 // What each minor version added, by the key it is written under. A file says the lowest version that holds what is
 // in it, so a drawing that uses nothing newer is written as before: read back the same (no unsaved changes after
@@ -24,11 +24,12 @@ const [MAJOR, MINOR] = VERSION.split('.').map(Number);
 const SINCE = { models3D: '1.1' };
 const minorOf = (version) => Number(version.split('.')[1]);
 // (and in the style: its look, 1.2; written only where not the default, so a drawing in the default look is as before;
-// and a reaction arrow's bend or branches, 1.2)
+// and a reaction arrow's bend or branches, 1.2; a text that is its molecule's name, 1.3)
 const LOOK_KEYS = Object.keys(LOOK_DEFAULTS);
 const versionFor = (file) => [...Object.entries(SINCE).filter(([key]) => file[key] !== undefined).map(([, version]) => version),
   ...(file.style && typeof file.style === 'object' && LOOK_KEYS.some((key) => file.style[key] !== undefined) ? ['1.2'] : []),
-  ...((file.reactionArrows ?? []).some((a) => a.bend !== undefined || a.branches !== undefined || a.fork !== undefined) ? ['1.2'] : [])]
+  ...((file.reactionArrows ?? []).some((a) => a.bend !== undefined || a.branches !== undefined || a.fork !== undefined) ? ['1.2'] : []),
+  ...((file.texts ?? []).some((x) => x.liveName) ? ['1.3'] : [])]
   .reduce((lowest, version) => (minorOf(version) > minorOf(lowest) ? version : lowest), `${MAJOR}.0`);
 const STYLE_NAMES = [...Object.keys(STYLES), 'custom'];
 const APP = `olomol ${typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'dev'}`;
@@ -242,7 +243,7 @@ const OUT = {
   texts: {
     // (arrowSign too: a sign in front of a text on an arrow, written in onArrow; unlisted it went as a key of its own
     // as well, read back among the unknown ones and written again for ever)
-    keys: ['id', 'x', 'y', 'text', 'color', 'highlight', 'bold', 'size', 'family', 'align', 'anchor', 'arrow', 'slot', 'drop', 'order', 'arrowSign'],
+    keys: ['id', 'x', 'y', 'text', 'color', 'highlight', 'bold', 'size', 'family', 'align', 'anchor', 'arrow', 'slot', 'drop', 'order', 'arrowSign', 'liveName'],
     write: (x, has) => ({
       id: x.id,
       x: r4(x.x),
@@ -254,6 +255,7 @@ const OUT = {
       ...(r4(x.size) > 0 && x.size !== 1 && { size: r4(x.size) }),
       ...(x.family && { font: x.family }),
       ...(x.align && { align: x.align }),
+      ...(x.liveName && has(x.anchor) && { liveName: true }),
       ...(has(x.anchor) && { onMolecule: { atom: x.anchor, slot: x.slot ?? 'below', ...(x.drop && { drop: r4(x.drop) }), ...(Number.isInteger(x.order) && { order: x.order }) } }),
       ...(!has(x.anchor) && has(x.arrow) && { onArrow: { arrow: x.arrow, slot: x.slot ?? 'above', ...(x.arrowSign && { sign: signOut(x.arrowSign) }), ...(Number.isInteger(x.order) && { order: x.order }) } }),
     }),
@@ -487,7 +489,7 @@ const IN = {
   },
   pluses: { keys: ['id', 'x', 'y', 'color'], read: (r) => ({ color: r.color ?? null }) },
   texts: {
-    keys: ['id', 'x', 'y', 'text', 'color', 'highlight', 'bold', 'size', 'font', 'align', 'onMolecule', 'onArrow'],
+    keys: ['id', 'x', 'y', 'text', 'color', 'highlight', 'bold', 'size', 'font', 'align', 'onMolecule', 'onArrow', 'liveName'],
     read: (r) => ({
       color: r.color ?? null,
       ...(r.highlight && { highlight: r.highlight }),
@@ -495,6 +497,7 @@ const IN = {
       ...(r4(r.size) > 0 && Number(r.size) !== 1 && { size: Number(r.size) }),
       ...(r.font && { family: r.font }),
       ...(r.align && { align: r.align }),
+      ...(r.liveName === true && r.onMolecule && { liveName: true }),
     }),
     links: (o, r, ref) => {
       const anchor = ref(r.onMolecule?.atom, 'atoms');

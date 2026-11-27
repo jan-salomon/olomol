@@ -230,6 +230,10 @@ export default async function run() {
   const picked = await q(() => window.picked);
   check(JSON.stringify(picked) === JSON.stringify([{ atom: carbonylO.id }, { bond: cc.ends }]) && (await frame.evaluate((id) => olomol.doc.atoms.get(id).highlight, carbonylO.id)) && (await q(() => window.changes)) === 1,
     `pick: the atom and the bond clicked, marked, not said as a change (${JSON.stringify(picked)})`);
+  // each molecule's name, checked by OPSIN (the namer and OPSIN downloaded the first time); none where there is none
+  // (after the checks that count changes: the first call takes a moment, in which a change still to be said is said)
+  const names = await q(() => document.getElementById('q').get('names', 'CCO.[CH2]C'));
+  check(names?.length === 2 && names[0].name === 'ethanol' && names[0].atoms.length === 3 && names[1].name === null && names[1].why === 'radical', `get(names): one a molecule, null with why where none (${JSON.stringify(names)})`);
   await q(() => { window.cancelled = document.getElementById('q').pick().catch((e) => e.message); });
   await page.waitForTimeout(200);
   await frame.locator('body').press('Escape');
@@ -367,7 +371,7 @@ export default async function run() {
   await page.getByTestId('embed-all').click();
   await page.getByTestId('embed-part-structures-from-names').uncheck();
   const allButPubchem = (await codeOf('embed-iframe')).match(/only=([^#"]*)/)?.[1] ?? '';
-  check(withPubchem === 'charges-electrons,curved-arrows,structures-from-names' && look === '?readonly' && all === '' && !allButPubchem.includes('structures-from-names') && allButPubchem.split(',').length === 16,
+  check(withPubchem === 'charges-electrons,curved-arrows,structures-from-names' && look === '?readonly' && all === '' && !allButPubchem.includes('structures-from-names') && allButPubchem.split(',').length === 17,
     `PubChem a tick of its own; Only to look at ?readonly; Everything no ?only, without PubChem every other part (${[withPubchem, look, all, allButPubchem.split(',').length].join(' | ')})`);
   // from Only to look at, a part ticked is the only one on; Empty: no drawing in the address
   await page.getByTestId('embed-look').click();
