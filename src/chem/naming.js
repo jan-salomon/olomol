@@ -7,6 +7,7 @@
 // 1.5 MB). In Node (the tests) they run in this thread.
 import { bondsByAtom, emptyDoc, isCovalent } from '../model/doc.js';
 import { fragments } from '../model/graph.js';
+import { cachedNumbering } from './numbering.js';
 import { electronsOf } from './valence.js';
 import { stereoLabels } from './stereo.js';
 import { withGroupsDrawnOut } from '../editor/abbreviate.js';
@@ -58,11 +59,14 @@ async function call(message) {
 // --- a molecule as the namer's graph ---
 
 // The molecule `members` (atom ids, abbreviations drawn out) alone: its atoms and the bonds among them
+// (copies: the drawing may change while the name is worked out (OPSIN downloading), and the name is checked against
+// this molecule, kept by its graph; with the drawing's own atoms a name checked against the changed molecule was
+// kept as wrong for the molecule it was asked for)
 function moleculeDoc(doc, members) {
   const ids = new Set(members);
   const own = emptyDoc();
-  for (const id of members) own.atoms.set(id, doc.atoms.get(id));
-  for (const bond of doc.bonds.values()) if (ids.has(bond.a) && ids.has(bond.b)) own.bonds.set(bond.id, bond);
+  for (const id of members) own.atoms.set(id, structuredClone(doc.atoms.get(id)));
+  for (const bond of doc.bonds.values()) if (ids.has(bond.a) && ids.has(bond.b)) own.bonds.set(bond.id, structuredClone(bond));
   return own;
 }
 
@@ -175,6 +179,17 @@ export async function nameLocants(doc, members) {
   } catch {
     return null;
   }
+}
+
+// The IUPAC numbering of the molecules of `doc` that ask for it (atom.autoNumber) and have a parent, as their checked
+// names number them (nameLocants), for buildScene's namedNumbers: Map atom id -> locant, or null where none asks
+export async function namedNumbersOf(doc) {
+  const byAtom = bondsByAtom(doc);
+  const systems = fragments(doc, byAtom).filter((members) => members.some((id) => doc.atoms.get(id).autoNumber) && cachedNumbering(doc, members, byAtom).parent);
+  if (!systems.length) return null;
+  const numbers = new Map();
+  for (const members of systems) for (const [id, locant] of (await nameLocants(doc, members)) ?? []) numbers.set(id, locant);
+  return numbers;
 }
 
 async function checkedName(own, atomIds, graph) {

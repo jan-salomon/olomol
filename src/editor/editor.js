@@ -8,7 +8,6 @@ import { bondsByAtom, cloneDoc, completeDoc, deleteObjects, emptyDoc, getObject,
 import { bracketFits, buildScene, DEFAULT_SETTINGS, hiddenAtoms, keepDrawnCurves } from '../render/scene.js';
 import { applyStyle, defaultStyleOf, LOOK_DEFAULTS, lookOfSettings, lookSettings, styleOf } from '../render/style.js';
 import { fragments } from '../model/graph.js';
-import { cachedNumbering } from '../chem/numbering.js';
 import { hitTest } from './hit.js';
 import { TOOLS } from './tools.js';
 import { takeOff } from './tools/select.js';
@@ -250,14 +249,10 @@ export class Editor {
     if (![...this.doc.atoms.values()].some((a) => a.autoNumber)) return;
     this.numbersTimer = setTimeout(async () => {
       const version = this.docVersion;
-      const byAtom = bondsByAtom(this.doc);
-      const systems = fragments(this.doc, byAtom).filter((members) => members.some((id) => this.doc.atoms.get(id).autoNumber) && cachedNumbering(this.doc, members, byAtom).parent);
-      if (!systems.length) return;
-      const doc = cloneDoc(this.doc);
       try {
-        const { nameLocants } = await import('../chem/naming.js');
-        const numbers = new Map();
-        for (const members of systems) for (const [id, locant] of (await nameLocants(doc, members)) ?? []) numbers.set(id, locant);
+        const { namedNumbersOf } = await import('../chem/naming.js');
+        const numbers = await namedNumbersOf(cloneDoc(this.doc));
+        if (!numbers) return;
         if (version !== this.docVersion) return;
         const key = JSON.stringify([...numbers]);
         if (key === this.namedNumbersKey) return;

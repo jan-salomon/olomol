@@ -214,6 +214,18 @@ export const select = {
     g.path = [g.start];
   },
   drag(ed, g) {
+    // a selected arrow's middle: dragged across it, the arrow bent; dragged along it, or with more than the arrow
+    // selected, everything selected moved, as a drag on an arrow always did (the middle is where one takes an arrow)
+    if (g.mode === 'arrowEnd' && g.end.end === 'bend' && !g.started) {
+      const arrow = ed.doc.arrows.get(g.end.id);
+      const [ax, ay] = [arrow.x2 - arrow.x1, arrow.y2 - arrow.y1];
+      const [dx, dy] = [g.point[0] - g.start[0], g.point[1] - g.start[1]];
+      const others = [...ed.selection].some((id) => id !== arrow.id);
+      if (others || Math.abs(dx * ax + dy * ay) >= Math.abs(dx * ay - dy * ax)) {
+        g.mode = 'move';
+        g.hit = { kind: 'arrow', id: arrow.id };
+      }
+    }
     if (g.mode === 'arrowEnd') {
       if (!g.started) {
         ed.checkpoint();

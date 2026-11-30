@@ -554,5 +554,54 @@ async function reviewedFiles() {
     return { ours, indigo, labels: labels(back) === labels(doc) && labels(doc), stereo: stereo(back) === stereo(doc) && stereo(doc) };
   });
   check(sameMolecules(ketcher.ours, ketcher.indigo) && ketcher.labels && ketcher.stereo, `KET for Ketcher: Indigo reads the sugars as olomol's SMILES has them (${ketcher.indigo.slice(0, 60)}…); read back, labels ${ketcher.labels} and bonds ${ketcher.stereo} as drawn`);
+
+  // --- found before 0.7.0's release: 3D coordinates opened. A hydrogen RDKit keeps in the drawing (the H on an imine's
+  // N that its E/Z needs) beside another molecule: it threw (Cannot read properties of undefined); alone, no 3D model.
+  // A planar XYZ file (every z 0, as quantum chemistry writes one): drawn from its raw x and y with every H, no model ---
+  {
+    const read = await state(async ([amidine, benzene]) => {
+      const { readAny } = await import('/src/io/files.js');
+      const one = async (text, name) => {
+        try {
+          const { doc } = await readAny(text, { name });
+          return { atoms: [...doc.atoms.values()].map((a) => a.el).join(''), models: doc.models.size };
+        } catch (error) {
+          return { error: error.message };
+        }
+      };
+      return { amidine: await one(amidine, 'amidine.xyz'), benzene: await one(benzene, 'benzene.xyz') };
+    }, [`15
+acetamidine + methane
+C 0.000 0.000 0.000
+C 1.500 0.000 0.000
+N 2.200 1.100 0.000
+N 2.200 -1.200 0.000
+H 3.200 1.000 0.000
+H 3.200 -1.200 0.000
+H 1.700 -2.100 0.000
+H -0.400 1.000 0.000
+H -0.400 -0.500 0.900
+H -0.400 -0.500 -0.900
+C 10.000 0.000 0.000
+H 10.630 0.630 0.630
+H 9.370 -0.630 0.630
+H 10.630 -0.630 -0.630
+H 9.370 0.630 -0.630`, `12
+benzene in the xy plane
+C 1.3970 0.0000 0.0000
+C 0.6985 1.2098 0.0000
+C -0.6985 1.2098 0.0000
+C -1.3970 0.0000 0.0000
+C -0.6985 -1.2098 0.0000
+C 0.6985 -1.2098 0.0000
+H 2.4810 0.0000 0.0000
+H 1.2405 2.1486 0.0000
+H -1.2405 2.1486 0.0000
+H -2.4810 0.0000 0.0000
+H -1.2405 -2.1486 0.0000
+H 1.2405 -2.1486 0.0000`]);
+    check(!read.amidine.error && read.amidine.models === 1 && !read.benzene.error && read.benzene.atoms === 'CCCCCC' && read.benzene.models === 1,
+      `XYZ files: acetamidine (its N–H kept) with methane opened, with its 3D model (${JSON.stringify(read.amidine)}); benzene in the xy plane laid out without its H, with its 3D model (${JSON.stringify(read.benzene)})`);
+  }
 }
 

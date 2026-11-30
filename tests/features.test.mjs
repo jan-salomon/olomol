@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { addAtom, addBond, cloneDoc, emptyDoc } from '../src/model/doc.js';
-import { allowed, dialogAllowed, FEATURES, lookFrom, partsFrom, setParts, switchedOff, toolAllowed } from '../src/features.js';
+import { allowed, dialogAllowed, FEATURES, lookFrom, partsFrom, partsGiven, setParts, switchedOff, toolAllowed } from '../src/features.js';
 
 const ALL = Object.keys(FEATURES);
 
@@ -78,4 +78,12 @@ test('the address sets the colour of curved arrows; anything but a hex colour ig
   assert.deepEqual(lookFrom('?arrowcolor=%23e60'), { curveColor: '#e60' });
   assert.deepEqual(lookFrom('?arrowcolor=red'), {});
   assert.deepEqual(lookFrom(''), {});
+});
+
+test('parts: names were part of molecule-info until 0.7.0; a page that switches molecule-info off switches names off too', () => {
+  assert.ok(!partsFrom('?off=molecule-info').has('names'));
+  assert.ok(!partsGiven({ off: ['molecule-info'] }).has('names'));
+  assert.ok(!partsFrom('?off=info').has('names')); // (its name before 0.6.0)
+  assert.ok(partsFrom('?off=names').has('molecule-info'));
+  assert.ok(partsFrom('?off=export').has('names'));
 });

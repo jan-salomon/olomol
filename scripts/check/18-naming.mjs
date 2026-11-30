@@ -1,7 +1,7 @@
 // The browser check: names of molecules (Octet Draw's namer, each name read back by OPSIN in a worker).
 // Run alone: npm run check -- --only naming [url]
 
-import { atomXY, check, clear, page, paste, screen, state } from './harness.mjs';
+import { atomXY, check, clear, exportFile, page, paste, screen, state } from './harness.mjs';
 // (its parts, in the order run:)
 //   Name in the context menu: the name in a message, with Copy and Put under the molecule
 //   the name under the molecule follows it: a carbon more, a new name
@@ -14,6 +14,8 @@ import { atomXY, check, clear, page, paste, screen, state } from './harness.mjs'
 //   a long name under a molecule: in lines about as wide as the molecule
 //   a molecule grouped with a note and its name: Align reaction scheme puts its name on the row's line, with the others
 //   IUPAC numbering of CBD: its side chain and side ring numbered too, primed in the order its name cites them
+//   … and so in its exported SVG
+//   IUPAC numbering of testosterone: no number on a CH3 label beside it
 //   ↑ in the empty search bar: what was typed before
 //   Ctrl+A on a molecule's name: the molecule first, not everything
 const liveTexts = () => state(() => [...olomol.doc.texts.values()].filter((x) => x.liveName).map((x) => ({ id: x.id, text: x.text, anchor: x.anchor })));
@@ -226,6 +228,25 @@ export default async function run() {
   check(want.every((n) => cbd.includes(n)) && cbd.length === want.length, `CBD numbered with its side ring and chains (${cbd.join(' ')})`);
   const cbdWhy = await page.getByTestId('numbering-why').innerText().catch(() => '');
   check(/Side chains and rings/.test(cbdWhy), `… and said how (${JSON.stringify(cbdWhy)})`);
+  // (the exported picture numbered as the canvas: the name's numbers worked out for it too)
+  const exported = (await exportFile('SVG')).toString();
+  const inSvg = want.filter((n) => exported.includes(`>${n}<`));
+  check(inSvg.length === want.length, `CBD's exported SVG numbered as the canvas (${inSvg.length} of ${want.length}: ${want.filter((n) => !inSvg.includes(n)).join(' ')})`);
+
+  // testosterone numbered: C1's number beside the C10 methyl's CH3, not on it (numbers placed once all labels are)
+  await clear();
+  await paste('C[C@]12CC[C@H]3[C@@H](CCC4=CC(=O)CC[C@]34C)[C@@H]1CC[C@@H]2O');
+  await state(() => olomol.selectAll());
+  await page.getByTestId('atom-numbers').check();
+  await page.waitForFunction(() => [...olomol.scene.atoms.values()].some((a) => a.number?.text === '17'), null, { timeout: 30_000 }).catch(() => {});
+  const onLabels = await state(() => {
+    const atoms = [...olomol.scene.atoms.values()];
+    const cross = (a, b) => a.x1 < b.x2 && b.x1 < a.x2 && a.y1 < b.y2 && b.y1 < a.y2;
+    return atoms.filter((info) => info.number).flatMap((info) => atoms.filter((other) => (other.label?.boxes ?? [])
+      .some((b) => cross(info.number.box, { x1: other.pos[0] + b.x1, y1: other.pos[1] + b.y1, x2: other.pos[0] + b.x2, y2: other.pos[1] + b.y2 }))).map(() => info.number.text));
+  });
+  const steroid = await state(() => [...olomol.scene.atoms.values()].filter((a) => a.number).length);
+  check(steroid === 17 && onLabels.length === 0, `testosterone numbered, no number on a label (${steroid} numbers; on labels: ${onLabels.join(' ') || 'none'})`);
 
   // ↑ in the empty search bar: what was typed before, the last first; ↓ back to empty
   await clear();

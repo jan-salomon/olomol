@@ -569,7 +569,7 @@ export default async function run() {
     const anchored = await state(() => [...olomol.doc.texts.values()].map((t) => `${t.text}:${t.anchor != null ? t.slot : 'free'}`).join(', '));
     await state(() => { olomol.setTool({ name: 'select' }); olomol.selectAll(); });
     await page.getByTitle('Align: line up, space evenly, grid, reaction scheme').click();
-    await page.locator('.menu input[type=number]').first().fill('2');
+    await page.getByTestId('grid-columns').fill('2');
     await page.getByRole('button', { name: 'Arrange in a grid', exact: true }).click();
     await page.keyboard.press('Escape');
     await page.waitForTimeout(150);
@@ -600,7 +600,7 @@ export default async function run() {
     const onArrow = await state(() => [...olomol.doc.texts.values()][0]?.arrow != null);
     await state(() => { olomol.setTool({ name: 'select' }); olomol.selectAll(); });
     await page.getByTitle('Align: line up, space evenly, grid, reaction scheme').click();
-    await page.getByRole('button', { name: 'Align reaction scheme' }).click();
+    await page.getByTestId('align-row').click();
     await page.keyboard.press('Escape');
     await page.waitForTimeout(150);
     const rides = await state(() => {

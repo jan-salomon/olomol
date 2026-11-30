@@ -12,7 +12,7 @@ import { addAtom, addBond, emptyDoc, isEmpty } from '../model/doc.js';
 import { drawingText } from '../io/saving.js';
 import { fragments } from '../model/graph.js';
 import { getRDKit } from '../io/rdkit.js';
-import { svgOf, writeAs } from '../io/files.js';
+import { pictureLabels, svgOf, writeAs } from '../io/files.js';
 import { linkTo } from '../io/link.js';
 import { language, t } from '../i18n/i18n.js';
 import { checkUnsaved, copySelection, OLOMOL_TYPE, openEmbedded, openGiven, openLink, pasteText, saveFile } from './actions.js';
@@ -48,7 +48,7 @@ if (import.meta.env.DEV || new URLSearchParams(location.search).has('test')) {
     // each molecule on its own, abbreviations drawn out (a drawing too large for one V2000 molfile: ChemDraw's templates)
     molfiles: () => Promise.all(fragments(editor.doc).map((members) => chemistryMolfile(editor.doc, members))),
     // the drawing as its SVG export (the report of other programs' files: scripts/other-programs-report.mjs)
-    svg: () => svgOf(editor.doc, editor.settings),
+    svg: async () => svgOf(editor.doc, editor.settings, await pictureLabels(editor.doc)),
     itemBoxes: () => selectedItems(editor, editor.doc).map((item) => item.box()),
     snapBond: (id) => snapBond(editor, id),
     abbreviate: (ids) => abbreviateSelection(editor, ids),

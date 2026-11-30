@@ -985,4 +985,46 @@ export default async function run() {
     check(deleted.kept && !deleted.thrown && deleted.steps === 1 && moved.kept && !moved.thrown && moved.steps === 1,
       `a flat ring's chair not put in once the drawing has changed: the ring deleted meanwhile (kept ${deleted.kept}, ${deleted.steps} undo step, error ${deleted.thrown}), moved (kept ${moved.kept}, ${moved.steps} undo step, error ${moved.thrown})`);
   }
+
+  // --- found before 0.7.0's release: a glycoside (glucose O-linked to a tetrahydropyranyl ring), the Haworth tool pointed
+  // at the glucose ring, then the other ring clicked: that ring drawn as its Haworth projection (the tool kept its
+  // result for the molecule, not the ring: the glucose ring was drawn) ---
+  {
+    await clear();
+    const smiles = 'OC[C@H]1O[C@@H](O[C@@H]2CCCCO2)[C@H](O)[C@@H](O)[C@@H]1O';
+    await paste(smiles);
+    await layoutDone();
+    // (each ring's atoms: the glucose ring has the CH2OH, the other none)
+    const rings = await state(() => {
+      const d = olomol.doc;
+      const near = (id) => [...d.bonds.values()].filter((b) => b.a === id || b.b === id).map((b) => (b.a === id ? b.b : b.a));
+      const os = [...d.atoms.values()].filter((a) => a.el === 'O' && near(a.id).length === 2 && near(a.id).every((n) => d.atoms.get(n).el === 'C'));
+      // (a ring O: its two C joined by a path that avoids it within 5 bonds)
+      const ringOf = (o) => {
+        const [a, b] = near(o.id);
+        const paths = [[a]];
+        while (paths.length) {
+          const path = paths.shift();
+          const last = path.at(-1);
+          if (last === b && path.length >= 4) return [o.id, ...path];
+          if (path.length > 5) continue;
+          for (const n of near(last)) if (n !== o.id && !path.includes(n) && d.atoms.get(n).el === 'C') paths.push([...path, n]);
+        }
+        return null;
+      };
+      return os.map(ringOf).filter(Boolean).map((ring) => ({ ring, glucose: ring.some((id) => near(id).some((n) => d.atoms.get(n).el === 'C' && !ring.includes(n) && near(n).some((m) => d.atoms.get(m).el === 'O' && near(m).length === 1))) }));
+    });
+    const glucose = rings.find((r) => r.glucose);
+    const other = rings.find((r) => !r.glucose);
+    await projectionTool('haworth');
+    const at = (id) => state((id) => [olomol.doc.atoms.get(id).x, olomol.doc.atoms.get(id).y], id);
+    const [gx, gy] = await screen(await at(glucose.ring[2]));
+    await page.mouse.move(gx, gy);
+    await page.waitForTimeout(1200);
+    await clickAt(await at(other.ring[2]));
+    await page.waitForTimeout(1800);
+    const tapered = await state((ring) => [...olomol.doc.bonds.values()].filter((b) => b.stereo === 'perspective').map((b) => ring.includes(b.a) && ring.includes(b.b)), other.ring);
+    check(tapered.length === 2 && tapered.every(Boolean), `Haworth tool on a glycoside, pointed at one ring and the other clicked: the one clicked drawn (${tapered.length} tapered sides, in it: ${tapered.filter(Boolean).length})`);
+    await page.keyboard.press('Escape');
+  }
 }

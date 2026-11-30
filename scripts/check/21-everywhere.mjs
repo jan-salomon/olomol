@@ -168,7 +168,8 @@ export default async function run() {
   });
   check(bold === false, `a bold bond made double, then single again: a plain bond, not bold again (${bold})`);
 
-  // --- ⊕ ⊖ and Lewis bars in Settings: this drawing's style, kept in its file; a new drawing as set for new ones ---
+  // --- ⊕ ⊖ and Lewis bars in Settings: this drawing's style, kept in its file; a new drawing made from it in its style
+  // (tabs.js newTab), the style for new drawings as it was until Use for new drawings ---
   await clear();
   await paste('[OH3+]');
   const circles = () => state(() => [...olomol.scene.atoms.values()].reduce((n, info) => n + (info.label?.circles?.length ?? 0), 0));
@@ -181,6 +182,7 @@ export default async function run() {
   await page.waitForFunction((n) => olomol.tabs.length === n + 1 && !olomol.switching, tabsBefore, { timeout: 3000 }).catch(() => {});
   await paste('[OH3+]');
   const fresh = await circles();
+  const freshDefault = await state(() => olomol.settings.chargeStyle);
   await state(async () => (await import('/src/ui/tabs.js')).showTab(olomol, olomol.tabs.at(-2).id));
   await page.waitForTimeout(200);
   await page.getByTestId('settings').click();
@@ -188,6 +190,6 @@ export default async function run() {
   await page.keyboard.press('Escape');
   const asDefault = await state(() => olomol.settings.chargeStyle);
   await state(() => olomol.setSettings({ chargeStyle: 'plain' }));
-  check(own.circles === 1 && own.file?.charges === 'circled' && fresh === 0 && asDefault === 'circled',
-    `Settings → Charges ⊕ ⊖: this drawing's, in its style (${own.circles}, ${JSON.stringify(own.file)}); a new drawing plain (${fresh}); Use for new drawings takes it (${asDefault})`);
+  check(own.circles === 1 && own.file?.charges === 'circled' && fresh === 1 && freshDefault === 'plain' && asDefault === 'circled',
+    `Settings → Charges ⊕ ⊖: this drawing's, in its style (${own.circles}, ${JSON.stringify(own.file)}); a new drawing made from it in its style (${fresh}), the style for new drawings still plain (${freshDefault}); Use for new drawings takes it (${asDefault})`);
 }

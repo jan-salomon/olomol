@@ -49,7 +49,7 @@ The parts:
 | `redraw` | Redraw |
 | `turn-in-3d` | Turn in 3D and 3D models |
 | `molecule-info` | information about molecules: formula, mass, identifiers, R/S |
-| `names` | IUPAC names: Name and Name all, and putting a name under a molecule (a name already under one stays and stays up to date). `get('names')` answers the page whatever is switched off |
+| `names` | IUPAC names: Name and Name all, and putting a name under a molecule (a name already under one stays and stays up to date). `get('names')` answers the page whatever is switched off. Part of `molecule-info` until 0.7.0: `off=molecule-info` switches it off too |
 | `export` | export and copying as a picture |
 
 (Before 0.6.0 some had shorter names: `arrows`, `electrons`, `reactions`, `colours`, `import`, `pubchem`,

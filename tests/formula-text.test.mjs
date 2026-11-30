@@ -26,4 +26,10 @@ test('several structures typed at once: ; side by side, -> → or a spaced > a r
   assert.equal(splitStructures('CC>>CO'), null);
   assert.equal(splitStructures('CC>[Pd]>CO'), null);
   assert.equal(splitStructures('InChI=1S/2C2H4O2.Ca/c2*1-2(3)4;/h2*1H3,(H,3,4);/q;+2/p-2'), null);
+  // (a dative bond in a SMILES is no arrow; an InChI after another structure keeps its own ;)
+  assert.equal(splitStructures('N->[Pt](Cl)(Cl)<-N'), null);
+  assert.deepEqual(splitStructures('N->[Pt](Cl)(Cl)<-N -> CC').map((p) => p.text), ['N->[Pt](Cl)(Cl)<-N', 'CC']);
+  assert.deepEqual(splitStructures('CCO; InChI=1S/2ClH.Ca/h2*1H;/q;+2/p-2').map((p) => p.text), ['CCO', 'InChI=1S/2ClH.Ca/h2*1H;/q;+2/p-2']);
+  assert.deepEqual(splitStructures('InChI=1S/CH4/h1H4; CCO').map((p) => p.text), ['InChI=1S/CH4/h1H4', 'CCO']);
+  assert.deepEqual(splitStructures('CCO->CC=O').map((p) => p.arrow), [false, true]);
 });

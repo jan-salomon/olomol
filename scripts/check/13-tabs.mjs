@@ -303,16 +303,16 @@ export default async function run() {
   // view, "(copy)" in its name, no file, nothing to undo, kept; changed, the first stays as it was ---
   await show(0);
   await state(() => olomol.setDrawingStyle('rsc'));
-  const original = { smiles: await smiles(), title: await state(() => olomol.title), view: await state(() => JSON.stringify(olomol.view)), style: await state(() => JSON.stringify(olomol.drawingStyle())) };
+  const original = { smiles: await smiles(), title: await state(() => olomol.title), view: await state(() => JSON.stringify(olomol.view)), style: await state(() => JSON.stringify({ style: olomol.drawingStyle().style, look: olomol.drawingLook() })) };
   const before3 = (await tabs()).length;
   await page.getByTestId('tab-0').click({ button: 'right' });
   await page.getByTestId('tab-menu-duplicate').click();
   await page.waitForFunction((n) => olomol.tabs.length === n + 1 && !olomol.switching, before3, { timeout: 3000 }).catch(() => {});
-  const copy = { smiles: await smiles(), title: await state(() => olomol.title), view: await state(() => JSON.stringify(olomol.view)), style: await state(() => JSON.stringify(olomol.drawingStyle())) };
+  const copy = { smiles: await smiles(), title: await state(() => olomol.title), view: await state(() => JSON.stringify(olomol.view)), style: await state(() => JSON.stringify({ style: olomol.drawingStyle().style, look: olomol.drawingLook() })) };
   check((await tabs()).length === before3 + 1 && (await front()) === 1 && copy.title === `${original.title} (copy)`,
     `Duplicate drawing: a copy right after it, in front, "(copy)" in its name (${copy.title}, tab ${await front()} of ${(await tabs()).length})`);
   check(copy.smiles === original.smiles && copy.view === original.view && copy.style === original.style,
-    `the same drawing, view and style (${copy.style})`);
+    `the same drawing, view and style (${copy.style}; differing: ${['smiles', 'view', 'style'].filter((k) => copy[k] !== original[k]).map((k) => `${k} ${original[k]} → ${copy[k]}`).join(', ') || 'none'})`);
   check((await state(() => olomol.undoStack.length)) === 0 && (await state(() => olomol.file)) === null && (await state(() => olomol.unsaved)) === true
     && (await state(() => olomol.keeping)) === 'kept', 'no file, nothing to undo, unsaved, kept in the browser at once');
   await change();

@@ -11,7 +11,7 @@ import { t } from '../i18n/i18n.js';
 import { groupChain, wholeGroups } from '../editor/grouping.js';
 import { attachLabels, attachRiders, centre, height, itemsOf, labelsOnOneLine, selectedItems, unionBox, width } from './items.js';
 import { arrangeNetworkRows, networkBranches, networkIds } from './cycle.js';
-import { arrowLength, arrowNeeds } from './needs.js';
+import { ARROW_OVERHANG, arrowLength, arrowNeeds } from './needs.js';
 
 export { arrowNeeds };
 

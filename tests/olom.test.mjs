@@ -516,3 +516,23 @@ test('.olom: a file older than 1.2 never said its look: drawn as the reader\'s s
   assert.deepEqual(toOlom(doc, { settings: { terminalCarbons: false } }).style, { preset: 'screen', carbons: 'ends' });
   assert.equal(toOlom(doc).style, 'screen');
 });
+
+test('.olom: what 0.7.0 added raises the version (an older olomol says parts may be missing): a sawhorse projection, a molecule drawn from a 3D view, the depth cue, a model shown alone or with hydrogen bonds', () => {
+  const ethane = () => {
+    const doc = emptyDoc();
+    const [a, b] = [addAtom(doc, 0, 0), addAtom(doc, 1, 0)];
+    return { doc, a, b, bond: addBond(doc, a.id, b.id, 1) };
+  };
+  assert.equal(toOlom(ethane().doc).version, '1.0');
+  let x = ethane();
+  x.bond.sawhorse = { turn: 1, front: 'a' };
+  assert.equal(toOlom(x.doc).version, '1.2', 'sawhorse');
+  for (const [key, value] of [['z', 0.7], ['mist', false], ['seenLength', 0.5]]) {
+    x = ethane();
+    x.a[key] = value;
+    assert.equal(toOlom(x.doc).version, '1.2', key);
+  }
+  x = ethane();
+  x.doc.style = { style: 'acs', depth: 0.3 };
+  assert.equal(toOlom(x.doc).version, '1.2', 'depth cue');
+});

@@ -125,3 +125,16 @@ test('a reaction\'s sides from the graph: a forked arrow\'s every head its produ
   const retro = reactionSides(doc, null);
   assert.ok(has(retro.products, [...a, ...b]) && has(retro.reactants, [...p1, ...p2]));
 });
+
+test('no free molecule (nothing drawn, text → arrow → text, a reagent alone on an arrow): an empty scheme, no error', () => {
+  assert.deepEqual(schemeOf(emptyDoc(), RDKit), { nodes: [], edges: [], canonical: '' });
+  const named = emptyDoc();
+  addText(named, 0, 0, 'glucose');
+  addArrow(named, 2, 0, 5, 0);
+  addText(named, 6, 0, 'fructose');
+  assert.deepEqual(schemeOf(named, RDKit).nodes.map((n) => n.names), [['glucose'], ['fructose']]);
+  const onArrow = emptyDoc();
+  const arrow = addArrow(onArrow, 0, 0, 4, 0);
+  for (const id of molecule(onArrow, 2, 1)) onArrow.atoms.get(id).arrow = arrow.id;
+  assert.deepEqual(schemeOf(onArrow, RDKit).nodes, []);
+});

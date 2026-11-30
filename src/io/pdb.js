@@ -69,9 +69,12 @@ export function parsePdb(text) {
     const res = line.slice(17, 20).trim();
     if (WATER.has(res)) continue;
     const residue = `${line[21] ?? ' '}${line.slice(22, 27)}${res}`;
-    // (an atom in two places, altLoc: the first)
-    if (seen.has(`${residue}:${name}`)) continue;
-    seen.add(`${residue}:${name}`);
+    // (an atom in two places, altLoc (column 17) A, B…: the first. Only those: atoms of one residue may share a name,
+    // as OpenBabel writes a small molecule, each atom named by its element)
+    if (line[16] && line[16] !== ' ') {
+      if (seen.has(`${residue}:${name}`)) continue;
+      seen.add(`${residue}:${name}`);
+    }
     const [x, y, z] = [line.slice(30, 38), line.slice(38, 46), line.slice(46, 54)].map(Number);
     if (![x, y, z].every(Number.isFinite)) throw new Error(t('not a PDB line: {line}', { line }));
     const sign = line.slice(78, 80).trim().match(/^(\d)([+-])$/);

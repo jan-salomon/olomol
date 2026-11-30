@@ -4,7 +4,7 @@
 // when the molecule has one again: there is nothing to delete, and no name out of date. Typed over, it is plain text
 // (Canvas.jsx's text editor drops liveName).
 // None of this is an undo step: a name follows its molecule, so undoing the molecule's change brings its name back.
-import { addText, cloneDoc } from '../model/doc.js';
+import { addText, cloneDoc, getObject } from '../model/doc.js';
 import { fragments } from '../model/graph.js';
 import { nameOf } from '../chem/naming.js';
 import { writeMarkup } from '../render/text.js';
@@ -128,6 +128,9 @@ export async function refreshLiveNames(ed) {
     ed.hiddenNames.delete(id);
     // (back already, by an undo; or another live name on it now)
     if (ed.doc.texts.has(id) || [...ed.doc.texts.values()].some((other) => other.liveName && fragOf.get(other.anchor) === k)) continue;
+    // (undone to before the name was put in: its id is past the drawing's ids, or another object's now; it doesn't
+    // come back, and the next atom drawn won't share its id)
+    if (id >= ed.doc.nextId || getObject(ed.doc, id)) continue;
     text.text = nameMarkup(names.get(k).name, nameWidth(doc, frags[k]));
     ed.doc.texts.set(id, text);
     changed = true;

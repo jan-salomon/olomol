@@ -49,6 +49,10 @@ export const OLD_NAMES = {
   info: 'molecule-info', colours: 'colors',
 };
 
+// (names were part of molecule-info until 0.7.0: a page written for 0.6.0 that switches it off, so that students
+// don't see names, switches names off with it)
+const offWithNames = (list) => (list.includes('molecule-info') && !list.includes('names') ? [...list, 'names'] : list);
+
 const names = (text) => (text ?? '').split(/[\s,]+/).filter(Boolean).map((name) => {
   if (!OLD_NAMES[name]) return name;
   console.warn(`[olomol] the part "${name}" is now called "${OLD_NAMES[name]}"`);
@@ -64,7 +68,7 @@ export function partsFrom(search) {
     return list.filter((name) => FEATURES[name]);
   };
   const on = new Set(query.has('only') ? known(names(query.get('only'))) : Object.keys(FEATURES));
-  for (const name of known(names(query.get('off')))) on.delete(name);
+  for (const name of offWithNames(known(names(query.get('off'))))) on.delete(name);
   return on;
 }
 
@@ -103,7 +107,7 @@ export function partsGiven({ only = null, off = null } = {}) {
   const unknown = [...list(only), ...list(off)].filter((name) => !FEATURES[name]);
   if (unknown.length) throw new Error(`unknown parts: ${unknown.join(', ')}; known: ${Object.keys(FEATURES).join(', ')}`);
   const parts = new Set(only === null ? Object.keys(FEATURES) : list(only));
-  for (const name of list(off)) parts.delete(name);
+  for (const name of offWithNames(list(off))) parts.delete(name);
   return parts;
 }
 

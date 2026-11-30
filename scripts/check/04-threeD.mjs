@@ -118,7 +118,7 @@ export default async function run() {
     await page.getByTestId('turn3d-use').click();
     await page.waitForTimeout(200);
     const said = await state(() => olomol.notice?.text ?? '');
-    check(warned === 0 && enabled && label === 'Use this view Enter' && said.includes('New drawing applied'), `a complex keeps its ligands' R/S in Turn in 3D (warnings ${warned}, "${label}", then "${said}")`);
+    check(warned === 0 && enabled && label === 'Use this view Space' && said.includes('New drawing applied'), `a complex keeps its ligands' R/S in Turn in 3D (warnings ${warned}, "${label}", then "${said}")`);
   }
 
   // --- Fischer projections turn in 3D without a false warning ---

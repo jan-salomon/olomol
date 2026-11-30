@@ -23,12 +23,17 @@ const [MAJOR, MINOR] = VERSION.split('.').map(Number);
 // version opens it without a word.
 const SINCE = { models3D: '1.1' };
 const minorOf = (version) => Number(version.split('.')[1]);
-// (and in the style: its look, 1.2; written only where not the default, so a drawing in the default look is as before;
-// and a reaction arrow's bend or branches, 1.2; a text that is its molecule's name, 1.3)
+// (and in the style: its look and its depth cue, 1.2; written only where not the default, so a drawing in the default
+// look is as before; a reaction arrow's bend or branches, 1.2; a molecule drawn from a 3D view (its atoms' depth, depth
+// cue off, an end seen shorter), a sawhorse projection, a 3D model shown alone or with hydrogen bonds, 1.2; a text
+// that is its molecule's name, 1.3)
 const LOOK_KEYS = Object.keys(LOOK_DEFAULTS);
 const versionFor = (file) => [...Object.entries(SINCE).filter(([key]) => file[key] !== undefined).map(([, version]) => version),
-  ...(file.style && typeof file.style === 'object' && LOOK_KEYS.some((key) => file.style[key] !== undefined) ? ['1.2'] : []),
+  ...(file.style && typeof file.style === 'object' && [...LOOK_KEYS, 'depthCue'].some((key) => file.style[key] !== undefined) ? ['1.2'] : []),
   ...((file.reactionArrows ?? []).some((a) => a.bend !== undefined || a.branches !== undefined || a.fork !== undefined) ? ['1.2'] : []),
+  ...((file.atoms ?? []).some((a) => a.depth !== undefined || a.depthCue !== undefined || a.seenLength !== undefined) ? ['1.2'] : []),
+  ...((file.bonds ?? []).some((b) => b.sawhorse !== undefined) ? ['1.2'] : []),
+  ...((file.models3D ?? []).some((m) => m.hideDrawing || (m.model?.bonds ?? []).some((bond) => bond[3] === 'hbond')) ? ['1.2'] : []),
   ...((file.texts ?? []).some((x) => x.liveName) ? ['1.3'] : [])]
   .reduce((lowest, version) => (minorOf(version) > minorOf(lowest) ? version : lowest), `${MAJOR}.0`);
 const STYLE_NAMES = [...Object.keys(STYLES), 'custom'];

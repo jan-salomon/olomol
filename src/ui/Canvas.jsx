@@ -440,6 +440,7 @@ function Preview({ preview, scale }) {
 const ghosts = new WeakMap(); // template drawing -> { scale, markup }
 const TINT = { light: '#1f5fe0', dark: '#6f9dff' }; // a saturated blue of the theme (--turned in app.css)
 function Ghost({ preview, view, dark, settings: given = DEFAULT_SETTINGS, style = null }) {
+  if (!preview.at) return null; // (nowhere yet: shown once the pointer comes over the canvas)
   let ghost = ghosts.get(preview.doc);
   const look = JSON.stringify([given, style]);
   if (!ghost || ghost.scale !== view.scale || ghost.dark !== dark || ghost.look !== look) {

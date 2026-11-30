@@ -42,7 +42,7 @@
 // Events: 'select' { selection } (the selection changed: a click, Shift+click, a box), 'ready' { version, protocol, partsOn, drawing: 'address' | 'none', error }, 'change' { changed: kinds of
 // things changed: atoms, bonds, curvedArrows, … } (only when something the student made changed; ?changedelay= ms
 // after it settles, 150 without), 'error' { message } (the drawing in the address couldn't be read).
-import { readAny, pngOf, svgOf, writeAs } from '../io/files.js';
+import { pictureLabels, readAny, pngOf, svgOf, writeAs } from '../io/files.js';
 import { drawingIn, olomolLink } from '../io/link.js';
 import { toOlom } from '../io/olom.js';
 import { completeDoc, emptyDoc } from '../model/doc.js';
@@ -194,9 +194,9 @@ export function startBridge(editor, { fit, opened: first = { opened: false, erro
         case 'olom': return toOlom(doc, { settings, title: editor.title });
         case 'partsOn': return partsOn();
         case 'version': return { olomol: typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'dev', protocol: VERSION };
-        case 'svg': return svgOf(doc, settings);
+        case 'svg': return svgOf(doc, settings, await pictureLabels(doc));
         case 'png': {
-          const blob = await pngOf(svgOf(doc, settings), 2);
+          const blob = await pngOf(svgOf(doc, settings, await pictureLabels(doc)), 2);
           return await new Promise((resolve) => {
             const reader = new FileReader();
             reader.onload = () => resolve(reader.result);

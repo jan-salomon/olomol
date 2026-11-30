@@ -273,15 +273,15 @@ export default async function run() {
   // --- a tool's corner triangle opens its variants straight away ---
   await state(() => olomol.setTool({ name: 'select' }));
   await page.locator('[data-testid="tool-bond"] .corner').click({ force: true });
-  const variants = await page.locator('.flyout .btn').count();
+  const variants = await page.locator('.flyout:not(.callout) .btn').count();
   await page.keyboard.press('Escape');
   // (Esc closes them, and only that: the tool stays the select tool, not the lasso)
-  const escaped = [await page.locator('.flyout .btn').count(), await state(() => Boolean(olomol.tool.lasso))];
+  const escaped = [await page.locator('.flyout:not(.callout) .btn').count(), await state(() => Boolean(olomol.tool.lasso))];
   check(variants === 9 && escaped[0] === 0 && !escaped[1], `a click on the bond tool's corner triangle opens its variants, also when another tool is active (${variants}); Esc closes them (${escaped[0]} left, lasso ${escaped[1]})`);
 
   // --- a tool's kinds also open when the mouse rests on its button, and go when it leaves; a click keeps them ---
   {
-    const kinds = () => page.locator('.flyout .btn').count();
+    const kinds = () => page.locator('.flyout:not(.callout) .btn').count();
     const box = await page.getByTestId('tool-charge').boundingBox();
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     const early = await kinds();
@@ -432,7 +432,7 @@ export default async function run() {
     const listed = await page.locator('.more-menu .item').allTextContents();
     await page.locator('.more-menu .item', { hasText: 'Flip left–right' }).click();
     const after = await state(() => [...olomol.doc.atoms.values()].map((a) => a.x));
-    check(listed.includes('Flip left–right') && listed.includes('Ring flip of a chair') && after[0] !== before[0] && (await page.locator('.more-menu').count()) === 0,
+    check(listed.includes('Flip left–right') && listed.includes('Fischer projection') && after[0] !== before[0] && (await page.locator('.more-menu').count()) === 0,
       `the top bar's ⋯: its hidden buttons by name (${listed.join(', ')}); Flip left–right flips, the menu gone`);
     await page.getByTestId('top-more').click();
     await page.locator('.more-menu .item', { hasText: 'Align' }).click();

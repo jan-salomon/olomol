@@ -498,7 +498,8 @@ export default async function run() {
   await choiceTab?.close();
   check(choice?.startsWith('8-methyl-8-a (CID 3661 · as drawn) | Atropine (CID 174174) | Hyoscyamine (CID 154417)'),
     `Info → PubChem page, drawn without stereochemistry: what was drawn first, then the stereo-defined ones, shortest name first (${choice})`);
-  check(await state(() => Boolean(document.querySelector('.info-card .ident') && !document.querySelector('.inspector .ident'))), 'the info list is a card of its own beside the panel');
+  // (the panel keeps a molecule's name and SMILES under its formula, the identifiers are the card's)
+  check(await state(() => Boolean(document.querySelector('.info-card .ident') && !document.querySelector('.inspector .ident:not(.iupac):not(.smiles)'))), 'the info list is a card of its own beside the panel');
   await page.getByTestId('formula').click();
   // a whole molecule: no rows for each atom's charge or each bond's order; one atom: all of them
   const rowNames = () => state(() => [...document.querySelectorAll('.inspector .row > .name')].map((n) => n.textContent));

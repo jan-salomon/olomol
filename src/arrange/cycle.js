@@ -40,7 +40,8 @@ export function graphOf(doc, items, { bare = false } = {}) {
   const chainOf = (item) => (item.atomIds?.length ? groupChain(doc, item.atomIds[0]) : item.object ? groupChain(doc, item.object.id) : []);
   const arrowGroups = new Set(items.filter((item) => item.kind === 'arrow').flatMap(chainOf));
   const chains = molecules.map(chainOf);
-  const everywhere = new Set(chains[0].filter((g) => chains.every((chain) => chain.includes(g))));
+  // (no free molecule: only arrows, texts, or a reagent on an arrow: an empty graph)
+  const everywhere = new Set((chains[0] ?? []).filter((g) => chains.every((chain) => chain.includes(g))));
   const groupOf = (chain) => chain.filter((g) => !arrowGroups.has(g) && !everywhere.has(g)).at(-1) ?? null;
   const nodes = [];
   const byGroup = new Map();

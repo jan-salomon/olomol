@@ -25,6 +25,8 @@ import { getRDKit, kekulize, layoutOf, smilesToMolfile } from './rdkit.js';
 import { readMol } from './readMol.js';
 import { explainSmiles, looksLikeSmiles } from './smiles.js';
 import { electronsOf } from '../chem/valence.js';
+import { stereoLabels, wantsStereo } from '../chem/stereo.js';
+import { namedNumbersOf } from '../chem/naming.js';
 import { oneReaction, REACTION_ARROWS } from './lost.js';
 import { t } from '../i18n/i18n.js';
 
@@ -112,6 +114,7 @@ export async function readAny(text, { doc = emptyDoc(), centre = null, name = ''
   // (a reaction by its content: olomol's Molfile export of a reaction is an RXN file)
   // (olomol's own file by its content, whatever its name: also what olomol keeps in the browser, links, pictures)
   let kind = isOlom(text) ? 'olom' : sniff(text) === 'rxn' ? 'indigo' : byName.find(([pattern]) => pattern.test(name))?.[1] ?? sniff(text);
+  let coordinates = false; // (an XYZ or PDB file: 3D coordinates, all of them, even when flat)
   if (kind === 'picture') {
     // a picture olomol exported: the drawing inside it (embedded.js); a PNG comes as base64 (textOf)
     const ket = /\.png$/i.test(name) ? drawingInPng(bytesOf(text)) : drawingInSvg(text);
@@ -125,12 +128,14 @@ export async function readAny(text, { doc = emptyDoc(), centre = null, name = ''
     const { xyzMolfile } = await import('./xyz.js');
     text = xyzMolfile(text);
     kind = 'molfile';
+    coordinates = true;
   }
   if (kind === 'pdb') {
     // a small structure from the Protein Data Bank (a peptide, a short strand, a ligand; pdb.js): as an XYZ file
     const { pdbMolfile } = await import('./pdb.js');
     text = pdbMolfile(text);
     kind = 'molfile';
+    coordinates = true;
   }
   if (kind === 'inchi') {
     // no coordinates in an InChI: Indigo reads it, RDKit draws it as a SMILES
@@ -145,9 +150,10 @@ export async function readAny(text, { doc = emptyDoc(), centre = null, name = ''
     result = readKet(text, doc);
   } else if (kind === 'molfile' && !/^\$\$\$\$/m.test(text.trim().split('\n').slice(0, -1).join('\n'))) {
     // (3D coordinates: drawn in 2D, a 3D model of them as they are beside it)
-    const threeD = is3D(text);
-    const { atomIds } = readMolfile(threeD ? await flatOf(text) : text, doc);
-    const model = threeD ? fileModel(doc, text, atomIds) : null;
+    // (an XYZ or PDB file's coordinates are 3D even when every z is 0: a planar molecule; laid out as one in 3D is)
+    const flat = coordinates || is3D(text) ? await flatOf(text, { whole: coordinates }) : null;
+    const { atomIds } = readMolfile(flat?.molfile ?? text, doc);
+    const model = flat?.kept ? fileModel(doc, text, atomIds, flat.kept) : null;
     result = { doc, ids: [...atomIds, ...[...doc.bonds.values()].filter((b) => atomIds.includes(b.a)).map((b) => b.id), ...(model ? [model.id] : [])] };
   } else if (kind === 'smiles' && !isReactionSmiles(text)) {
     const ids = [];
@@ -172,9 +178,9 @@ export async function readAny(text, { doc = emptyDoc(), centre = null, name = ''
       let x = 0;
       for (const record of text.split(/^\$\$\$\$[^\n]*$/m).filter((part) => /M {2}END/.test(part))) {
         // (a record in 3D: drawn in 2D, its 3D model beside it)
-        const threeD = is3D(record);
-        const placed = await place(threeD ? await flatOf(record) : record)(x, 0);
-        const model = threeD ? fileModel(doc, record, placed.ids.filter((id) => doc.atoms.has(id))) : null;
+        const flat = is3D(record) ? await flatOf(record) : null;
+        const placed = await place(flat?.molfile ?? record)(x, 0);
+        const model = flat?.kept ? fileModel(doc, record, placed.ids.filter((id) => doc.atoms.has(id)), flat.kept) : null;
         x = Math.max(placed.right, model?.right ?? -Infinity) + 2.5;
         ids.push(...placed.ids, ...(model ? [model.id] : []));
       }
@@ -433,28 +439,72 @@ function is3D(molfile) {
 // A record in 3D drawn in 2D as a SMILES is (RDKit's layout, R/S and E/Z from the coordinates, the hydrogens left out).
 // Several molecules in it (the two strands of a DNA, a protein and its ligand): each laid out on its own, side by
 // side in a row (RDKit's layout of them all at once put one strand on top of the other), its atoms in the record's
-// order still (fileModel ties the 3D model to them by it).
-async function flatOf(molfile) {
+// order still (fileModel ties the 3D model to them by it). { molfile, kept: the record's indexes of the drawing's atoms,
+// in order } (a hydrogen RDKit keeps is drawn: a D, H2, the H on an imine's N that its E/Z needs). Where that can't
+// be done, as 0.6.0 read it: an XYZ or PDB file (`whole`) laid out by RDKit as one, without a 3D model ({ molfile });
+// RDKit unable to read it at all: null (the record read as it is, its x and y)
+async function flatOf(molfile, { whole = false } = {}) {
   const RDKit = await getRDKit();
   const parts = moleculesOf(molfile);
+  const elements = records3D(molfile)?.atoms.map((atom) => hydrogenAs(atom.el)) ?? [];
   const flats = [];
-  for (const part of parts) {
-    const mol = readMol(RDKit, part.molfile, { removeHs: true });
+  try {
+    for (const part of parts) {
+      const mol = readMol(RDKit, part.molfile, { removeHs: true });
+      try {
+        flats.push(await layoutOf(RDKit, mol));
+      } finally {
+        mol.delete();
+      }
+    }
+  } catch {
+    return null;
+  }
+  const kept = flats.map((flat, f) => keptAtoms(flat, parts[f].members, elements));
+  if (kept.every(Boolean)) return { molfile: flats.length === 1 ? flats[0] : joinedFlat(flats, kept), kept: kept.flat().sort((a, b) => a - b) };
+  if (!whole) return null;
+  try {
+    const mol = readMol(RDKit, molfile, { removeHs: true });
     try {
-      flats.push(await layoutOf(RDKit, mol));
+      return { molfile: await layoutOf(RDKit, mol) };
     } finally {
       mol.delete();
     }
+  } catch {
+    return null;
   }
-  return flats.length === 1 ? flats[0] : joinedFlat(flats, parts.map((part) => part.heavy));
 }
 
-// The molecules of a V2000 record, each a record of its own: [{ molfile, heavy (the record's indexes of its atoms
-// other than H, in order) }]; one: the record as it is
+const hydrogenAs = (el) => (el === 'D' || el === 'T' ? 'H' : el);
+
+// The record's indexes (`members`, in order; `elements`: the record's, by index) of a laid out molfile's atoms, which
+// RDKit kept in their order, leaving out hydrogens only; null if they aren't so
+function keptAtoms(flat, members, elements) {
+  const lines = flat.replace(/\r/g, '').split('\n');
+  const counts = lines.findIndex((line) => /V2000/.test(line));
+  if (counts < 0) return null;
+  const na = Number.parseInt(lines[counts].slice(0, 3), 10) || 0;
+  const kept = [];
+  let i = 0;
+  for (const line of lines.slice(counts + 1, counts + 1 + na)) {
+    const el = hydrogenAs(line.slice(31, 34).trim());
+    // (hydrogens left out before it: passed; any other atom left out: not the record's atoms)
+    while (i < members.length && elements[members[i]] !== el) {
+      if (elements[members[i]] !== 'H') return null;
+      i++;
+    }
+    if (i === members.length) return null;
+    kept.push(members[i++]);
+  }
+  return members.slice(i).every((m) => elements[m] === 'H') ? kept : null;
+}
+
+// The molecules of a V2000 record, each a record of its own: [{ molfile, members (the record's indexes of its atoms,
+// in order) }]; one: the record as it is
 function moleculesOf(molfile) {
   const lines = molfile.replace(/\r/g, '').split('\n');
   const counts = lines.findIndex((line) => /V2000/.test(line));
-  if (counts < 0) return [{ molfile, heavy: [] }];
+  if (counts < 0) return [{ molfile, members: [] }];
   const [na, nb] = [Number.parseInt(lines[counts].slice(0, 3), 10) || 0, Number.parseInt(lines[counts].slice(3, 6), 10) || 0];
   const atomLines = lines.slice(counts + 1, counts + 1 + na);
   const bondLines = lines.slice(counts + 1 + na, counts + 1 + na + nb);
@@ -470,8 +520,7 @@ function moleculesOf(molfile) {
     if (!groups.has(find(i))) groups.set(find(i), []);
     groups.get(find(i)).push(i);
   }
-  const heavyOf = (members) => members.filter((i) => atomLines[i].slice(31, 34).trim() !== 'H');
-  if (groups.size === 1) return [{ molfile, heavy: heavyOf([...groups.values()][0]) }];
+  if (groups.size === 1) return [{ molfile, members: [...groups.values()][0] }];
   const props = lines.slice(counts + 1 + na + nb).filter((line) => /^M {2}(CHG|RAD|ISO)/.test(line));
   return [...groups.values()].map((members) => {
     const at = new Map(members.map((i, k) => [i, k + 1]));
@@ -486,14 +535,14 @@ function moleculesOf(molfile) {
       ...members.map((i) => atomLines[i]),
       ...bonds.map((line) => `${String(at.get(ends(line)[0])).padStart(3)}${String(at.get(ends(line)[1])).padStart(3)}${line.slice(6)}`),
       ...kept, 'M  END'];
-    return { molfile: block.join('\n'), heavy: heavyOf(members) };
+    return { molfile: block.join('\n'), members };
   });
 }
 
-// 2D molfiles of the molecules of one record (`heavy`: each one's atoms' indexes in the record) as one, side by side
+// 2D molfiles of the molecules of one record (`kept`: each one's atoms' indexes in the record) as one, side by side
 // left to right, a little apart, its atoms in the record's order
-function joinedFlat(flats, heavy) {
-  const order = heavy.flat().sort((a, b) => a - b);
+function joinedFlat(flats, kept) {
+  const order = kept.flat().sort((a, b) => a - b);
   const index = new Map(order.map((i, k) => [i, k + 1]));
   const atoms = new Array(order.length);
   const bonds = [];
@@ -514,7 +563,7 @@ function joinedFlat(flats, heavy) {
     }).sort((p, q) => p - q);
     const gap = 2 * (lengths[Math.floor(lengths.length / 2)] || 1.5);
     const shift = x - Math.min(...xs);
-    const to = (k) => index.get(heavy[f][k]);
+    const to = (k) => index.get(kept[f][k]);
     atomLines.forEach((line, k) => {
       atoms[to(k) - 1] = `${(Number(line.slice(0, 10)) + shift).toFixed(4).padStart(10)}${line.slice(10)}`;
     });
@@ -539,15 +588,16 @@ function joinedFlat(flats, heavy) {
 }
 
 // A 3D model of a record's own coordinates (every atom, its hydrogens too, as the file has them: no conformer
-// sought), beside its drawing (`atomIds`: the drawing's atoms, the record's other atoms in their order) and tied to
+// sought), beside its drawing (`atomIds`: the drawing's atoms, the record's atoms `kept` in their order) and tied to
 // it as one from Turn in 3D is. { id, right } or null (the drawing not the record's atoms: none).
-function fileModel(doc, molfile, atomIds) {
+function fileModel(doc, molfile, atomIds, kept) {
   const read = records3D(molfile);
   if (!read) return null;
   const { atoms, bonds } = read;
-  const heavy = atoms.map((_, i) => i).filter((i) => atoms[i].el !== 'H');
-  if (heavy.length !== atomIds.length || heavy.some((i, k) => doc.atoms.get(atomIds[k])?.el !== atoms[i].el)) return null;
-  const order = [...heavy, ...atoms.map((_, i) => i).filter((i) => atoms[i].el === 'H')];
+  const heavy = kept;
+  if (heavy.length !== atomIds.length || heavy.some((i, k) => hydrogenAs(doc.atoms.get(atomIds[k])?.el) !== hydrogenAs(atoms[i].el))) return null;
+  const inDrawing = new Set(heavy);
+  const order = [...heavy, ...atoms.map((_, i) => i).filter((i) => !inDrawing.has(i))];
   const at = new Map(order.map((i, k) => [i, k]));
   const sticks = {
     elements: order.map((i) => atoms[i].el), base: order.map((i) => atoms[i].p), groups: [], drawn: heavy.length,
@@ -732,8 +782,9 @@ export const FORMATS = {
 
 // The drawing as a standalone SVG file (black ink; `colors`: keep element
 // and other colours, else black and white). `ids`: only these objects.
-// `stereo`: R/S and E/Z labels (stereo.js) for the atoms and bonds that ask for theirs.
-export function svgOf(doc, settings, { ids = null, scale = STYLE.exportScale, background = null, stereo = null } = {}) {
+// `stereo`: R/S and E/Z labels (stereo.js) for the atoms and bonds that ask for theirs; `namedNumbers`: the IUPAC
+// numbering of molecules numbered by their names (naming.js namedNumbersOf).
+export function svgOf(doc, settings, { ids = null, scale = STYLE.exportScale, background = null, stereo = null, namedNumbers = null } = {}) {
   let part = doc;
   if (ids) {
     part = structuredClone(doc);
@@ -749,7 +800,15 @@ export function svgOf(doc, settings, { ids = null, scale = STYLE.exportScale, ba
     for (const model of part.models.values()) model.marks = modelMarks(doc, doc.models.get(model.id));
   }
   // (the drawing's groups as SVG groups)
-  return sceneToSVG(buildScene(part, { ...settings, ink: '#000000' }, { stereo }), { scale, background, grouping: svgGrouping(part) });
+  return sceneToSVG(buildScene(part, { ...settings, ink: '#000000' }, { stereo, namedNumbers }), { scale, background, grouping: svgGrouping(part) });
+}
+
+// What a picture shows that is worked out apart from the drawing, worked out now so none is missing: the R/S and E/Z
+// labels (null if no atom or bond asks for one) and the numbering of molecules numbered by their IUPAC names (null if
+// none is), as svgOf takes them
+export async function pictureLabels(doc) {
+  const [stereo, namedNumbers] = await Promise.all([wantsStereo(doc) ? stereoLabels(doc) : null, namedNumbersOf(doc).catch(() => null)]);
+  return { stereo, namedNumbers };
 }
 
 // The SVG as a PNG blob, `pixelRatio` times its size, saying so (96 × pixelRatio dpi: on paper as large as the SVG)

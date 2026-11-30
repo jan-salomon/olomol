@@ -6,7 +6,7 @@ import { createRequire } from 'node:module';
 import { test } from 'node:test';
 
 await import('../scripts/node/setup.mjs'); // (the namer's worker imports OPSIN's data by `?url`, as Vite does)
-const { addAtom, addBond } = await import('../src/model/doc.js');
+const { addAtom, addBond, cloneDoc } = await import('../src/model/doc.js');
 const { fragments } = await import('../src/model/graph.js');
 const { readMolfile } = await import('../src/io/molfile.js');
 const { nameOf, namingGraph } = await import('../src/chem/naming.js');
@@ -150,4 +150,42 @@ test('numbering: the substituents numbered too, from where each joins, primed in
   const numbers = iupacNumbering(graph).filter(Boolean).sort();
   // the propanoic acid 1 to 3, the phenyl 1′ to 6′, the 2-methylpropyl 1″ to 3″ (its methyl: none)
   assert.deepEqual(numbers, ['1', '1′', '1″', '2', '2′', '2″', '3', '3′', '3″', '4′', '5′', '6′'].sort());
+});
+
+test('names: a molecule changed while its name is worked out keeps its own name (not kept as "another structure")', async () => {
+  // (the O made N at a few moments while the namer and OPSIN work; each molecule new to the cache)
+  for (const [smiles, name, delay] of [['CCCCO', 'butan-1-ol', 0], ['CCCCCO', 'pentan-1-ol', 5], ['CCCCCCO', 'hexan-1-ol', 20], ['CCCCCCCO', 'heptan-1-ol', 60]]) {
+    const doc = drawn(smiles);
+    const again = drawn(smiles);
+    const asked = nameOf(doc, [...doc.atoms.keys()]);
+    setTimeout(() => { for (const atom of doc.atoms.values()) if (atom.el === 'O') atom.el = 'N'; }, delay);
+    assert.deepEqual(await asked, { name }, `${smiles}, changed after ${delay} ms`);
+    assert.deepEqual(await nameOf(again, [...again.atoms.keys()]), { name }, `${smiles} asked again`);
+  }
+});
+
+test('live names: a hidden name comes back with an undo of what hid it, not with an undo to before it was put in', async () => {
+  const editor = (doc) => ({ doc, drawingId: 'one', docVersion: 1, hiddenNames: new Map(), selection: new Set(), emit() {}, say() {} });
+  for (const past of [false, true]) {
+    const doc = drawn('CCO');
+    const beforeName = cloneDoc(doc);
+    const members = [...doc.atoms.keys()];
+    const text = putLiveName(doc, members, 'ethanol');
+    const beforeRadical = cloneDoc(doc);
+    const ed = editor(doc);
+    doc.atoms.get(members[0]).radical = 2; // (no name for it: hidden)
+    ed.docVersion += 1;
+    await refreshLiveNames(ed);
+    assert.equal(ed.doc.texts.has(text.id), false);
+    ed.doc = cloneDoc(past ? beforeName : beforeRadical); // (undone: one step, or two at once, before the refresh)
+    ed.docVersion += 1;
+    await refreshLiveNames(ed);
+    if (!past) {
+      assert.equal(ed.doc.texts.get(text.id)?.liveName, true, 'one undo: the name back');
+      continue;
+    }
+    assert.equal(ed.doc.texts.size, 0, 'undone to before Put under: no name');
+    assert.equal(addAtom(ed.doc, 0, 0, 'N').id >= text.id, true);
+    assert.equal([...ed.doc.texts.keys()].length, 0);
+  }
 });

@@ -2,7 +2,7 @@
 // open, save, export, copy and paste. Kept out of the components so the
 // same action works from a button, a menu and a key.
 import { lostIn } from '../io/lost.js';
-import { canPick, download, FORMATS, holdsMolecules, openPicked, opens, pngOf, readAny, readGiven, svgOf, writeAs } from '../io/files.js';
+import { canPick, download, FORMATS, holdsMolecules, openPicked, opens, pictureLabels, pngOf, readAny, readGiven, svgOf, writeAs } from '../io/files.js';
 import { formatOf, keepFile, lastModified, mayWrite, OLOM, saveTarget, writeFile } from '../io/saving.js';
 import { printPage } from '../io/print.js';
 import { pngWithDrawing, svgWithDrawing } from '../io/embedded.js';
@@ -18,7 +18,6 @@ function refused(ed, part) {
   ed.say(refusal(part), 'error');
   return false;
 }
-import { stereoLabels, wantsStereo } from '../chem/stereo.js';
 import { chemistryMolfile } from '../editor/abbreviate.js';
 import { identifiers } from '../io/rdkit.js';
 import { writeOlom } from '../io/olom.js';
@@ -294,12 +293,6 @@ function savingFailed(ed, error, file) {
     : t('Could not save: {reason}', { reason: error.message }), 'error', 10_000);
 }
 
-// The R/S and E/Z labels a picture shows (worked out now, so none is
-// missing), or null if no atom or bond asks for one.
-async function pictureStereo(ed) {
-  return wantsStereo(ed.doc) ? stereoLabels(ed.doc) : null;
-}
-
 // A picture made elsewhere (the stick model of Turn in 3D, an SVG) saved as SVG or PNG, named after the drawing
 // with `suffix`. Returns the name, or null.
 export async function savePicture(ed, svg, format, suffix = '') {
@@ -329,7 +322,7 @@ export async function exportAs(ed, format, { background = ed.settings.whiteBackg
   try {
     let name;
     if (format === 'svg' || format === 'png') {
-      const svg = svgOf(ed.doc, ed.settings, { ids, background, stereo: await pictureStereo(ed) });
+      const svg = svgOf(ed.doc, ed.settings, { ids, background, ...(await pictureLabels(ed.doc)) });
       // the drawing (what is in the picture) inside it, unseen: olomol opens the picture again as it (embedded.js)
       const ket = ids ? partText(ed, ids) : drawingNow(ed);
       name = format === 'svg'
@@ -370,7 +363,7 @@ export async function printDrawing(ed, { selectionOnly = false } = {}) {
   }
   const ids = selectionOnly && ed.selection.size ? [...new Set([...ed.selection, ...ed.selectedAtoms()])] : null;
   // (at ACS 1996 size, bonds 14.4 pt, whatever the style on screen)
-  const page = printPage(svgOf(ed.doc, ed.settings, { ids, background: null, stereo: await pictureStereo(ed), scale: STYLES.acs.exportScale }), ed.title);
+  const page = printPage(svgOf(ed.doc, ed.settings, { ids, background: null, ...(await pictureLabels(ed.doc)), scale: STYLES.acs.exportScale }), ed.title);
   if (window.olomolTestPrint) {
     window.olomolTestPrint(page);
     return;
@@ -455,7 +448,7 @@ export async function copyPicture(ed, { background = ed.settings.whiteBackground
   }
   try {
     const ids = ed.selection.size ? [...ed.selection, ...ed.selectedAtoms()] : null;
-    const svg = pictureStereo(ed).then((stereo) => svgOf(ed.doc, ed.settings, { ids, background, stereo }));
+    const svg = pictureLabels(ed.doc).then((labels) => svgOf(ed.doc, ed.settings, { ids, background, ...labels }));
     // the PNG (the browser writes it anew, without its resolution: pasted, it takes 96 dpi, 4× too large) and, where
     // the browser can, the SVG too, which Word, PowerPoint and others paste as a vector picture at its true size
     const kinds = { 'image/png': svg.then((picture) => pngOf(picture, 4, background)) };
@@ -505,7 +498,8 @@ export function duplicateSelection(ed) {
   if (isEmpty(part)) return false;
   ed.setTool({ name: 'place', label: t('the copy'), doc: part, once: true, back: ed.tool.once ? ed.tool.back : ed.tool });
   if (ed.tool.name !== 'place') return false; // (refused: structures switched off, embedded)
-  TOOLS.place.hover(ed, ed.pointer);
+  // (the pointer off the canvas, or never on it yet: the copy shown in the middle of the view, as a paste is)
+  TOOLS.place.hover(ed, ed.pointer ?? ed.viewCentre(window.innerWidth, window.innerHeight));
   return true;
 }
 

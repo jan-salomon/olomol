@@ -26,14 +26,17 @@ const lit = (ed, hit) => {
 
 const atomOf = (ed, hit) => (hit?.kind === 'atom' ? hit.id : hit?.kind === 'bond' ? ed.doc.bonds.get(hit.id)?.a : null);
 
-// The molecule at `id` drawn anew by `convert` (chem/chains.js), once worked out (RDKit), for this drawing as it is now
+// The molecule at `id` drawn anew by `convert` (chem/chains.js), once worked out (RDKit), for this drawing as it is now.
+// Kept for each atom pointed at, not each molecule: what is drawn depends on the atom (the Haworth tool's ring is the
+// one at it: a glycoside's other ring is another answer; the Fischer and zigzag tools' chain starts near it)
 function drawnOf(ed, id, convert) {
-  const atoms = moleculeAt(ed.doc, id);
-  const key = `${ed.tool.name}|${Math.min(...atoms)}|${ed.docVersion}`;
-  if (ed.tool.made?.key !== key) {
+  const key = `${ed.tool.name}|${ed.docVersion}`;
+  if (ed.tool.made?.key !== key) ed.tool.made = { key, byAtom: new Map() };
+  const made = ed.tool.made.byAtom;
+  if (!made.has(id)) {
     const doc = ed.doc;
     const version = ed.docVersion;
-    ed.tool.made = { key, made: getRDKit().then(async (RDKit) => {
+    made.set(id, getRDKit().then(async (RDKit) => {
       if (ed.docVersion !== version) return { error: 'changed' };
       try {
         return await convert(RDKit, doc, id);
@@ -41,9 +44,9 @@ function drawnOf(ed, id, convert) {
         console.error(`[${ed.tool.name}]`, error);
         return { error: 'failed' };
       }
-    }) };
+    }));
   }
-  return ed.tool.made.made;
+  return made.get(id);
 }
 
 // The see-through molecule as it would be drawn, the molecule washed out under it, and a word above it

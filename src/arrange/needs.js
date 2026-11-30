@@ -2,7 +2,7 @@
 // without importing each other (a circle of imports: a page reloaded in part while open could find one of them not
 // yet there, and the Align menu failed to draw).
 
-const ARROW_OVERHANG = 0.5; // how far an arrow reaches past the reagents over it, at each end
+export const ARROW_OVERHANG = 0.5; // how far an arrow reaches past the reagents over it, at each end
 
 // How long a horizontal arrow has to be for what is on it (the reagents over and under it, its side arcs with what
 // stands at their ends); one without side arcs at least as long as it is.

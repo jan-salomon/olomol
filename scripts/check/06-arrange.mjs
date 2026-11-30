@@ -195,7 +195,7 @@ export default async function run() {
     olomol.selectAll();
   });
   await page.getByTitle('Align: line up, space evenly, grid, reaction scheme').click();
-  await page.getByRole('button', { name: /Align reaction scheme/ }).click();
+  await page.getByTestId('align-row').click();
   await page.keyboard.press('Escape');
   const arrow = await state(() => [...olomol.doc.arrows.values()][0]);
   check(Math.abs(arrow.y1 - arrow.y2) < 1e-9, 'align reaction: the arrow is horizontal');
@@ -215,7 +215,7 @@ export default async function run() {
   }));
   await state(() => olomol.selectAll());
   await page.getByTitle('Align: line up, space evenly, grid, reaction scheme').click();
-  await page.getByRole('button', { name: /Align reaction scheme/ }).click();
+  await page.getByTestId('align-row').click();
   await page.keyboard.press('Escape');
   const placed = await state(() => {
     const texts = [...olomol.doc.texts.values()];
@@ -448,7 +448,7 @@ export default async function run() {
   // only the atoms selected (no names), in a grid of two columns
   await state(() => olomol.select([...olomol.doc.atoms.keys()]));
   await page.getByTitle('Align: line up, space evenly, grid, reaction scheme').click();
-  await page.locator('.menu input[type=number]').first().fill('2');
+  await page.getByTestId('grid-columns').fill('2');
   await page.getByRole('button', { name: 'Arrange in a grid', exact: true }).click();
   await page.keyboard.press('Escape');
   await page.waitForTimeout(150);
@@ -491,7 +491,7 @@ export default async function run() {
   await state(() => olomol.fit(window.innerWidth, window.innerHeight));
   await state(() => olomol.selectAll());
   await page.getByTitle('Align: line up, space evenly, grid, reaction scheme').click();
-  await page.locator('.menu input[type=number]').first().fill('3');
+  await page.getByTestId('grid-columns').fill('3');
   await page.getByRole('button', { name: 'Arrange in a grid', exact: true }).click();
   await page.keyboard.press('Escape');
   await page.waitForTimeout(150);
@@ -883,5 +883,56 @@ export default async function run() {
     const withAlt = await dragText('Alt');
     check(plain.shown && plain.anchored && !withShift.shown && !withShift.anchored && !withAlt.shown && !withAlt.anchored,
       `a text dragged to a molecule's place: snapped (${plain.anchored}); with Shift or Alt no places shown (${withShift.shown}, ${withAlt.shown}) and it stays free (${!withShift.anchored}, ${!withAlt.anchored})`);
+  }
+
+  // --- found before 0.7.0's release: a drawing of only an arrow, Align opened (its menu asks for the scheme: it threw,
+  // the window went blank); Ctrl+D with the pointer off the canvas (the copy had nowhere to be: it threw); a selected
+  // arrow taken by its middle: dragged along it, moved (as in 0.6.0); across it, bent; with more selected, all moved ---
+  {
+    await clear();
+    await state(() => olomol.change((doc) => {
+      const id = doc.nextId++;
+      doc.arrows.set(id, { id, x1: 0, y1: 0, x2: 3, y2: 0, kind: 'forward', color: null });
+    }));
+    await page.getByTitle('Align: line up, space evenly, grid, reaction scheme').click();
+    const alive = await page.getByTestId('align-row').count();
+    await page.keyboard.press('Escape');
+    check(alive > 0 && (await state(() => olomol.doc.arrows.size)) === 1, `Align with only an arrow in the drawing: its menu opens (${alive})`);
+
+    const arrowId = await state(() => [...olomol.doc.arrows.keys()][0]);
+    await state((id) => olomol.select([id]), arrowId);
+    await page.mouse.move(4, 4); // (off the canvas: on the top bar)
+    await page.keyboard.press('Control+d');
+    await page.waitForTimeout(100);
+    const placing = await state(() => olomol.tool.name);
+    await page.keyboard.press('Escape');
+    check(placing === 'place' && (await page.getByTitle('Align: line up, space evenly, grid, reaction scheme').count()) > 0,
+      `Ctrl+D with the pointer off the canvas: the copy to place (${placing}), the window still there`);
+
+    // (each drag on a new arrow, 3 long, level, in the middle of the view, selected; `atom`: an atom selected with it;
+    // what the arrow's tail and bend are after it, the tail from where it was)
+    const dragMiddle = async ([dx, dy], atom = false) => {
+      await clear();
+      const [id, [cx, cy]] = await state((atom) => {
+        const [cx, cy] = olomol.viewCentre(window.innerWidth, window.innerHeight);
+        olomol.change((doc) => {
+          const id = doc.nextId++;
+          doc.arrows.set(id, { id, x1: cx - 1.5, y1: cy, x2: cx + 1.5, y2: cy, kind: 'forward', color: null });
+          if (atom) {
+            const other = { id: doc.nextId++, el: 'C', x: cx, y: cy + 3, charge: 0, isotope: null, radical: 0, hCount: null, lonePairs: null, color: null, alias: null };
+            doc.atoms.set(other.id, other);
+          }
+        });
+        olomol.select([...olomol.doc.arrows.keys(), ...olomol.doc.atoms.keys()]);
+        return [[...olomol.doc.arrows.keys()][0], [cx, cy]];
+      }, atom);
+      await dragBetween([cx, cy], [cx + dx, cy + dy]);
+      return state(([id, cx, cy]) => { const a = olomol.doc.arrows.get(id); return { x1: a.x1 - (cx - 1.5), y1: a.y1 - cy, bend: a.bend ?? 0 }; }, [id, cx, cy]);
+    };
+    const along = await dragMiddle([1, 0]);
+    const across = await dragMiddle([0, 0.9]);
+    const both = await dragMiddle([0, 0.9], true);
+    check(Math.abs(along.x1 - 1) < 0.05 && along.bend === 0 && Math.abs(across.y1) < 1e-9 && across.bend > 0.1 && Math.abs(both.y1 - 0.9) < 0.05 && both.bend === 0,
+      `a selected arrow dragged by its middle: along it moved (${along.x1.toFixed(2)}, bend ${along.bend}), across it bent (${across.bend}), with an atom selected too moved (${both.y1.toFixed(2)}, bend ${both.bend})`);
   }
 }

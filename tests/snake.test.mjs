@@ -1,7 +1,7 @@
 // A reaction scheme in rows (Align → Reaction scheme in rows: arrange/align.js snakeLayout)
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { addArrow, addAtom, addBond, emptyDoc } from '../src/model/doc.js';
+import { addArrow, addAtom, addBond, addText, emptyDoc } from '../src/model/doc.js';
 import { buildScene } from '../src/render/scene.js';
 import { itemsOf } from '../src/arrange/items.js';
 import { snakeLayout } from '../src/arrange/align.js';
@@ -110,4 +110,12 @@ test('Z rows: every row left to right, the arrow where a row breaks at its end, 
   const once = places();
   z();
   assert.equal(places(), once);
+});
+
+test('a scheme in rows with a reagent on every arrow: the arrow turned down long enough for its reagent, no error', () => {
+  const doc = scheme();
+  for (const arrow of doc.arrows.values()) addText(doc, (arrow.x1 + arrow.x2) / 2, arrow.y1 - 0.3, 'H2O', { arrow: arrow.id });
+  const ids = new Set([...doc.atoms.keys(), ...doc.bonds.keys(), ...doc.arrows.keys(), ...doc.texts.keys()]);
+  snakeLayout(doc, buildScene(doc), itemsOf(doc, buildScene(doc), ids), 12);
+  assert.ok(ways(doc).includes('down'), ways(doc).join(' '));
 });

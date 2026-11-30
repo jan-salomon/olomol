@@ -276,8 +276,18 @@ export function buildScene(doc, settingsGiven = DEFAULT_SETTINGS, { debug = fals
         else info.mark = markAt([...bondAngles, ...avoid, ...away]);
       };
     }
-    if (shownNumbers.has(atom.id)) info.number = numberMark(info, shownNumbers.get(atom.id));
     atoms.set(atom.id, info);
+  }
+  // atom numbers, once every label is laid out: off the labels and numbers of the atoms round them too (a ring
+  // atom's number beside its neighbour's CH3)
+  for (const info of atoms.values()) {
+    if (!shownNumbers.has(info.atom.id)) continue;
+    const near = [...atoms.values()].filter((other) => other !== info && Math.hypot(other.pos[0] - info.pos[0], other.pos[1] - info.pos[1]) < 2.5);
+    const boxes = near.flatMap((other) => [
+      ...(other.label?.boxes ?? []).map((b) => ({ x1: other.pos[0] + b.x1, y1: other.pos[1] + b.y1, x2: other.pos[0] + b.x2, y2: other.pos[1] + b.y2 })),
+      ...(other.number ? [other.number.box] : []),
+    ]);
+    info.number = numberMark(info, shownNumbers.get(info.atom.id), boxes);
   }
 
   // bonds
@@ -747,16 +757,36 @@ function freeAngle(taken) {
   return best.angle;
 }
 
-// An atom's number: small, beside it where nothing else is (outside a
-// ring, away from its bonds and electrons), a little further off a label.
-function numberMark(info, number) {
-  const angle = freeAngle(takenAround(info));
-  const distance = info.label ? 0.6 : 0.36;
-  const [x, y] = [info.pos[0] + distance * Math.cos(angle), info.pos[1] + distance * Math.sin(angle)];
+// An atom's number: small, beside it where nothing else is (outside a ring, away from its bonds and electrons), a
+// little further off a label. Off `boxes` (the labels and numbers of the atoms round it): in the direction with most
+// room that keeps clear of them, else a little further out in the roomiest.
+const NUMBER_STEPS = 24;
+function numberMark(info, number, boxes = []) {
+  const taken = takenAround(info);
   const size = STYLE.numberFont;
   const text = String(number);
   const [w, h] = [textWidth(text, size) / 2, (CAP_HEIGHT * size) / 2];
-  return { text, size, angle, x, y: y + h, box: { x1: x - w, y1: y - h, x2: x + w, y2: y + h } };
+  const at = (angle, distance) => {
+    const [x, y] = [info.pos[0] + distance * Math.cos(angle), info.pos[1] + distance * Math.sin(angle)];
+    return { text, size, angle, x, y: y + h, box: { x1: x - w, y1: y - h, x2: x + w, y2: y + h } };
+  };
+  const clear = (mark) => !boxes.some((b) => mark.box.x1 < b.x2 && b.x1 < mark.box.x2 && mark.box.y1 < b.y2 && b.y1 < mark.box.y2);
+  const distance = info.label ? 0.6 : 0.36;
+  const best = freeAngle(taken);
+  const first = at(best, distance);
+  if (clear(first)) return first;
+  // (the other directions, the roomiest first, as long as they keep a little off the atom's bonds)
+  const room = (angle) => Math.min(Math.PI, ...taken.map((a) => angleBetween(a, angle)));
+  const angles = Array.from({ length: NUMBER_STEPS }, (_, k) => (k * 2 * Math.PI) / NUMBER_STEPS).filter((angle) => room(angle) >= Math.PI / 6).sort((a, b) => room(b) - room(a));
+  for (const angle of angles) {
+    const mark = at(angle, distance);
+    if (clear(mark)) return mark;
+  }
+  for (const further of [0.15, 0.3, 0.45]) {
+    const mark = at(best, distance + further);
+    if (clear(mark)) return mark;
+  }
+  return first;
 }
 
 // A ring fill's outline: through the ring's corners, but round a written
