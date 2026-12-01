@@ -131,9 +131,13 @@ export default async function run() {
   // other words for a thing
   await search('delete');
   check((await rows())[0] === 'Erase', `delete: Erase (${(await rows())[0]})`);
-  // a template
+  // a projection tool by its name, the templates of it listed too
   await search('Newman');
-  check((await sections())[0] === 'Templates' && /Newman/.test((await rows())[0]), `Newman: the templates first (${(await rows())[0]})`);
+  check((await rows())[0] === 'Newman projection' && (await sections()).includes('Templates') && (await rows()).some((row) => /\(Newman\)/.test(row)),
+    `Newman: the Newman projection tool first, its templates listed (${(await rows()).slice(0, 4).join(', ')})`);
+  // a template
+  await search('butane');
+  check((await sections())[0] === 'Templates' && /Butane/.test((await rows())[0]), `butane: the templates first (${(await rows())[0]})`);
   await page.keyboard.press('Enter');
   await page.waitForTimeout(400);
   check(['place', 'group'].includes(await state(() => olomol.tool.name)), `Enter: the template to place (${await state(() => olomol.tool.name)})`);
@@ -176,6 +180,8 @@ export default async function run() {
     olomol.emit();
   });
   await page.locator('.topbar').getByTitle('New drawing', { exact: true }).click();
+  // (the new tab opens a moment later: pasted before it, the N went nowhere)
+  await page.waitForFunction(() => olomol.title !== 'scheme one' && olomol.doc.atoms.size === 0, null, { timeout: 10_000 }).catch(() => {});
   await paste('N');
   await search('scheme');
   check((await rows()).includes('Show scheme one'), `the other drawing open, by its name (${(await rows()).join(', ')})`);

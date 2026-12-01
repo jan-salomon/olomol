@@ -46,7 +46,7 @@ Klávesy nad atomem mění prvek (#kl[N], #kl[O], #kl[S], #kl[L] je Cl…), nad 
   [
     Pište do vyhledávacího řádku vpravo v dolní liště (kurzor do něj dá #kl[/]): SMILES, InChI nebo název, třeba `aspirin`. SMILES se nakreslí hned, jak píšete. Stiskněte #kl[Enter] a klikněte, kam má molekula přijít. Najde i šablony a akce olomolu (`překlopení židličky`).
 
-    SMILES a InChI se zpracují ve vašem počítači. Názvy se hledají v databázi PubChem (potřebuje internet a zná jen anglické názvy); odešle se jen napsaný text, nikdy vaše kresba. SMILES zkopírovaný odjinud stačí vložit na plátno přes #kl[Ctrl+V].
+    SMILES, InChI a systematické názvy (anglicky) se zpracují ve vašem počítači. Ostatní názvy (aspirin) se hledají v databázi PubChem (potřebuje internet a zná jen anglické názvy); odešle se jen napsaný text, nikdy vaše kresba. SMILES zkopírovaný odjinud stačí vložit na plátno přes #kl[Ctrl+V].
   ],
   obr("img/nazev-smiles.png"),
 )
@@ -59,7 +59,8 @@ Klávesy nad atomem mění prvek (#kl[N], #kl[O], #kl[S], #kl[L] je Cl…), nad 
     #set list(spacing: 0.45em)
     Dvojklikem vyberte molekulu. Panel vpravo ukáže, co s ní jde dělat:
 
-    - *vzorec* a vedle něj #ui[Info]: hmotnosti, HRMS, elementární analýza, SMILES a InChI ke zkopírování,
+    - *vzorec* a vedle něj #ui[Info]: hmotnosti, HRMS, elementární analýza, InChI ke zkopírování,
+    - #ui[Název]: název podle IUPAC ke zkopírování nebo pod molekulu, a SMILES,
     - #ui[Uhlíky]: CH#sub[3] napsané, jen #ui[čára], nebo #ui[Všechny C],
     - #ui[Číslování IUPAC] očísluje hlavní řetězec a napíše proč,
     - #ui[Aromatizovat] nakreslí v aromatických kruzích kroužek, #ui[Kekulé] ho vrátí,

@@ -37,6 +37,10 @@ export const login = user ? { httpCredentials: { username: user, password } } : 
 export let context = null;
 export let page = null;
 export let errors = [];
+// a built site (npm run build, the Zenodo zip), not the dev server: the checks that import the app's sources
+// (/src/…, which only the dev server serves) can't run there (the runner tells which topics stop at one)
+export let built = false;
+export const fromSources = (where) => /^\/src\//.test(new URL(where, url).pathname);
 export async function open() {
   context = await browser.newContext({ viewport: { width: 1400, height: 900 }, acceptDownloads: true, ...login });
   if (!inFirefox) await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: url.origin });
@@ -44,6 +48,7 @@ export async function open() {
   errors = [];
   page.on('console', (msg) => {
     if (msg.type() !== 'error') return;
+    if (built && /status of 404/.test(msg.text()) && fromSources(msg.location().url || url.href)) return;
     errors.push(msg.text());
     log(`  [browser error] ${msg.text().slice(0, 300)}`);
   });
@@ -54,6 +59,7 @@ export async function open() {
   await page.goto(url.href);
   await unlock(page);
   await page.waitForFunction(() => window.olomol && window.olomolTest, null, { timeout: 30_000 });
+  built = await state(() => !document.querySelector('script[src^="/@vite/client"]'));
   await state(() => localStorage.clear());
 }
 // The topic's end: no errors in its browser console, then its page closed.
@@ -63,7 +69,7 @@ export async function close(topic) {
 }
 
 // what the checks say, as they go (the runner prints it); how many failed
-export const tally = { checks: 0, failures: 0 };
+export const tally = { checks: 0, failures: 0, cut: 0 };
 export function log(line) {
   console.log(line);
 }

@@ -191,11 +191,13 @@
 // část podle img/okno.json, kde: "x", "levo", "pravo" (svisle uprostřed
 // části, vodorovně uprostřed nebo u okraje). `slozka`: kde snímek je
 // (anglický: "en/img/").
-#let okno-papir(sirka, znacky, slozka: "img/") = {
+#let okno-papir(sirka, znacky, slozka: "img/") = context {
   let casti = json(slozka + "okno.json")
-  let vyska = sirka * 1800 / 2880
+  let obrazek = image(slozka + "okno.png", width: sirka)
+  // (as tall as the screenshot is: scripts/manual-shots.mjs takes it at WINDOW_HEIGHT)
+  let vyska = measure(obrazek).height
   box(width: sirka, height: vyska, stroke: 0.5pt + rgb("#d8dbe5"), radius: 4pt, clip: true, {
-    image(slozka + "okno.png", width: sirka)
+    obrazek
     for (n, cast, kde) in znacky {
       let c = casti.at(cast)
       let x = if kde == "levo" { c.left + 0.012 } else if kde == "pravo" { c.right - 0.012 } else { c.x }

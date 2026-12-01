@@ -208,13 +208,26 @@ async function checkedName(own, atomIds, graph) {
 
 // --- structures from names ---
 
-// The structure OPSIN reads a name as (SMILES, here in the browser), or null: where it can't, or OPSIN won't load
-export async function structureFromName(name) {
+// The structure OPSIN reads a name as (here in the browser): { smiles }, or { why: 'unread' } where OPSIN reads none,
+// or { why: 'failed', detail } where it didn't load
+export async function readName(name) {
   try {
-    return (await call({ op: 'read', name: name.trim() })) || null;
-  } catch {
-    return null;
+    const smiles = await call({ op: 'read', name: name.trim() });
+    return smiles ? { smiles } : { why: 'unread' };
+  } catch (error) {
+    return { why: 'failed', detail: String(error?.message ?? error) };
   }
+}
+
+// The structure OPSIN reads a name as (SMILES), or null: where it can't, or OPSIN won't load
+export async function structureFromName(name) {
+  return (await readName(name)).smiles ?? null;
+}
+
+// The namer and OPSIN loaded now, ahead of the first name (about 1.5 MB the first time): true once they are
+export async function prepareNaming() {
+  const { smiles } = await readName('methane');
+  return Boolean(smiles);
 }
 
 // A name (or a PubChem number) as a structure: read by OPSIN here, else looked up on PubChem (names OPSIN doesn't

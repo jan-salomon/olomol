@@ -15,7 +15,7 @@
 //   get(canonical): a methyl shift by any of three methyls the same string, another arrow another; get(what, drawing)
 //   about another drawing, the one on screen untouched
 //   what stands on a reaction arrow: a reagent the step's, what leaves on it a product; a molecule grown on an arrow
-import { atomsByEl, bondMiddle, check, context, dragBetween, hoverAndPress, notice, page, paste, state, url } from './harness.mjs';
+import { atomsByEl, bondMiddle, built, check, context, dragBetween, hoverAndPress, notice, page, paste, state, url } from './harness.mjs';
 
 async function embed(query, hash) {
   const address = new URL('embed.html', url);
@@ -107,6 +107,12 @@ export default async function run() {
   // (a page of olomol's own site: one made up here counts to Chrome as from the internet, which may not load from
   // this computer, whatever its name; from another site it was tried by hand, 2026-11-19)
   const host = new URL('host-page.html', url).href;
+  // (on a built site its service worker would answer for the made-up page, past the route: gone first)
+  await state(async () => { for (const r of (await navigator.serviceWorker?.getRegistrations()) ?? []) await r.unregister(); });
+  // (and a built olomol shows its editor to the checks only on an address with ?test, which embed.js doesn't give)
+  if (built) await page.addInitScript(() => {
+    if (location.pathname.endsWith('/embed.html') && !new URLSearchParams(location.search).has('test')) history.replaceState(null, '', `${location.pathname}?test&${location.search.slice(1)}${location.hash}`);
+  });
   await page.route(host, (route) => route.fulfill({ contentType: 'text/html', body: `<!doctype html><meta charset="utf-8">
     <script src="${new URL('embed.js', url).href}"></script>
     <olomol-editor id="q" only="curved-arrows,charges-electrons" smiles="CC(=O)O.OCC" height="420"></olomol-editor>
@@ -243,6 +249,21 @@ export default async function run() {
   // (after the checks that count changes: the first call takes a moment, in which a change still to be said is said)
   const names = await q(() => document.getElementById('q').get('names', 'CCO.[CH2]C'));
   check(names?.length === 2 && names[0].name === 'ethanol' && names[0].atoms.length === 3 && names[1].name === null && names[1].why === 'radical', `get(names): one a molecule, null with why where none (${JSON.stringify(names)})`);
+  // structures from names: OPSIN here; a #name= link read as a drawing, as the address reads it; a bare name said to be one
+  const fromNames = await q(async () => {
+    const e = document.getElementById('q');
+    const version = await e.get('version');
+    const prepared = await e.prepare('names');
+    const found = await e.get('structureFromName', '2-phenylethanoic acid');
+    const none = await e.get('structureFromName', 'phenylethanoic acidx');
+    const linked = await e.get('canonicalSmiles', '#name=phenylethanoic%20acid');
+    const bare = await e.get('olom', 'phenylethanoic acid').then(() => 'read', (error) => error.message);
+    // (a broken molfile or InChI: its own error, not told to be a name)
+    const badInchi = await e.get('olom', 'InChI=1S/garbage').then(() => 'read', (error) => error.message);
+    return { calls: version.calls.includes('prepare'), kinds: version.kinds.includes('structureFromName'), prepared, found, none, linked, bare, badInchi };
+  });
+  check(fromNames.calls && fromNames.kinds && fromNames.prepared === true && fromNames.found.from === 'opsin' && fromNames.none.why === 'unread' && fromNames.linked === 'O=C(O)Cc1ccccc1' && /#name=/.test(fromNames.bare) && !/#name=/.test(fromNames.badInchi),
+    `structures from names: get('version') lists the calls, prepare('names'), get('structureFromName'), a #name= link as a drawing, a bare name said to be one (${JSON.stringify(fromNames)})`);
   await q(() => { window.cancelled = document.getElementById('q').pick().catch((e) => e.message); });
   await page.waitForTimeout(200);
   await frame.locator('body').press('Escape');

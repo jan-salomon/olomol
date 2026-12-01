@@ -52,7 +52,15 @@ const middleOf = (ring) => state((ring) => {
 }, ring);
 // the ring flip tool on the ring: pointed at (lit, the chair it becomes see-through), then a click
 async function ringFlip(ring, { shift = false, first = true } = {}) {
-  if (first) await click(...(await center('ring-flip')));
+  if (first) {
+    // (since 0.6.0 under the top bar's Projections button: its menu opened first where the tool isn't shown)
+    if (!(await page.getByTestId('ring-flip').isVisible().catch(() => false))) {
+      await move(...(await center('projections')));
+      await page.mouse.click(...(await center('projections')), { button: 'right' });
+      await pause(500);
+    }
+    await click(...(await center('ring-flip')));
+  }
   const at = await middleOf(ring);
   await move(...at, undefined, { precise: true });
   await pause(1400);

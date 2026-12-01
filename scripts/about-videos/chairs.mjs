@@ -41,8 +41,19 @@ await click(380, 400);
 await pause(300);
 await key('Escape', 'Esc');
 await key('Escape', 'Esc');
-const [o5, c1, , c3, , , o1] = (await ids()).filter((id) => !had.includes(id)); // (the template's order: O5, C1…C5, O1…)
-const ring = (await ids()).filter((id) => !had.includes(id)).slice(0, 6);
+// the ring O (O5), its carbon with an O on it (C1, the anomeric one) and that O (O1), C3 two on from C1: found by the
+// structure, not by the template's order of atoms, which changed in 0.6.0
+const { o5, c1, c3, o1, ring } = await state((had) => {
+  const fresh = [...olomol.doc.atoms.keys()].filter((id) => !had.includes(id));
+  const bonded = (a) => [...olomol.doc.bonds.values()].flatMap((b) => (b.a === a ? [b.b] : b.b === a ? [b.a] : []));
+  const el = (id) => olomol.doc.atoms.get(id).el;
+  const o5 = fresh.find((id) => el(id) === 'O' && bonded(id).filter((n) => el(n) === 'C').length === 2);
+  const c1 = bonded(o5).find((c) => bonded(c).some((n) => n !== o5 && el(n) === 'O'));
+  const o1 = bonded(c1).find((n) => n !== o5 && el(n) === 'O');
+  const ring = [o5, c1];
+  while (ring.length < 6) ring.push(bonded(ring.at(-1)).find((n) => el(n) === 'C' && !ring.includes(n) && bonded(n).some((m) => m === ring.at(-1)) && (ring.length < 5 || bonded(n).includes(o5))));
+  return { o5, c1, c3: ring[3], o1, ring };
+}, had);
 await pause(500);
 await snap('c1-haworth');
 

@@ -18,6 +18,10 @@
 //     as a directed graph: its places with their molecules and classes, alike places one class, each arrow's label;
 //     get('scheme', drawing, { blanks: atom ids students supply }); embed/scheme.js). (Their names before 0.6.0,
 //     arrows, canonical, inchikey and parts, still read.)
+//   get('structureFromName', name, { pubchem }): the structure a name means (embed/names.js): { smiles, from:
+//     'opsin' | 'pubchem' } or { smiles: null, why: 'unread' | 'unknown' | 'failed' }; OPSIN here, PubChem only with
+//     pubchem: true
+//   prepare('names'): the namer and OPSIN loaded ahead of the first name or structure from a name
 //   get(what, drawing): the same about another drawing (the same kinds as set takes), read on the side; the one on
 //     screen untouched. For an answer key: get('canonicalForms', key.answer) is the answer's canonical form by this olomol.
 //   set(drawing, { only, off, locked }): a drawing in place of the one there (.olom or KET text or object, a molfile,
@@ -39,7 +43,8 @@
 //   select(targets): the selection set ({ atoms, bonds: [[a, b]], curvedArrows, texts }; null: none); get('selection') reads it
 //   readOnly(on): only to look at, or back to the parts on
 //   clear(), fit(drawing): everything in view; with a drawing (an answer), its extent taken in too
-// Events: 'select' { selection } (the selection changed: a click, Shift+click, a box), 'ready' { version, protocol, partsOn, drawing: 'address' | 'none', error }, 'change' { changed: kinds of
+// Events: 'select' { selection } (the selection changed: a click, Shift+click, a box), 'ready' { version, protocol, calls, kinds (what this olomol
+// answers: a page tells an older one by them), partsOn, drawing: 'address' | 'none', error }, 'change' { changed: kinds of
 // things changed: atoms, bonds, curvedArrows, … } (only when something the student made changed; ?changedelay= ms
 // after it settles, 150 without), 'error' { message } (the drawing in the address couldn't be read).
 import { pictureLabels, readAny, pngOf, svgOf, writeAs } from '../io/files.js';
@@ -58,10 +63,13 @@ import { sidesOf } from './sides.js';
 import { getRDKit } from '../io/rdkit.js';
 import { writeMolfile } from '../io/molfile.js';
 import { electronsByAtom } from '../chem/valence.js';
-import { nameOf } from '../chem/naming.js';
+import { findByName, nameOf, prepareNaming } from '../chem/naming.js';
+import { structureFromNameFor } from './names.js';
+import { looksLikeSmiles } from '../io/smiles.js';
+import { structuresIn } from '../io/link.js';
 
 const VERSION = 1;
-const KINDS = ['curvedArrows', 'canonicalForms', 'scheme', 'olom', 'smiles', 'inchi', 'inchikeys', 'canonicalSmiles', 'molecules', 'names', 'hydrogens', 'stereocentres', 'atomClasses', 'conformations', 'selection', 'molfile', 'svg', 'png', 'partsOn', 'version'];
+const KINDS = ['curvedArrows', 'canonicalForms', 'scheme', 'olom', 'smiles', 'inchi', 'inchikeys', 'canonicalSmiles', 'molecules', 'names', 'structureFromName', 'hydrogens', 'stereocentres', 'atomClasses', 'conformations', 'selection', 'molfile', 'svg', 'png', 'partsOn', 'version'];
 // (the names used before 0.6.0, still read)
 const OLD_KINDS = { arrows: 'curvedArrows', canonical: 'canonicalForms', inchikey: 'inchikeys', parts: 'partsOn' };
 
@@ -181,7 +189,9 @@ export function startBridge(editor, { fit, opened: first = { opened: false, erro
   const calls = {
     // (with a drawing given: about that one, read on the side, the student's untouched: the answer key's answer worked
     // out by this olomol, the same way as the student's, so the two compare whatever olomol's version)
-    get: async (what, drawing, { group = null, atoms = null, blanks = [] } = {}) => {
+    get: async (what, drawing, { group = null, atoms = null, blanks = [], pubchem = false } = {}) => {
+      // (a name, not a drawing: the structure it means, OPSIN here, PubChem only when asked; embed/names.js)
+      if (what === 'structureFromName') return structureFromNameFor(drawing, { pubchem });
       const { settings } = editor;
       void editor.scene; // (texts and arrows in their places)
       const doc = drawing === undefined || drawing === null ? editor.doc : await read(drawing);
@@ -193,7 +203,7 @@ export function startBridge(editor, { fit, opened: first = { opened: false, erro
         case 'scheme': return schemeOf(doc, await getRDKit(), { blanks });
         case 'olom': return toOlom(doc, { settings, title: editor.title });
         case 'partsOn': return partsOn();
-        case 'version': return { olomol: typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'dev', protocol: VERSION };
+        case 'version': return { olomol: typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'dev', protocol: VERSION, calls: Object.keys(calls), kinds: KINDS };
         case 'svg': return svgOf(doc, settings, await pictureLabels(doc));
         case 'png': {
           const blob = await pngOf(svgOf(doc, settings, await pictureLabels(doc)), 2);
@@ -362,6 +372,12 @@ export function startBridge(editor, { fit, opened: first = { opened: false, erro
       refit();
       return true;
     },
+    // (what a page will ask for soon loaded now: 'names', the namer and OPSIN, about 1.5 MB the first time; true once
+    // ready, false if they couldn't load)
+    prepare: async (what) => {
+      if (what === 'names') return prepareNaming();
+      throw new Error(`prepare('${what}'): ask for names`);
+    },
     clear: () => {
       put(emptyDoc());
       setLocked([]);
@@ -376,11 +392,31 @@ export function startBridge(editor, { fit, opened: first = { opened: false, erro
   };
 
   // A drawing the page gives: an olomol link (#d=…), .olom text or object, a molfile, SMILES, InChI
+  // (#name= and #cid= read as the address reads them: OPSIN here, else PubChem; several structures: side by side)
   async function read(drawing) {
     let text = typeof drawing === 'string' ? drawing : JSON.stringify(drawing);
     const link = olomolLink(text);
-    if (link) text = (await drawingIn(new URL(link).hash)) ?? text;
-    return completeDoc((await readAny(text, { settings: editor.settings })).doc);
+    if (link) {
+      const ket = await drawingIn(new URL(link).hash);
+      if (ket) text = ket;
+      else {
+        const parts = await Promise.all(structuresIn(link).map(async ({ kind, value }) => {
+          if (kind === 'name' || kind === 'cid') return (await findByName(kind === 'cid' ? `CID ${value}` : value)).smiles;
+          if (kind === 'inchi') return (await writeAs((await readAny(value.startsWith('InChI=') ? value : `InChI=${value}`)).doc, 'smiles')).trim();
+          return value;
+        }));
+        if (parts.length) text = parts.join('.');
+      }
+    }
+    try {
+      return completeDoc((await readAny(text, { settings: editor.settings })).doc);
+    } catch (error) {
+      // (words, not a SMILES: a name, said so; not a molfile, .olom, KET or InChI that couldn't be read: their own error)
+      if (typeof drawing === 'string' && !link && !/[\n{]/.test(text) && !/^\s*InChI=/i.test(text) && !looksLikeSmiles(text) && /[a-z]{3}/i.test(text)) {
+        throw new Error(`"${text}" is not a SMILES, InChI or molfile. A name goes as #name=${encodeURIComponent(text.trim())} (read as the address reads it), or ask get('structureFromName', name)`);
+      }
+      throw error;
+    }
   }
 
   // (in place of what is there, nothing to undo: the page's drawing)
@@ -438,7 +474,7 @@ export function startBridge(editor, { fit, opened: first = { opened: false, erro
     }, delay);
   });
   const version = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'dev';
-  tell('ready', { version, protocol: VERSION, partsOn: partsOn(), drawing: first.opened ? 'address' : 'none', error: first.error });
+  tell('ready', { version, protocol: VERSION, calls: Object.keys(calls), kinds: KINDS, partsOn: partsOn(), drawing: first.opened ? 'address' : 'none', error: first.error });
   if (first.error) tell('error', { message: first.error });
   return {
     own,

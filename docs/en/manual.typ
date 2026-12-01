@@ -34,7 +34,7 @@ Names of buttons and menus are written #ui[like this] and match exactly what you
 olomol is a free chemistry drawing program that runs entirely in your web browser. It was made for teaching, as a replacement for ChemSketch. It draws structures, reaction schemes and mechanisms with lone pairs and curved arrows, and it exports clean pictures for lab reports, theses and presentations.
 
 - *Nothing to install.* Chrome, Edge or Firefox is enough, on Windows, Mac or Linux. If you prefer, you can install it as an app (@instalace).
-- *Your drawings stay with you.* The program has no accounts and no server that stores drawings. Something leaves your computer only when you ask for it: looking up a name in PubChem sends the name you typed, and a link to a drawing carries the drawing inside it.
+- *Your drawings stay with you.* The program has no accounts and no server that stores drawings. Something leaves your computer only when you ask for it: a name the program can't read itself is looked up in PubChem, which gets the name you typed, and a link to a drawing carries the drawing inside it.
 - *The chemistry is real.* The program knows how many hydrogens and lone pairs an atom has, computes the formula, masses and identifiers, and makes sure that tidying a drawing never changes the molecule behind your back. The RDKit, Indigo and OpenChemLib libraries do this work on your own computer.
 
 == Opening
@@ -49,7 +49,7 @@ The first visit takes a little longer, and a bar shows how much is left. The che
 #v(0.3em)
 #grid(columns: (1fr, 1fr), gutter: 16pt,
   legenda(
-    (1, [*Top bar*, in groups: the drawing's name and #ui[Autosaved], new drawing #ik("newDoc"), open #ik("open"), save #ik("save"), #ui[Export] | undo and redo #ik("undo") #ik("redo") | #ui[Redraw], #ui[Turn in 3D] #ik("turn3d") | #ui[Align], flips #ik("flipH") #ik("flipV") #ik("flipBond"), #ui[Horizontal / vertical] #ik("snap") | the projections #ik("ringFlip"): ring flip, turning a chair, Fischer projection and zigzag (@fischer) | zoom, #ik("fit") and #ui[Show] #ik("present"). In a narrow window, the groups that don't fit go under #ik("more") at the end of the bar. With two drawings or more, the tabs are under it (@karty).]),
+    (1, [*Top bar*, in groups: the drawing's name and #ui[Autosaved], new drawing #ik("newDoc"), open #ik("open"), save #ik("save"), #ui[Export] | undo and redo #ik("undo") #ik("redo") | #ui[Redraw], #ui[Turn in 3D] #ik("turn3d") | #ui[Align], flips #ik("flipH") #ik("flipV") #ik("flipBond"), #ui[Horizontal / vertical] #ik("snap") | the projections #ik("fischer"): Fischer, zigzag, Newman, sawhorse, Haworth and the ring flip (@fischer) | zoom, #ik("fit") and #ui[Show] #ik("present"). In a narrow window, the groups that don't fit go under #ik("more") at the end of the bar. With two drawings or more, the tabs are under it (@karty).]),
     (2, [*Drawing tools.* A small triangle in a button's corner means it has more variants: rest the pointer on the button, click the triangle, or click the chosen tool again. At the bottom, #ik("objects") opens the #ui[Objects] panel (@objekty).]),
     (3, [*Bottom bar*: elements, the periodic table #ik("table"), rings, #ui[Templates] and the *search bar* (@nazev).]),
   ),
@@ -61,11 +61,28 @@ The first visit takes a little longer, and a bar shows how much is left. The che
 )
 ]
 
+== The panel on the right <panel>
+
+#grid(columns: (1fr, 6cm), gutter: 14pt,
+  [
+    The panel shows the properties of whatever is selected and lets you change them.
+
+    For a *whole molecule* it shows the formula (with the #ui[Info] button, @info), #ui[Name] (@nazvy) and the SMILES (a click copies it), #ui[Carbons], #ui[IUPAC numbering], #ui[R/S, E/Z, Λ/Δ], #ui[Aromatize] and #ui[Kekulé], #ui[Brackets], lone pairs, #ui[Draw the H], #ui[Colour] and #ui[Highlight]. For several molecules it adds #ui[Names] and #ui[One compound].
+
+    For *one atom or part of a molecule*, an #ui[Atom] section appears: #ui[Element], #ui[Number], #ui[Charge] (− and + by one; also δ− and δ+), #ui[Unpaired] electrons, #ui[Lone pairs], #ui[Label] (normal or bold) and #ui[Hydrogens]. Under the lone pairs it says how many the atom has.
+
+    For a *bond* it shows #ui[Order], #ui[Kind], #ui[Stereo] (with a bold bond among them) and, for a double bond, #ui[2nd line]: #ui[Next] moves the second line on, to the middle, one side or the other, and #ui[Auto] gives it back to the program.
+
+    At the bottom there is always #ui[Delete] and how many things are selected.
+  ],
+  obr("img/panel-atom.png"),
+)
+
 == Help and examples <pomoc>
 
 Rest the pointer on any button and a tooltip tells you all it does, along with its shortcut. The hint line above the bottom bar changes with the chosen tool, so it is worth a glance whenever a tool surprises you. Where the top bar has room, its buttons have words as well; in a narrower window they drop them, #ui[Turn in 3D]'s first.
 
-A *right click* on the canvas opens a menu of what can be done with what is under the pointer: cut, copy, paste, delete, #ui[Redraw], #ui[Turn in 3D], the flips, a bond made horizontal or vertical, #ui[Abbreviate], #ui[One compound], #ui[Group]… A right click on a molecule selects it first, as a double click does. On the empty canvas the menu has paste, select all, the view and #ui[Show]. Each item does what its button or key does, and the key is beside it.
+A *right click* on the canvas opens a menu of what can be done with what is under the pointer: cut, copy, paste, delete, #ui[Redraw], #ui[Turn in 3D], the flips, a bond made horizontal or vertical, #ui[Abbreviate], #ui[One compound], #ui[Group]… A right click on a molecule selects it first, as a double click does. On the empty canvas the menu has paste, select all, #ui[Name all], the view, #ui[Show] and #ui[Duplicate drawing]. Each item does what its button or key does, and the key is beside it.
 
 #obr("img/kontextove-menu.png", sirka: 30%, popis: [The right-click menu of a molecule])
 
@@ -101,6 +118,10 @@ At the top left, next to the logo, is the *drawing's name*. A new drawing has no
 == Moving and zooming
 
 *To zoom*, use #kl[Ctrl] + wheel or the magnifiers at the top. The percentage between them returns to 100 %. The #ik("fit") button shows the whole drawing; with something selected, it centres the selection and zooms in until it fills the window. *To move the canvas*, use the wheel (with #kl[Shift] for sideways), drag with the space bar held down, or drag with the middle mouse button.
+
+== Keys
+
+Most things have a key, shown in the tooltip of their button. A key acts on what is under the pointer: over an atom #kl[N] makes it nitrogen and #kl[Q] gives it a charge, over a bond #kl[2] makes it double, and over empty space the same keys choose a tool. Pressed again, a key steps on: #kl[W] gives a wedge, then a hashed wedge; #kl[Q] a charge of +1, then +2; #kl[X] the reaction arrow, then the next kind of arrow. #kl[?] shows them all (@klavesy).
 
 = Drawing structures <kresleni>
 
@@ -184,7 +205,7 @@ The unpaired electron #ik("radical") is a variant of the lone pairs tool #ik("pa
   kind: image,
 )
 
-Over an atom you can also press #kl[+] or #kl[−] for a charge and #kl[.] for an unpaired electron. With atoms selected, #kl[+] and #kl[−] change the charge of all of them.
+Over an atom you can also press #kl[+] or #kl[−] for a charge (or #kl[Q], again for +2, and #kl[Shift+Q] for a negative one), #kl[G] for its lone pairs and #kl[Shift+G] for an unpaired electron. With atoms selected, these keys change all of them.
 
 #tip(nadpis: "Other keyboard layouts")[Digits are read by the key's position, so #kl[1] #kl[2] #kl[3] also work in the top row of a Czech keyboard, for example (+ ě š). Over an atom, the + in that row raises its charge; over empty space it acts as #kl[1], so choose the positive charge tool with + on the number pad, or with its button #ik("plusCharge").]
 
@@ -192,7 +213,13 @@ An atom with more bonds than it can have gets a *red dashed ring*, which shows o
 
 *Hydrogens* are worked out from the bonds and the charge (CH#sub[3], NH#sub[2], OH). To set another number, use the #ui[Hydrogens] row of the panel. #ui[Draw the H] draws the hydrogens of the selected atoms as atoms of their own, which you need when a curved arrow goes to or from a hydrogen. #ui[Hide drawn H] hides them again.
 
-Chain ends are written as CH#sub[3] by default. The #ui[Carbons] switch in the panel (#ui[CH₃], #ui[line] or #ui[All C]) changes this for the selected carbons: the whole molecule, or just one end. #ui[All C] writes every carbon (CH#sub[3], CH#sub[2], CH), for those who do not yet read a corner as a carbon. The default for new drawings is in #ui[Settings]. A charged carbon is written (C#super[+]) unless it is set to #ui[line]: then only its charge is drawn, at the corner, as a carbocation or a carbanion often is in a mechanism.
+Chain ends are written as CH#sub[3] by default. The #ui[Carbons] switch in the panel (#ui[CH₃], #ui[line] or #ui[All C]) changes this for the selected carbons: the whole molecule, or just one end. #ui[All C] writes every carbon (CH#sub[3], CH#sub[2], CH), for those who do not yet read a corner as a carbon. For the whole drawing it is in #ui[Settings], and #ui[Use for new drawings] there makes it the default. A charged carbon is written (C#super[+]) unless it is set to #ui[line]: then only its charge is drawn, at the corner, as a carbocation or a carbanion often is in a mechanism.
+
+== Lone pairs and unpaired electrons
+
+Choose lone pairs #ik("pairs") (#kl[:]) and click an atom, or drag a box over several atoms. If atoms are already selected, pressing the tool's button or #kl[:] shows the pairs on all of them (again: hides them). In the panel the same thing is the #ui[Lone pairs] switch: #ui[hidden] / #ui[shown].
+
+How many pairs an atom has follows from the chemistry: valence electrons minus charge, bonds, hydrogens and unpaired electrons. That is why the nitrogen of pyrrole has none and that of pyridine one. Add a charge or a bond and the count updates itself. Pairs are drawn as dots; #ui[Settings] can switch them to bars (#ui[Bars (Lewis)]).
 
 == Stereochemistry
 
@@ -216,15 +243,23 @@ A wedge or a hashed wedge gives a coordination bond depth, with its narrow end a
 
 These bonds are kept in olomol's files (.olom), KET files and pictures, but not in molfile, SMILES and similar files (@omezeni).
 
+== Aromatic rings
+
+#ui[Aromatize] in the panel draws a circle in aromatic rings, solid, or dashed if you choose that in #ui[Settings] → #ui[Aromatic]. Charged groups that look the same in all resonance structures (COO#super[−], NO#sub[2], SO#sub[3]#super[−], guanidinium) are drawn delocalised with δ charges. With nothing selected, this applies to all molecules. #ui[Kekulé] brings back single and double bonds.
+
+Under the circle the single and double bonds remain, so the formula, lone pairs and files do not change, and other programs get an ordinary Kekulé structure. That is also why #ui[Kekulé] brings back exactly the bonds that were there.
+
+When you change a structure so that an aromatic ring or a delocalised group no longer makes sense (you delete a ring atom, or drag an acetate oxygen onto another atom), the program returns it to a Kekulé structure by itself.
+
 == Selecting, moving, rotating and deleting
 
-The Select tool #ik("select") (#kl[V], or #kl[Esc]) does the following:
+The Select tool #ik("select") (#kl[Space], or #kl[Esc]) does the following:
 
 - a click selects an atom, bond, arrow or text, and #kl[Shift]+click adds to the selection,
 - dragging over empty space selects everything in a box, and what it will take lights up before you let go; the tool's variants include a lasso #ik("lasso"), and #kl[Esc] switches between the two when there is nothing left to cancel,
 - a *double click* selects the whole molecule, #kl[Shift]+double click adds it to the selection, a *triple click* selects its whole row of a reaction scheme (its molecules, + signs and arrows with what is on them), and #kl[Ctrl+A] selects everything,
 - #kl[Ctrl]+click selects the group a thing is in (@objekty),
-- dragging moves the selection, and so do the arrow keys (with #kl[Shift], further),
+- dragging moves the selection, and so do the arrow keys (with #kl[Shift], further). A whole molecule *snaps* level with another molecule or under one when it comes near, with a guide line; part of a molecule dragged away from the rest snaps to where its bonds to the rest would be a bond long, at the molecule's angles, shown faint before you let go. #kl[Shift] held while dragging moves freely (so does #kl[Alt], where the desktop doesn't take #kl[Alt]+drag for moving windows),
 - the *round handle* above the selection rotates it,
 - an atom or bond dragged onto another atom *merges* with it. It snaps while you drag and shows the result; drag on and it lets go. A filled ring keeps its colour as long as it stays a ring.
 
@@ -257,7 +292,7 @@ You can paste from elsewhere too: a SMILES, InChI or molfile copied from a web p
 
 == Text
 
-Choose the text tool #ik("text") (#kl[T]), click and type. What you type stays exactly as written, so the numbers in a DOI or a name are left alone. A bar over the text holds everything for formatting it:
+Choose the text tool #ik("text") (#kl[T]), click and type. When you finish, a word that is clearly a formula is written as one (H2SO4 as H#sub[2]SO#sub[4], NH4+ as NH#sub[4]#super[+]); #kl[Ctrl+Z] gives back what you typed. Everything else stays exactly as written: atom numbers (C1), S#sub[N]2 written SN2, pH, and the numbers in a DOI or a name. A bar over the text holds everything for formatting it:
 
 #obr("img/text-okenko.png", sirka: 60%, popis: [The bar over a text, after #ui[Formula] turned CO32- into a formula])
 
@@ -267,63 +302,6 @@ Choose the text tool #ik("text") (#kl[T]), click and type. What you type stays e
 - #ui[Aa] switches the whole text between a sans-serif (Arial) and a serif font (Times New Roman), and the field beside it sets its size in points. Without them a text has the drawing style's font and size (@nastaveni). A selected text can be made bold as a whole with #ui[Bold] in the panel, a compound number, say.
 
 #kl[Enter] finishes the text and #kl[Shift+Enter] starts a new line. A copied text reaches other programs as plain words, so a DOI pastes straight into the browser.
-
-== Reaction arrows
-
-Choose the reaction arrow #ik("rxn") (#kl[X]). A click puts down an arrow of standard length, and dragging draws your own (#kl[Shift]: at any angle). Its variants are equilibrium #ik("equilibrium"), resonance #ik("resonance"), retrosynthetic #ik("retro"), multi-step #ik("multistep"), crossed #ik("failed") (a reaction that does not go), the equals sign #ik("same") (the same thing drawn another way, a chair = its Haworth projection; #ui[Align reaction scheme] spaces it like an arrow) and the dipole arrow #ik("dipole"), which moves with its molecule. To change a selected arrow's length, use #ui[Length] in the panel (in bond lengths) or drag its end.
-
-For an equilibrium that lies to one side, select the equilibrium arrow and click the button in the panel's #ui[Favours] row: each click moves it on, from even to the products' side (the lower harpoon shorter) and to the reactants' side (the upper one shorter).
-
-#obr("img/sipky.svg", sirka: 70%, ramecek: false, popis: [Top, an equilibrium that favours the products, the crossed arrow and the equals sign. Below, thioredoxin reduced: 2 e#super[−] and 2 H#super[+] come in on the upper harpoon's arc and leave on the lower one's on the way back])
-
-The #ik("plus") tool puts a plus sign between reactants.
-
-== Anchors
-
-Anchors keep a text or a reagent with whatever it belongs to, so you never have to move things one by one.
-
-#obr("img/kotvy.svg", sirka: 86%, ramecek: false, popis: [A reaction scheme with compound numbers on the anchors under the molecules])
-
-*On a molecule.* Every molecule has four places for text: below, above, left and right. Drag a text towards a molecule and the anchors show as boxes, with the nearest one highlighted. Release, and the text stays there: it now moves and aligns with the molecule. Several texts on one anchor stack up, and dragging one to another place changes the order. This is how you put a compound number under a molecule or a count (2 NaOH) to its left. In the panel, the arrow buttons ↓ ↑ ← → choose the anchor and #ui[free] frees the text; dragging it away from the molecule frees it too. A text you type right under, over or beside a molecule goes on that anchor at once.
-
-*On a reaction arrow.* An arrow has anchors above and below. Drag a text (conditions) or a whole molecule (a reagent) onto it and it moves with the arrow, as does a text typed right over or under it; drag within the row to reorder. Beside a turned or upright arrow they stand one under the other, close to it, as over and under a horizontal one. In the panel you can put + or − before a molecule on an arrow (added, leaving). A double click on an arrow selects it with everything on it.
-
-== Side arcs on reaction arrows
-
-A side arc shows something joining or leaving a reaction on the way, as NAD#super[+] → NADH does.
-
-#obr("img/bocni-oblouky.svg", sirka: 62%, ramecek: false, popis: [Lactate dehydrogenase, with NADH coming in and NAD#super[+] leaving on side arcs])
-
-+ Choose the arrow tool. A small circle appears in the middle of each reaction arrow.
-+ Drag out of the circle for an outgoing arc, or from the canvas to the circle for an incoming one, above or below the arrow.
-+ Drag a text or a molecule onto the end of the arc. The arrow lengthens itself to fit, and shortens again if you take it away.
-
-A further arc snaps to the length of the first; drag on to make it longer. To change an arc afterwards:
-
-- drag its end to change its length, or across the arrow to move it, with its stack, to the other side,
-- click it to select just the arc, and #kl[Del] deletes it; what was at its end stays where it is, free,
-- in the arrow's panel, #ui[Flip] #ik("flipH") reverses the arrow and #ik("flipV") moves the arcs and stacks to the other side.
-
-If you have set an arrow's length by dragging its end, the arcs leave that length alone, though #ui[Align reaction scheme] does change it.
-
-On an *equilibrium arrow* each of its two harpoons has its own arcs: an arc above it meets the upper harpoon and goes its way, an arc below meets the lower one and goes back. So the reduction of thioredoxin takes in 2 e#super[−] and 2 H#super[+] above and gives them off below on the way back.
-
-== The panel on the right <panel>
-
-#grid(columns: (1fr, 6cm), gutter: 14pt,
-  [
-    The panel shows the properties of whatever is selected and lets you change them.
-
-    For a *whole molecule* it shows the formula (with the #ui[Info] button, @info), #ui[Carbons], #ui[IUPAC numbering], #ui[R/S, E/Z, Λ/Δ], #ui[Aromatize] and #ui[Kekulé], #ui[Brackets], lone pairs, #ui[Draw the H], #ui[Colour] and #ui[Highlight]. For several molecules it adds #ui[One compound].
-
-    For *one atom or part of a molecule*, an #ui[Atom] section appears: #ui[Element], #ui[Number], #ui[Charge] (− and + by one; also δ− and δ+), #ui[Unpaired] electrons, #ui[Lone pairs], #ui[Label] (normal or bold) and #ui[Hydrogens]. Under the lone pairs it says how many the atom has.
-
-    For a *bond* it shows #ui[Order], #ui[Kind], #ui[Stereo] (with a bold bond among them) and, for a double bond, #ui[2nd line]: #ui[Next] moves the second line on, to the middle, one side or the other, and #ui[Auto] gives it back to the program.
-
-    At the bottom there is always #ui[Delete] and how many things are selected.
-  ],
-  obr("img/panel-atom.png"),
-)
 
 = Templates and structures from names <sablony>
 
@@ -366,16 +344,6 @@ Type part of a name into #ui[Search…], in English or Czech (`acid`, `glucose`,
   obr("img/sablony-skupiny.png", popis: [Functional groups, with their abbreviations at the top right of the cards]),
 )
 
-== Conformations and projections
-
-- *Chairs and the boat* are drawn as in a textbook: parallel edges, axial bonds vertical, equatorial ones parallel to ring bonds. A chair is read as the molecule it shows, seen a little from above: its lower long edge in front, its upper one at the back, each group up or down as it points. So SMILES, InChI, #ui[Info] and files get the stereoisomer in the picture (the β-D-glucose template is β-D-glucose, trans-1,2-dibromocyclohexane stays trans); other programs get it as wedges on the chair. A cyclohexene drawn in a chair's shape (the half-chair of an E2 product) is read the same way, though it can't be flipped or turned. Fused and bridged rings (decalins, steroids) get no stereochemistry from the picture yet.
-
-  You can also draw a chair by hand with the bond tool: it is recognised by the shape every chair has, even if it isn't exactly the template's. Its opposite edges are parallel and two opposite corners point inwards (a zigzag). A regular hexagon, a Haworth ring and a boat don't have this shape. A ring with blunt tips, where you can't tell which chair it shows, isn't taken for a chair. When you point at a recognised chair or drag one of its atoms, the whole ring lights up in green-teal instead of the usual blue; the drawing itself doesn't change. Stereochemistry, #ui[Turn in 3D] and the ring flip work on a recognised chair. #ui[Ring flip] #ik("ringFlip") turns a chair into the other chair (@preklopeni).
-- *Newman projections* of ethane, butane and cyclohexane are molecules seen along a bond: the front carbon is the point in the middle, the back carbon the circle, and every group round them is an ordinary atom. Curved arrows, charges, lone pairs and R/S work on them as on any molecule: an E2 on cyclohexane, seen along C1–C2 and C5–C4 with the axial bonds straight up and down, is drawn with an arrow from the axial C–H to the bond seen end on (point between the middle and the circle) and one from C–Br to Br. A click right in the middle picks the front carbon, a click on the circle the back one. With a carbon of the projection selected, the #ui[Newman projection] panel rewrites the groups (#ui[Front], #ui[Back]: H, CH3, OH, Cl, Ph…), sets the #ui[Dihedral] (#ui[0°] eclipsed (syn), #ui[60°] gauche, #ui[120°] eclipsed, #ui[180°] anti) and turns the back carbon with #ui[Turn the back 60°]; in cyclohexane the ring groups stay and the back can't turn on its own. Files and SMILES get the stereoisomer the projection shows; molfile, CDXML and the other formats for other programs get it drawn plainly with wedges. #ui[Redraw] makes an ordinary drawing of it, and drawings from older versions open as molecules.
-- *Haworth and Fischer projections* from the templates (glucose, galactose, ribose, glyceraldehyde, alanine, serine…) carry stereochemistry, which is written to files as wedges. A Fischer projection can also be made from any open chain drawn with wedges, or drawn by hand and read as one with a click (@fischer).
-
-#obr("img/newman-e2.svg", sirka: 28%, popis: [An E2 on cyclohexane seen along C1–C2 and C5–C4: the Br and the H taken are trans-diaxial])
-
 == Complexes <komplexy>
 
 The #ui[Complexes] group has the general shapes of coordination compounds: #ui[Linear], #ui[Trigonal planar], #ui[Tetrahedral], #ui[Square planar], #ui[Trigonal bipyramidal], #ui[Square pyramidal] and #ui[Octahedral]. A general atom M sits in the middle with ligands L round it, and wedges give depth. Replace M and L like any atom: click with an element from the bottom bar, press a key over the atom, or use the panel's #ui[Element] field, where you can also type NH3, PPh3 or Cl.
@@ -395,12 +363,12 @@ To see any complex in space, use #ui[Turn in 3D] (@otoceni), also a square plana
 
 == The search bar: structures, templates and actions <nazev>
 
-The field at the right end of the bottom bar (#kl[/] puts the cursor in it) understands what you type in several ways, and a list above it shows what it found, the best next to the field. #kl[↑] and #kl[↓] choose, #kl[Enter] does it, #kl[Esc] leaves.
+The field at the right end of the bottom bar (#kl[/] puts the cursor in it) understands what you type in several ways, and a list above it shows what it found, the best next to the field. #kl[↑] and #kl[↓] choose, #kl[Enter] does it, #kl[Esc] leaves. In the empty field, #kl[↑] brings back what you searched for before.
 
 #grid(columns: (1fr, 7.4cm), gutter: 14pt,
   [
     - A *SMILES* (`CC(=O)Oc1ccccc1C(=O)O`) or an *InChI* is drawn as you type, on your own computer, even offline; #kl[Enter] and a click put it where it should go.
-    - A *name* (`aspirin`, `caffeine`) or a *PubChem number* (`CID 2244`) is looked up in PubChem, which needs the internet and knows English names only. PubChem gets only what you typed, never your drawing.
+    - A *systematic name* (`2-phenylethanoic acid`, `(2S)-2-aminopropanoic acid`) is read on your own computer by OPSIN and drawn as you type, offline too. A name it can't read (`aspirin`) or a *PubChem number* (`CID 2244`) is looked up in PubChem, which needs the internet. Names are English only. PubChem gets only what you typed, never your drawing.
     - *Elements* by symbol or name (`Fe`, `iron`) give the atom tool; *templates* come by name, as in #ui[Templates]; and with a question mark in front, the templates with a part in them (`?ester`, `?C=O`, @hledani).
     - *olomol's own tools and actions* by name or by what they do (`ring flip`, `export SVG`, `newman`, `show`), with their keys beside them, so you can find what you don't know the button of.
     - *Drawings*: the open ones by name, and your recent files.
@@ -410,6 +378,8 @@ The field at the right end of the bottom bar (#kl[/] puts the cursor in it) unde
 )
 
 A SMILES, InChI or CID comes first in the list; words find what olomol has first and PubChem last, so #kl[Enter] never sends a word to PubChem that a template or an action matches.
+
+*Several structures at once*: put #kl[;] between two that stand side by side and `->` between a step and the next, as in `phenol -> OC(=O)c1ccccc1O -> aspirin`. #ui[Draw these 3 in a row] draws them with reaction arrows between them; each is read as a SMILES or InChI or looked up by its name, and one that isn't found is written as text in its place.
 
 When a SMILES has a mistake, the program says what and where, for example #ui[Atom 2 (N) has 4 bonds, more than a neutral N can have; with a charge it can have one more: \[N+\].] When the mistake is a charge outside its brackets (N+ for [N+]), it offers the corrected SMILES: #ui[Draw … instead].
 
@@ -422,17 +392,356 @@ When a SMILES has a mistake, the program says what and where, for example #ui[At
   obr("img/hledani.png", popis: [`chair`: templates and actions]),
 )
 
+= Colours and highlighting <barvy>
+
+== Colour
+
+*Colour* changes lines and letters. Select atoms, bonds, arrows or text and click a colour under #ui[Colour] in the panel; the crossed-out circle is #ui[Default colour]. Or use the tool #ik("barva") at the bottom left, with ten colours among its variants, and click or box what you want to colour.
+
+The rainbow circle after the colours (#ui[More colours, or a colour code]) opens a larger choice: a row #ui[Used last], a grid #ui[Colours] and a field for a colour code (`#cc0055`, `#c05`, `rgb(204, 0, 85)` or a name like `teal`; #kl[Enter] uses it). The circle next to the field opens the system's colour picker. The program remembers the colours you use and offers them among the tool's and panel's colours too.
+
+When #ui[Atom colours] in #ui[Settings] is set to #ui[Black], the elements are drawn in black but your own colours stay, so red arrows on black structures stay red.
+
+== Highlighting and filled rings
+
+#grid(columns: (1fr, 6.8cm), gutter: 14pt,
+  [
+    *Highlighting* is a soft coloured background behind atoms and bonds, as RDKit draws it. It marks a group, a reaction centre or the common part of several molecules.
+
+    Use the highlighter #ik("zvyraznovac") at the very bottom left, with eight colours. Click atoms, bonds and texts or box them; a second click takes the highlight off. The panel does the same under #ui[Highlight], and here too the rainbow circle offers more light colours. Below the colours, #ui[Pattern] makes a highlight #ui[hatched], #ui[lines] or #ui[dots], each in its own colour, so that highlights are told apart without colour too: in black and white, or by colour-blind readers.
+
+    *A click inside a ring fills it* with colour. Round written atoms (O, N, CH#sub[2]) a round cut-out remains, so the colour does not cover the letters.
+
+    With the select tool #ik("select"), a click into a filled ring selects the ring, a double click the whole molecule, and dragging moves it. A smaller highlight always lies over a larger one (the orange difference over the blue common part).
+  ],
+  obr("img/zvyrazneni.png", popis: [A filled ring, a highlighted ester and the acid in red]),
+)
+
+A fill goes when you break the ring by deleting a ring atom or bond. Otherwise you can remove it with the highlighter's #ui[No highlight] variant (click inside the ring), with the eraser (click inside the ring), or with #ui[No highlight] in the panel when all the ring's atoms are selected.
+
+== Example: what molecules have in common
+
+#obr("img/katecholaminy.svg", sirka: 72%, ramecek: false, popis: [Catecholamines and related drugs: the common part in blue, salbutamol's main difference in orange, the groups on nitrogen in purple])
+
+L-DOPA, dopamine, noradrenaline and adrenaline are made in the body one from another; isoprenaline and salbutamol are drugs. The common part, a phenol with a C–C–N chain, is *highlighted in blue* and turned the same way in every molecule. Salbutamol, an asthma drug, has its main difference *highlighted in orange*: CH#sub[2]OH in place of one OH, so the enzyme COMT does not break it down and it acts for hours, not minutes. The groups on nitrogen are *painted purple* with the paint tool: the bigger the group, the more the compound acts on β-receptors.
+
+To make a picture like this:
+
++ Draw the first molecule, copy it (#kl[Ctrl+C], #kl[Ctrl+V]) and edit the copy. The common part stays turned the same way everywhere, which molecules pasted from SMILES would not do.
++ Select everything, enter 3 #ui[Columns] in #ui[Align] and click #ui[Arrange in a grid].
++ Select the common part (drag a box, #kl[Shift]+click) and click the blue #ui[Highlight] in the panel. Do the same with orange for the difference.
++ Colour the groups on nitrogen with the #ik("barva") tool or with #ui[Colour] in the panel.
+
+= Names, atom numbering and the Info card <cislovani>
+
+== IUPAC names <nazvy>
+
+Select a molecule and click #ui[Name] under the formula in the panel (also in the context menu, or type `name` into the search bar). Its IUPAC name appears there; click it to copy it. #ui[Put under the molecule] puts it under the molecule as a caption that stays up to date: add a carbon and the name changes with it. While the molecule has no name (half drawn, say), the name is hidden, and it comes back when the molecule has one again. Typed over, it becomes ordinary text. #ui[Name all] (context menu or search bar) puts a name under every molecule that has none yet.
+
+Each name is checked before you see it: the program reads it back with OPSIN and gives it only if it means exactly the molecule drawn, charges and stereochemistry included. Where the namer has no name it is sure of, there is none: #ui[No name]. Names are in English, by the IUPAC 2013 recommendations; radicals, R groups and molecules with dative or delocalised bonds are not named. Everything runs on your computer; the first time, the program downloads the namer (about 1.5 MB).
+
+== IUPAC numbering
+
+#grid(columns: (1fr, 7.4cm), gutter: 14pt,
+  [
+    Select a molecule and tick #ui[IUPAC numbering] in the panel. The parent chain or ring is numbered by the IUPAC rules (2013 recommendations), and the numbers are worked out again after every change: add Cl to the other end of hexane and C1 moves there. The panel says which rule decided, for example #ui[Numbered so that the alcohol (OH) group gets the lowest number: 2, not 4.]
+
+    The program knows how to choose the parent chain or ring: by the senior principal group (acid > ester > acyl halide > amide > nitrile > aldehyde > ketone > alcohol > thiol > amine), a ring before a chain, then the longest chain with the most multiple bonds and substituents.
+
+    It gives the lowest locants to ring heteroatoms, the principal group, multiple bonds (double before triple) and substituents, and finally goes by alphabetical order.
+
+    Once the molecule's name is worked out (@nazvy; it needn't be shown), the rest is numbered as the name numbers it: fused, bridged and spiro rings by their own numbering (naphthalene's 4a and 8a, a steroid's 1 to 17), and the side chains and rings on the parent from where each joins, with primes in the order the name cites them (1′, 1″). A molecule without a name has only its parent numbered.
+  ],
+  obr("img/cislovani.png"),
+)
+
+== Your own numbers
+
+For a numbering of your own, for assigning NMR signals for example, or for a ring system without a name, use the atom number tool #ik("atomNumber"), a variant of the text tool. Click atoms in the order you want them numbered; clicking again removes a number.
+
+To change one atom's number, use the panel's #ui[Number] field. #ui[Remove own numbers] deletes them all. Numbers are kept in olomol's files, links and pictures.
+
+== The Info card <info>
+
+#grid(columns: (1fr, 6.6cm), gutter: 14pt,
+  [
+    Select a molecule and click #ui[Info] next to the formula in the panel. A card opens beside the panel with the numbers a lab report or experimental section needs:
+
+    - #ui[Molar mass] and #ui[Exact mass],
+    - ions for HRMS: \[M+H\]#super[+], \[M+Na\]#super[+] and \[M−H\]#super[−] (for an ion, \[M\]#super[+]),
+    - #ui[Anal. calcd] for C, H, N and S,
+    - InChI and InChIKey (the SMILES is in the panel).
+
+    *Click a row to copy it.* You get only the formula, ion and number, with no words, so it fits a report in any language: for example `C9H8O4 [M+H]+ 181.0495` or `C9H8O4: C 60.00, H 4.48`. Then paste it into your text.
+
+    Everything on the card is computed on your computer. The card closes when you select another molecule or click the empty canvas.
+  ],
+  obr("img/info.png"),
+)
+
+== Finding a compound on PubChem <pubchem>
+
+#ui[PubChem page] on the Info card opens the compound's page on PubChem. It is the only thing on the card that sends anything out: the molecule's InChIKey, by which PubChem finds the compound, and its SMILES too if PubChem has no exact match.
+
+What you draw is not always exactly what PubChem has. You may have left a stereocentre undefined, or drawn an isotope. Then, instead of guessing, olomol shows a page of cards with PubChem's picture, name and number for each candidate. Click a card to go to that compound. The heading says how they differ:
+
+- #ui[Your drawing leaves stereochemistry open]: PubChem has it just as you drew it (the first card, marked #ui[as drawn]), and the others define more of it, in agreement with what you drew. One of those is often what you meant.
+- #ui[Not with exactly this stereochemistry]: nothing matches exactly, but these agree with the stereocentres you did draw.
+- #ui[This stereoisomer isn't on PubChem]: these have the same atoms and bonds, with other stereochemistry.
+- #ui[Not with exactly these isotopes]: these have the same atoms and bonds, with other isotopes or none.
+
+#obr("img/pubchem-karty.png", sirka: 72%, popis: [Alanine drawn without stereochemistry: PubChem has DL-alanine, and also L- and D-alanine])
+
+If PubChem has nothing at all, the page says so and offers #ui[Search PubChem].
+
+= Conformations and projections <konformace>
+
+== Chairs and Newman projections
+
+- *Chairs and the boat* are drawn as in a textbook: parallel edges, axial bonds vertical, equatorial ones parallel to ring bonds. A chair is read as the molecule it shows, seen a little from above: its lower long edge in front, its upper one at the back, each group up or down as it points. So SMILES, InChI, #ui[Info] and files get the stereoisomer in the picture (the β-D-glucose template is β-D-glucose, trans-1,2-dibromocyclohexane stays trans); other programs get it as wedges on the chair. A cyclohexene drawn in a chair's shape (the half-chair of an E2 product) is read the same way, though it can't be flipped or turned. Fused and bridged rings (decalins, steroids) get no stereochemistry from the picture yet. A spiro ring, one that shares a single atom with the chair, is read: that atom's two bonds into it are its axial and its equatorial group.
+
+  You can also draw a chair by hand with the bond tool: it is recognised by the shape every chair has, even if it isn't exactly the template's. Its opposite edges are parallel and two opposite corners point inwards (a zigzag). A regular hexagon, a Haworth ring and a boat don't have this shape. A ring with blunt tips, where you can't tell which chair it shows, isn't taken for a chair. When you point at a recognised chair or drag one of its atoms, the whole ring lights up in green-teal instead of the usual blue; the drawing itself doesn't change. Stereochemistry, #ui[Turn in 3D] and the ring flip work on a recognised chair. #ui[Ring flip] #ik("ringFlip") turns a chair into the other chair (@zidlicka).
+- *Newman projections* of ethane, butane and cyclohexane are molecules seen along a bond: the front carbon is the point in the middle, the back carbon the circle, and every group round them is an ordinary atom. Curved arrows, charges, lone pairs and R/S work on them as on any molecule: an E2 on cyclohexane, seen along C1–C2 and C5–C4 with the axial bonds straight up and down, is drawn with an arrow from the axial C–H to the bond seen end on (point between the middle and the circle) and one from C–Br to Br. A click right in the middle picks the front carbon, a click on the circle the back one. With a carbon of the projection selected, the #ui[Newman projection] panel rewrites the groups (#ui[Front], #ui[Back]: H, CH3, OH, Cl, Ph…), sets the #ui[Dihedral] (#ui[0°] eclipsed (syn), #ui[60°] gauche, #ui[120°] eclipsed, #ui[180°] anti, and #ui[240°] and #ui[300°] the eclipsed and gauche on the other side) and turns the back carbon by any angle with the #ui[Back] slider, which shows the same dihedral and catches at each of the buttons' stops. #ui[From the other side] shows it as if you walked round the molecule, the back carbon now in front. In cyclohexane the ring groups stay and the back can't turn on its own. Any molecule can be drawn as a Newman projection too, with the #ui[Newman projection] tool (@fischer). Files and SMILES get the stereoisomer the projection shows; molfile, CDXML and the other formats for other programs get it drawn plainly with wedges. #ui[Redraw] makes an ordinary drawing of it, and drawings from older versions open as molecules.
+- *Haworth and Fischer projections* from the templates (glucose, galactose, ribose, glyceraldehyde, alanine, serine…) carry stereochemistry, which is written to files as wedges. A Fischer projection can also be made from any open chain drawn with wedges, or drawn by hand and read as one with a click, and a Haworth projection from any ring (@fischer).
+
+#obr("img/newman-e2.svg", sirka: 28%, popis: [An E2 on cyclohexane seen along C1–C2 and C5–C4: the Br and the H taken are trans-diaxial])
+
+== Ring flip and turning a chair <zidlicka>
+
+*Ring flip* #ik("ringFlip") turns a chair into the other chair, axial ⇄ equatorial: choose it under the projections button in the top bar (@fischer), then click the chair (inside its ring or on one of its bonds). Each group stays on its face of the ring (up or down), so an axial group pointing up becomes an equatorial one pointing up, and cis and trans, R/S and D or L are kept: β-D-glucose, all equatorial, becomes the all-axial chair and is still β-D-glucose. Every ring atom stays where it was (left, right, back or front), so the class sees the same carbon go from axial to equatorial; a group such as CH#sub[2]OH or phenyl turns as a whole, and so does a spiro ring, where one turn takes both its bonds to their new places. Where only the spiro ring's mirror image would fit, the flip (and turning the chair) is refused with a message: draw the ring flat and make the chair again. The preview shows the other chair in blue. The flip is animated through a boat (one tip drops, then the other rises); #ui[Settings] → #ui[Animations] turns that off. #kl[Shift]+click puts the other chair beside the first, with an equilibrium arrow between them: the picture for a handout. Another click flips the chair back; #kl[Esc] ends.
+
+A chair from the templates (#ui[Templates] → #ui[Conformations and projections], turned, enlarged, mirrored or with groups added) flips, and so does one drawn by hand if it is recognised (it turns green-teal under the pointer). The flipped chair is drawn in the template's shape. A flat six-membered ring, a hexagon or a Haworth projection, becomes a chair: pointed at, it turns green-teal with the chair see-through over it, and a click draws it. Each group goes axial or equatorial by its face, from its wedge or hashed wedge (a Haworth's group up or down), so the molecule stays the same. It is always the templates' chair, its left tip raised (a sugar ⁴C#sub[1], β-D-glucose all equatorial); the ring flip gives the other one. A group whose side the drawing doesn't say goes equatorial, with a wavy bond where it sits on a stereocentre. A spiro ring takes its atom's axial and equatorial places at once, as one piece. A chair is drawn only if it is clear: where a large group would cross another or lie on the ring, it is first tried as its mirror image (its wedges swapped, so the same group) or bent where it joins, and if the chair still has bonds crossing or atoms on top of each other, the program says so and draws nothing. A ring with a double bond (a cyclohexene) and fused or bridged rings (decalins, steroids) are refused with a message.
+
+#obr("img/plochy-kruh.svg", sirka: 100%, ramecek: false, popis: [Menthol drawn as a flat ring with wedges = its chair, every group equatorial; the ring flip gives the other chair, every group axial, and the equilibrium favours the first])
+
+Cyclohexane in the template's Newman projection (seen along C1–C2 and C5–C4) flips too: both projections stay where they are, C3 and C6 change sides, and each group on the four carbons seen end on goes into the other slot on its face of the ring, axial ⇄ equatorial. Trans-diaxial Br and Cl become diequatorial, and in 3D go from anti to gauche. Groups on C3 or C6 stop the flip.
+
+#obr("img/preklopeni.png", sirka: 100%, popis: [Ring flip: the other chair under the pointer, see-through in blue; a click draws it])
+
+#obr("img/newman-preklopeni.svg", sirka: 62%, popis: [Cyclohexane in a Newman projection flipped, with #kl[Shift]+click beside the first: the trans-diaxial Br and Cl are now diequatorial])
+
+*Turning a chair*: with a chair selected, the panel's #ui[Chair] section turns it a third of the way round its axis, anticlockwise or clockwise: each ring atom moves two corners on with its groups, which stay axial or equatorial, up or down. It is the same molecule in the same conformation, only seen turned; three turns bring it back. #ui[Turn over] turns it upside down, as #ui[Flip top–bottom] does, and #ui[Ring flip] gives the other chair. When a flat ring becomes a chair with its atoms on other corners than you wanted, turn it until they are where you want them.
+
+== Projections <fischer>
+
+The projections button in the top bar holds six tools: #ui[Fischer projection] #ik("fischer"), #ui[Zigzag] #ik("zigzag"), #ui[Newman projection] #ik("newman"), #ui[Sawhorse projection] #ik("sawhorse"), #ui[Haworth projection] #ik("haworth") and #ui[Ring flip] #ik("ringFlip"). It shows the one used last: a click picks it, and a click on the button again, on its corner or with the right mouse button opens the list; #kl[Shift+F] opens it from the keyboard. Each tool draws the molecule you click anew, every atom keeping its curved arrows, charges and texts. The Fischer, Newman, sawhorse and Haworth tools, clicked on their own result, draw the molecule flat with wedges again; #ui[Ring flip] clicked again flips the chair back.
+
+- *From wedges to a Fischer projection.* Choose #ui[Fischer projection] and click a molecule drawn with wedges: it is drawn as its Fischer projection. The main chain (the IUPAC one, C1 at the top) runs straight down, each stereocentre is a crossing with its horizontal bonds towards you and its vertical ones away, and the groups at the ends are written as CHO, CH#sub[2]OH, CO#sub[2]H, CO#sub[2]Me, CN or CH#sub[3]. A stereocentre at an end of the main chain is a crossing too: the vertical line goes on through its largest carbon group, as books draw ephedrine with its phenyl on top. While you point at the molecule, its projection shows see-through over it.
+- *To a zigzag.* #ui[Zigzag] draws the main chain of the molecule you click, a Fischer projection too, as a zigzag: C1 on the left, each group pointing out from its corner, with the wedges that keep each R/S. A ring (a chair, a Newman or Haworth projection) it draws as a flat ring with wedges.
+- *Newman projection.* Click a single bond between two atoms with three groups each: the molecule is drawn as seen along it, the end nearer the click in front, staggered, with the largest groups anti. The panel then turns the back carbon. A ring bond in a chair gives the ring seen along it and the bond parallel to it, each group axial or equatorial as in the chair.
+- *Sawhorse projection.* Click a single bond outside rings: the same bond seen from above and to the side, the front end at the lower left, staggered, with the largest groups anti; its back is paler.
+- *Haworth projection.* Click a five- or six-membered ring of single bonds, flat with wedges, a chair or a ring in a Newman projection: it is drawn as its Haworth projection, the ring O at the back right and each group up or down; a spiro ring stands beside its ring atom, one bond upright. The panel turns it one place round, either way as seen from above, or over (#ui[Turn over]).
+
+- *A Fischer projection drawn by hand.* Draw the chain straight down with the bond tool, each stereocentre a carbon with four single bonds: one to the left, one to the right, one up and one down (each within 15°). As drawn, it is only a drawing: olomol reads no stereochemistry into crossings by their shape. Click the chain with #ui[Fischer projection], and it is read as a Fischer projection, horizontal bonds towards you and vertical ones away, so SMILES, InChI, #ui[Info], R/S and files get the stereoisomer it shows. When you point at it, its spine lights up green, paler while a click would read it. Click it again and it is drawn flat with wedges, its main chain a zigzag. While it is read, the note above it says so, and the atom you point at lights up blue as anywhere else. A crossing you add straight above or below joins it; one that is no longer a crossing, or a chain turned on its side, stops being read, and the program says so.
+
+A projection selected has its own section in the panel, which draws it as one of the others: a chair as its Haworth projection and back, a Newman projection as its sawhorse along the same bond and back, and each of them flat with wedges (#ui[Flat with wedges]).
+
+Each conversion keeps every stereocentre's R/S and is checked: a result that would be another stereoisomer is not drawn, and the program says why. A chair, a Haworth projection and the flat ring made from one must also be clear: one with bonds crossing or atoms on top of each other that the drawing didn't have is not drawn either, after the groups in the way have been tried mirrored or bent. Turning a Haworth projection round is never refused for this, because a group turned to point into the ring crosses it however it is drawn (books write it as a label then, CH#sub[2]OH). It also says why when there is nothing it can do: a stereocentre without a wedge, a main chain that is a ring (proline, a sugar in its ring form), a molecule without a stereocentre (glycine), a double bond in the chain or a carbon in it with more than two groups; a Newman projection along a double bond or next to one, or of a ring fused to another.
+
+#obr("img/fischer-cikcak.svg", sirka: 100%, ramecek: false, popis: [D-glucose drawn with wedges, as its Fischer projection (#ui[Fischer projection]) and as a zigzag again (#ui[Zigzag]): the same stereoisomer each time])
+
+= Redraw, flipping and 3D <usporadani>
+
+== Redraw
+
+When a molecule looks muddled, perhaps after pasting a SMILES, select it and click #ui[Redraw] #ik("layout"). The program offers several drawings made by different methods, next to your #ui[Current drawing], and you click the one you like. #kl[Ctrl+Z] undoes the choice.
+
+The drawings are ranked. Those without crossing bonds or overlapping atoms, and with even bonds and angles, come first, and only the best few are shown. They are ranked once, when the quick methods are done; drawings from the slower ones (Indigo's clean-up, the 3D views) come a few seconds later and are added after them, so no drawing moves while you look. #ui[Show all drawings] brings in the rest and #ui[Show only the best] hides them again. A note under a drawing warns when bonds cross or atoms overlap in it.
+
+Every drawing is checked: one that would change the molecule, its stereochemistry for example, is never offered. Redraw changes how a molecule looks, never what it is. Each drawing of a whole molecule is lined up with the page, turned by up to 15° so that most of its bonds lie at multiples of 30°, as a molecule pasted as SMILES is (a view of a 3D model keeps the view chosen for it).
+
+#obr("img/rozvrzeni.png", sirka: 80%, popis: [Quinine: your current drawing, and the best of the drawings on offer])
+
+*Drawings from a 3D model.* Some drawings come from a 3D model of the molecule, turned and projected onto the page with wedges for depth. They are offered where they are the right picture: for cages and bridged rings (adamantane, norbornane, tropane), metal complexes, molecules with an expanded octet and S#sub[N]2 transition states. Any other molecule #ui[Turn in 3D] shows in 3D. A large molecule such as taxol can take ten seconds or so, but the page does not freeze while you wait.
+
+Molecules with one central atom with an expanded octet, or with five or more electron pairs round it (PCl#sub[5], SF#sub[6], SF#sub[4], ClF#sub[3], XeF#sub[4], ClO#sub[4]#super[−], SO#sub[4]#super[2−]), get their VSEPR shape, with room for the lone pairs. Sulfate is drawn as in a textbook, with the S=O double bonds in the plane of the page and O#super[−] as a wedge and a hashed wedge. This part is still experimental (@omezeni).
+
+== Redrawing only a part <casti>
+
+Often most of a molecule is just as you want it and only one part is a mess: a side chain, or a ring squeezed in. Select only that part, with a box, the lasso or #kl[Shift]+click, and click #ui[Redraw].
+
+The window then opens with a section of its own, #ui[Only the selected part, the rest where it is]. In these drawings nothing outside your selection moves. Depending on the molecule you may see:
+
+- #ui[Selected part redrawn 1] (2, 3…) draws the part anew,
+- #ui[Selected part tidied] keeps its shape and cleans it up,
+- #ui[Selected part unchanged, reattached] keeps it exactly as drawn and sets it back in place, which helps after you have dragged a part away.
+
+This is also how you get just one part of a molecule in 3D: turn the whole molecule (@otoceni), then clean up the part you want flat. Bornyl salicylate below was made that way. The bornane stays as it was turned, while the salicylate, its ring seen at a slant after the turn, is flat again.
+
+Below, #ui[Whole molecules] offers the usual drawings of the whole thing, should you prefer them. The example #ui[Redrawing a part: the rest stays as drawn] in Help shows the difference on one molecule.
+
+#figure(
+  grid(columns: (1.55fr, 1fr), column-gutter: 10pt, align: center + horizon,
+    box(stroke: 0.5pt + rgb("#d8dbe5"), radius: 4pt, clip: true, image("img/prekresleni-casti.png", width: 100%)),
+    image("img/prekresleni-po.svg", width: 100%),
+  ),
+  caption: [Bornyl salicylate, turned in 3D (@otoceni), with only its salicylate selected: the window, and the drawing picked. The bornane has not moved],
+  supplement: [Fig.],
+  kind: image,
+)
+
+== Flipping and straightening <preklopeni>
+
+- #ik("flipH") and #ik("flipV") in the top bar flip the selection, or with nothing selected the whole drawing. Wedges are swapped, so the molecule stays the same (R stays R).
+- *Flip over a bond* #ik("flipBond") (#kl[V]): select part of a molecule, click the button, then click a bond. The selected part turns about the bond as an axis; with nothing selected, the smaller side does (#kl[Shift]+click: the larger). #kl[V] over a bond flips the smaller side at once. The preview washes out what turns and shows in blue where it goes; #kl[Esc] cancels. R/S is kept.
+- #ui[Horizontal / vertical] #ik("snap") makes a bond straight. Click the button, then the bond: the selection turns if the bond is in it, otherwise the whole molecule. Another click on the bond turns it a quarter further. With one bond selected, its molecule turns as soon as you press the button.
+
+== Turn in 3D <otoceni>
+
+Sometimes a molecule reads best from one particular side. Select a molecule and click the cube #ik("turn3d") next to #ui[Redraw] (#kl[Shift+3]). The program builds a 3D model, which takes a moment for a large molecule, and shows it just as it will be drawn, with the back paler so that you can see the depth (how much paler: #ui[Settings] → #ui[Depth cue]). Several molecules selected are turned together, each built on its own; molecules held by hydrogen bonds (an acid's dimer, a base pair) are put together so that each hydrogen bond has its length and direction.
+
+#figure(
+  grid(columns: (1.15fr, 1.25fr, 1.15fr), column-gutter: 8pt, row-gutter: 5pt, align: center + horizon,
+    image("img/otoceni-pred.svg", width: 100%),
+    box(stroke: 0.5pt + rgb("#d8dbe5"), radius: 4pt, clip: true, image("img/otoceni-okno.png", width: 100%)),
+    image("img/otoceni-po.svg", width: 100%),
+    text(8pt, fill: seda)[as pasted], text(8pt, fill: seda)[in the window, turned by hand], text(8pt, fill: seda)[after #ui[Use this view]],
+  ),
+  caption: [Bornyl salicylate: as pasted, its bridge lies across the ring; turned by hand, the bornane looks as it does in a textbook],
+  supplement: [Fig.],
+  kind: image,
+)
+
+- *Drag* to turn it, or with #kl[Shift] to turn it in the plane of the page.
+- The *arrow keys* turn it in small steps, with #kl[Shift] in the plane of the page.
+- #ui[Clearest view] goes back to the view the program found best, which is also where it starts.
+- #ui[Stick model] (#kl[S]) shows the model itself instead of the drawing, turned the same way: its true bond lengths and angles, with every hydrogen. Groups written as shorthands are drawn out (see below). It has the drawing's colours and highlights of atoms and bonds too. The column beside it sets how it is shown: #ui[Ball and stick], #ui[Sticks] or #ui[Space-filling] (each atom as large as its van der Waals radius); hydrogens #ui[all], #ui[small] (those the model adds small and close to their atoms, so that the skeleton stands out; those you drew stay as they are) or #ui[none] (only those you drew), in turn with #kl[H]; and #ui[Labels] #ui[drawn out] or #ui[as balls] (#kl[G], below). Instead of #ui[Use this view] there are #ui[Put on canvas], which puts the model itself beside its molecule (@modely), and #ui[Save picture] (PNG, with SVG beside it). #kl[Esc] closes the window with your drawing as it was.
+- #ui[Use this view] puts the drawing on the canvas. #kl[Ctrl+Z] undoes it. On the canvas its back stays paler, as much as #ui[Settings] → #ui[Depth cue] says; #ui[Depth cue] #ui[off] in its panel draws it even.
+
+#figure(
+  grid(columns: (1fr, 1fr), column-gutter: 8pt, row-gutter: 5pt, align: center + horizon,
+    box(stroke: 0.5pt + rgb("#d8dbe5"), radius: 4pt, clip: true, image("img/tycinkovy-model.png", width: 100%)),
+    box(stroke: 0.5pt + rgb("#d8dbe5"), radius: 4pt, clip: true, image("img/tycinkovy-model-male-h.png", width: 100%)),
+    text(8pt, fill: seda)[every hydrogen], text(8pt, fill: seda)[#kl[H]: small hydrogens],
+  ),
+  caption: [The stick model of #emph[N]-acetyl-β-D-glucosamine, turned as in its Haworth projection: every hydrogen, and with #kl[H] the hydrogens small, so that the skeleton shows],
+  supplement: [Fig.],
+  kind: image,
+)
+
+*Groups written as shorthands* (Ph, OMe, NHAc, OBz, also PPh#sub[3] on a metal) are drawn out atom by atom in the stick model, so that the molecule's real shape shows. A group's carbons, hydrogens and bonds have a colour of their own, explained under the model. Oxygen, nitrogen and the other elements keep their usual colours, so you see at once what the group contains: the nitrogen and the carbonyl oxygen of NHAc, both oxygens of a benzoate (OBz). #ui[Labels] #ui[drawn out] is how it starts; #ui[as balls] (#kl[G] switches between them) shows each group as one ball with its shorthand, for when the model with every atom is crowded. The window remembers both, #kl[G] and #kl[H], until the tab is closed.
+
+#figure(
+  grid(columns: (1fr, 1.3fr, 1.3fr), column-gutter: 8pt, row-gutter: 5pt, align: center + horizon,
+    image("img/skupiny-kresba.svg", width: 100%),
+    box(stroke: 0.5pt + rgb("#d8dbe5"), radius: 4pt, clip: true, image("img/skupiny-model.png", width: 100%)),
+    box(stroke: 0.5pt + rgb("#d8dbe5"), radius: 4pt, clip: true, image("img/skupiny-zkratky.png", width: 100%)),
+    text(8pt, fill: seda)[drawn with a shorthand], text(8pt, fill: seda)[the group drawn out], text(8pt, fill: seda)[#kl[G]: the group as its shorthand],
+  ),
+  caption: [Paracetamol drawn with the shorthand NHAc, and its stick model],
+  supplement: [Fig.],
+  kind: image,
+)
+
+The wedges are chosen so that R/S and E/Z stay as you drew them, and the 3D model itself is checked against your drawing. The model also has the drawing's conformation: a chair (from the templates, or drawn by hand and recognised) gives that chair (an axial OH stays axial, even where the other chair is more stable), cyclohexane in a Newman projection that chair, and a Newman projection of a chain the dihedral drawn, an eclipsed one too. A diene or an enone drawn s-cis (for a Diels–Alder) stays s-cis, though s-trans is more stable. If no such conformation can be found, the window says so and shows another. Sometimes a view cannot be drawn clearly: its wedges would not say the right R/S, or a bond points almost straight at you. The window then says so, and the button becomes #ui[Use it anyway]: turn the molecule a little further, or use the view as it is.
+
+#grid(columns: (1fr, 5.6cm), gutter: 14pt, align: horizon,
+  [Complexes work too. The whole complex is optimised by a force field (UFF), so each ligand keeps its proper shape, chelating ligands such as EDTA wrap round the metal and porphyrins stay flat, and where two bonds cross, the one behind is broken. If the program has no 3D model for a molecule, it tells you why.],
+  obr("img/otoceni-edta.png", popis: [EDTA round Ca#super[2+], built from a flat drawing]),
+)
+
+== 3D models on the canvas <modely>
+
+A molecule's 3D model can stand in the drawing beside it, as a picture that is still a model: in #ui[Turn in 3D], switch to #ui[Stick model] (#kl[S]), turn it as you want it and click #ui[Put on canvas]. The model goes to the right of its molecule, selected; #kl[Ctrl+Z] takes it away again. It has its molecule's colours and highlights, read from the drawing, so a group highlighted in the formula is highlighted in the model too.
+
+#obr("img/model-platno.png", sirka: 100%, popis: [Ibuprofen and its 3D model on the canvas, the model selected and its panel on the right])
+
+With a model selected, the panel on the right shows it another way:
+
+- #ui[Style]: #ui[Ball and stick], #ui[Sticks] or #ui[Space-filling];
+- #ui[Hydrogens]: #ui[all], #ui[small] or #ui[none] (only those you drew), and #ui[Labels] #ui[drawn out] or #ui[as balls] for a molecule with shorthands (Ph, OAc);
+- #ui[Size] from ½ to 2 (#ui[1]: a bond as long as in the drawing);
+- three sliders turn it, #ui[Left–right], #ui[Back–forward] and #ui[In the page], each from −180° to 180° from where it is; #ui[Turn in 3D…] opens the window on the model, where #ui[Apply] keeps the turn and the look;
+- #ui[Hide the drawing] leaves only the model on the canvas; the drawing stays in the file, and #ui[Show the drawing] brings it back (the model takes its colours and highlights from it).
+
+With a molecule drawn from #ui[Turn in 3D], or one with a 3D model, selected, #ui[Depth cue] #ui[on] or #ui[off] in its panel sets whether its back is paler, and its model's with it. A molecule drawn from #ui[Turn in 3D] keeps its shape: its panel has the same three sliders, which turn the drawing further as #ui[Turn in 3D] would draw it.
+
+*When its molecule changes* (an atom, a charge, a bond, a wedge, or the conformation drawn, such as a chair flipped), the model stays as it was built, with a dashed frame round it, and the panel says #ui[Its molecule has changed since: the model is as it was.] #ui[Update] builds it again from the molecule as it is now, seen from the same side as before. Moving the molecule or colouring it doesn't make the model out of date.
+
+A model is part of the drawing like anything else: it is selected, moved, copied (with its molecule, the copy has its own model), grouped, aligned, flipped and turned with the rest, and it is listed in the #ui[Objects] panel (@objekty). It is in pictures and PDFs as you see it. Only olomol's own files (.olom) and links keep it as a model; the other formats leave it out and say so.
+
+= Reaction schemes <schemata>
+
+== Reaction arrows
+
+Choose the reaction arrow #ik("rxn") (#kl[X]; again for the next kind of arrow, then the plus sign, and #kl[Shift+X] back). A click puts down an arrow of standard length (#kl[Shift]+click: pointing left), and dragging draws your own (#kl[Shift]: at any angle). Its variants are equilibrium #ik("equilibrium"), resonance #ik("resonance"), retrosynthetic #ik("retro"), multi-step #ik("multistep"), crossed #ik("failed") (a reaction that does not go), the equals sign #ik("same") (the same thing drawn another way, a chair = its Haworth projection; #ui[Align] → #ui[One row] spaces it like an arrow) and the dipole arrow #ik("dipole"), which moves with its molecule. To change a selected arrow's length, use #ui[Length] in the panel (in bond lengths) or drag its end. A selected arrow can be *bent* along an arc: drag its middle across it, and back onto the straight line to straighten it. Dragged along it, or with more than the arrow selected, the middle moves everything selected, as a drag on an arrow always does. A forked arrow and a dipole arrow aren't bent.
+
+For an equilibrium that lies to one side, select the equilibrium arrow and click the button in the panel's #ui[Favours] row: each click moves it on, from even to the products' side (the lower harpoon shorter) and to the reactants' side (the upper one shorter).
+
+#obr("img/sipky.svg", sirka: 70%, ramecek: false, popis: [Top, an equilibrium that favours the products, the crossed arrow and the equals sign. Below, thioredoxin reduced: 2 e#super[−] and 2 H#super[+] come in on the upper harpoon's arc and leave on the lower one's on the way back])
+
+*One reaction, several products.* With the arrow tool, drag from the start of a reaction or equilibrium arrow to another product: the arrow forks into a Y, its stem from the reactant and a branch to each product (fructose 1,6-bisphosphate to DHAP and G3P). A selected forked arrow has a handle where it forks, to move the fork by hand.
+
+The #ik("plus") tool puts a plus sign between reactants; put between two molecules, it lines the three up. Molecules a plus joins on its line are one side of the reaction: #ui[Align] moves them as one. Delete the plus or move a molecule away, and they are two again.
+
+== Anchors
+
+Anchors keep a text or a reagent with whatever it belongs to, so you never have to move things one by one.
+
+#obr("img/kotvy.svg", sirka: 86%, ramecek: false, popis: [A reaction scheme with compound numbers on the anchors under the molecules])
+
+*On a molecule.* Every molecule has four places for text: below, above, left and right. Drag a text towards a molecule and the anchors show as boxes, with the nearest one highlighted. Release, and the text stays there: it now moves and aligns with the molecule. Several texts on one anchor stack up, and dragging one to another place changes the order. This is how you put a compound number under a molecule or a count (2 NaOH) to its left. In the panel, the arrow buttons ↓ ↑ ← → choose the anchor and #ui[free] frees the text; dragging it away from the molecule frees it too. A text you type right under, over or beside a molecule goes on that anchor at once.
+
+*On a reaction arrow.* An arrow has anchors above and below. Drag a text (conditions) or a whole molecule (a reagent) onto it and it moves with the arrow, as does a text typed right over or under it; drag within the row to reorder. Beside a turned or upright arrow they stand one under the other, close to it, as over and under a horizontal one. In the panel you can put + or − before a molecule on an arrow (added, leaving). A double click on an arrow selects it with everything on it.
+
+== Side arcs on reaction arrows
+
+A side arc shows something joining or leaving a reaction on the way, as NAD#super[+] → NADH does.
+
+#obr("img/bocni-oblouky.svg", sirka: 62%, ramecek: false, popis: [Lactate dehydrogenase, with NADH coming in and NAD#super[+] leaving on side arcs])
+
++ Choose the arrow tool. A small circle appears in the middle of each reaction arrow.
++ Drag out of the circle for an outgoing arc, or from the canvas to the circle for an incoming one, above or below the arrow.
++ Drag a text or a molecule onto the end of the arc. The arrow lengthens itself to fit, and shortens again if you take it away.
+
+A further arc snaps to the length of the first; drag on to make it longer. To change an arc afterwards:
+
+- drag its end to change its length, or across the arrow to move it, with its stack, to the other side,
+- click it to select just the arc, and #kl[Del] deletes it; what was at its end stays where it is, free,
+- in the arrow's panel, #ui[Flip] #ik("flipH") reverses the arrow and #ik("flipV") moves the arcs and stacks to the other side.
+
+If you have set an arrow's length by dragging its end, the arcs leave that length alone, though #ui[Align] → #ui[One row] does change it.
+
+On an *equilibrium arrow* each of its two harpoons has its own arcs: an arc above it meets the upper harpoon and goes its way, an arc below meets the lower one and goes back. So the reduction of thioredoxin takes in 2 e#super[−] and 2 H#super[+] above and gives them off below on the way back.
+
+== Align and grid
+
+#grid(columns: (1fr, 5.2cm), gutter: 14pt,
+  [
+    Select several molecules, and arrows and texts too if you like, and open #ui[Align]. Its upper part is for a *reaction scheme*, molecules with reaction arrows between them:
+
+    - #ui[Arrange by hand] leaves the scheme as drawn: drag its molecules, and the arrows between them follow; each snaps level with another or under one (#kl[Shift]: freely). #kl[Esc] ends.
+    - #ui[One row] makes one row of the selected reaction: equal gaps, horizontal arrows, reagents going with their arrow, and texts under molecules on one line.
+    - #ui[In rows] breaks a long scheme into rows, as many as the field beside it says (#ui[auto]: as many as the window needs), where they come out most evenly wide; what branches off stands beside its step. #ui[Rows run] #ui[Snake ⤸]: the next row back the other way, the arrow between them turned down; #ui[Z, left to right]: every row from the left, as text is read.
+    - #ui[Network] lays a network out from its arrows: each cycle round a circle of its own, its arrows bent along it, a shortcut as a lane inside, what goes in or out outside; a network without a cycle as a tree. Molecules are only moved, never turned. With a cycle selected, the menu turns it round its middle like a ferris wheel (#ui[Turn], or #ui[One step] for each molecule one place round) and sets which way it #ui[Runs].
+
+    After #ui[One row], #ui[In rows] and #ui[Network] the molecules can be dragged on by hand, as with #ui[Arrange by hand]. The lower part is for any selection:
+
+    - #ui[Align] lines up the left, right, top or bottom edges, or the middles.
+    - #ui[Space evenly] works horizontally or vertically, with equal distances between middles or equal gaps.
+    - #ui[Grid] arranges molecules in rows. Enter the number of #ui[Columns] (or leave #ui[auto]) and, if you wish, the #ui[Gap] between cells in bond lengths (1.25 by default), and click #ui[Arrange in a grid]. The grid stays where the selection was.
+
+    Molecules joined by a curved arrow move together. A text on an anchor always goes with its molecule, and free texts align on their own.
+  ],
+  obr("img/zarovnat.png"),
+)
+
+#figure(
+  grid(columns: (1.5fr, 1fr), column-gutter: 16pt, row-gutter: 5pt, align: center + horizon,
+    image("img/schema-radky.svg", width: 100%),
+    image("img/schema-cyklus.svg", width: 78%),
+    text(8pt, fill: seda)[#ui[In rows], #ui[Snake ⤸]], text(8pt, fill: seda)[#ui[Network]],
+  ),
+  caption: [A synthesis from benzene in two rows, the second running back; ammonium, nitrite and nitrate as a cycle],
+  supplement: [Fig.],
+  kind: image,
+)
+
 = Mechanisms <mechanismy>
 
 In olomol, lone pairs and curved arrows are *part of the drawing*, not pictures laid on top. They belong to their atoms and bonds, so when you move, rotate or change a molecule they redraw themselves, even while you drag.
 
 #obr("img/mechanismus.svg", ramecek: false, popis: [Friedel–Crafts acylation of benzene in two steps, with the resonance structures of the σ-complex])
-
-== Lone pairs and unpaired electrons
-
-Choose lone pairs #ik("pairs") (#kl[:]) and click an atom, or drag a box over several atoms. If atoms are already selected, pressing the tool's button or #kl[:] shows the pairs on all of them (again: hides them). In the panel the same thing is the #ui[Lone pairs] switch: #ui[hidden] / #ui[shown].
-
-How many pairs an atom has follows from the chemistry: valence electrons minus charge, bonds, hydrogens and unpaired electrons. That is why the nitrogen of pyrrole has none and that of pyridine one. Add a charge or a bond and the count updates itself. Pairs are drawn as dots; #ui[Settings] can switch them to bars (#ui[Bars (Lewis)]).
 
 == Curved arrows and fishhooks
 
@@ -491,264 +800,152 @@ On an atom with a label (O, N, Br) the lobes start outside the letters, and writ
 
 *Transition states* use the partial bonds and δ charges among the variants of the bond and charge tools. A δ+ or δ− that a curved arrow would cross moves to another side of its atom by itself. #ui[Redraw] turns an S#sub[N]2 transition state sketched by hand into the textbook picture: both partial bonds in a line, and the other three bonds with wedges as you sketched them.
 
-== Aromatic rings
+= Settings and keyboard shortcuts <nastaveni>
 
-#ui[Aromatize] in the panel draws a circle in aromatic rings, solid, or dashed if you choose that in #ui[Settings] → #ui[Aromatic]. Charged groups that look the same in all resonance structures (COO#super[−], NO#sub[2], SO#sub[3]#super[−], guanidinium) are drawn delocalised with δ charges. With nothing selected, this applies to all molecules. #ui[Kekulé] brings back single and double bonds.
+== The look of the drawing, language and window
 
-Under the circle the single and double bonds remain, so the formula, lone pairs and files do not change, and other programs get an ordinary Kekulé structure. That is also why #ui[Kekulé] brings back exactly the bonds that were there.
-
-When you change a structure so that an aromatic ring or a delocalised group no longer makes sense (you delete a ring atom, or drag an acetate oxygen onto another atom), the program returns it to a Kekulé structure by itself.
-
-= Editing and arranging <usporadani>
-
-== Redraw
-
-When a molecule looks muddled, perhaps after pasting a SMILES, select it and click #ui[Redraw] #ik("layout"). The program offers several drawings made by different methods, next to your #ui[Current drawing], and you click the one you like. #kl[Ctrl+Z] undoes the choice.
-
-The drawings are ranked. Those without crossing bonds or overlapping atoms, and with even bonds and angles, come first, and only the best few are shown. They are ranked once, when the quick methods are done; drawings from the slower ones (Indigo's clean-up, the 3D views) come a few seconds later and are added after them, so no drawing moves while you look. #ui[Show all drawings] brings in the rest and #ui[Show only the best] hides them again. A note under a drawing warns when bonds cross or atoms overlap in it.
-
-Every drawing is checked: one that would change the molecule, its stereochemistry for example, is never offered. Redraw changes how a molecule looks, never what it is. Each drawing of a whole molecule is lined up with the page, turned by up to 15° so that most of its bonds lie at multiples of 30°, as a molecule pasted as SMILES is (a view of a 3D model keeps the view chosen for it).
-
-#obr("img/rozvrzeni.png", sirka: 80%, popis: [Quinine: your current drawing, and the best of the drawings on offer])
-
-*Drawings from a 3D model.* Some drawings come from a 3D model of the molecule, turned and projected onto the page with wedges for depth. They are offered where they are the right picture: for cages and bridged rings (adamantane, norbornane, tropane), metal complexes, molecules with an expanded octet and S#sub[N]2 transition states. Any other molecule #ui[Turn in 3D] shows in 3D. A large molecule such as taxol can take ten seconds or so, but the page does not freeze while you wait.
-
-Molecules with one central atom with an expanded octet, or with five or more electron pairs round it (PCl#sub[5], SF#sub[6], SF#sub[4], ClF#sub[3], XeF#sub[4], ClO#sub[4]#super[−], SO#sub[4]#super[2−]), get their VSEPR shape, with room for the lone pairs. Sulfate is drawn as in a textbook, with the S=O double bonds in the plane of the page and O#super[−] as a wedge and a hashed wedge. This part is still experimental (@omezeni).
-
-== Turn in 3D <otoceni>
-
-Sometimes a molecule reads best from one particular side. Select one molecule and click the cube #ik("turn3d") next to #ui[Redraw]. The program builds a 3D model, which takes a moment for a large molecule, and shows it just as it will be drawn, with the back paler so that you can see the depth.
-
-#figure(
-  grid(columns: (1.15fr, 1.25fr, 1.15fr), column-gutter: 8pt, row-gutter: 5pt, align: center + horizon,
-    image("img/otoceni-pred.svg", width: 100%),
-    box(stroke: 0.5pt + rgb("#d8dbe5"), radius: 4pt, clip: true, image("img/otoceni-okno.png", width: 100%)),
-    image("img/otoceni-po.svg", width: 100%),
-    text(8pt, fill: seda)[as pasted], text(8pt, fill: seda)[in the window, turned by hand], text(8pt, fill: seda)[after #ui[Use this view]],
-  ),
-  caption: [Bornyl salicylate: as pasted, its bridge lies across the ring; turned by hand, the bornane looks as it does in a textbook],
-  supplement: [Fig.],
-  kind: image,
+#grid(columns: (1fr, 3.2cm, 3.2cm), column-gutter: 12pt, align: horizon,
+  [The look changes most with how *charges*, *lone pairs* and *atom colours* are drawn. On the right is the same glycine in the default look, and with circled charges, lone pairs as bars (Lewis) and black atoms. Everything under *Drawing* belongs to the drawing and is kept in its file: the style, charges, lone pairs, atom colours, carbons, aromatic rings, coordination bonds and the depth cue; #ui[Use for new drawings] makes them the default for new drawings. The rest apply to all drawings. All of them show in exported pictures.],
+  figure(image("img/styl-vychozi.svg", width: 100%), caption: text(8pt)[default], supplement: none, numbering: none),
+  figure(image("img/styl-lewis.svg", width: 100%), caption: text(8pt)[#text(font: "Noto Sans Math")[⊕ ⊖], bars, black], supplement: none, numbering: none),
 )
-
-- *Drag* to turn it, or with #kl[Shift] to turn it in the plane of the page.
-- The *arrow keys* turn it in small steps, with #kl[Shift] in the plane of the page.
-- #ui[Clearest view] goes back to the view the program found best, which is also where it starts.
-- #ui[Stick model] (#kl[S]) shows the model itself instead of the drawing, turned the same way: its true bond lengths and angles, with every hydrogen. Groups written as shorthands are drawn out (see below). It has the drawing's colours and highlights of atoms and bonds too. The column beside it sets how it is shown: #ui[Ball and stick], #ui[Sticks] or #ui[Space-filling] (each atom as large as its van der Waals radius); hydrogens #ui[all], #ui[small] (those the model adds small and close to their atoms, so that the skeleton stands out; those you drew stay as they are) or #ui[none] (only those you drew), in turn with #kl[H]; and the back paler or not. Instead of #ui[Use this view] there are #ui[Put on canvas], which puts the model itself beside its molecule (@modely), and #ui[Save picture] (PNG, with SVG beside it). #kl[Esc] closes the window with your drawing as it was.
-- #ui[Use this view] puts the drawing on the canvas. #kl[Ctrl+Z] undoes it. The paler back is only a help in this window; on the canvas you get an ordinary drawing.
-
-#figure(
-  grid(columns: (1fr, 1fr), column-gutter: 8pt, row-gutter: 5pt, align: center + horizon,
-    box(stroke: 0.5pt + rgb("#d8dbe5"), radius: 4pt, clip: true, image("img/tycinkovy-model.png", width: 100%)),
-    box(stroke: 0.5pt + rgb("#d8dbe5"), radius: 4pt, clip: true, image("img/tycinkovy-model-male-h.png", width: 100%)),
-    text(8pt, fill: seda)[every hydrogen], text(8pt, fill: seda)[#kl[H]: small hydrogens],
-  ),
-  caption: [The stick model of #emph[N]-acetyl-β-D-glucosamine, turned as in its Haworth projection: every hydrogen, and with #kl[H] the hydrogens small, so that the skeleton shows],
-  supplement: [Fig.],
-  kind: image,
-)
-
-*Groups written as shorthands* (Ph, OMe, NHAc, OBz, also PPh#sub[3] on a metal) are drawn out atom by atom in the stick model, so that the molecule's real shape shows. A group's carbons, hydrogens and bonds have a colour of their own, explained under the model. Oxygen, nitrogen and the other elements keep their usual colours, so you see at once what the group contains: the nitrogen and the carbonyl oxygen of NHAc, both oxygens of a benzoate (OBz). #ui[Draw out groups] (#kl[G]) is on to start with; switched off, it shows each group as one ball with its shorthand, for when the model with every atom is crowded. The window remembers both, #kl[G] and #kl[H], until the tab is closed.
-
-#figure(
-  grid(columns: (1fr, 1.3fr, 1.3fr), column-gutter: 8pt, row-gutter: 5pt, align: center + horizon,
-    image("img/skupiny-kresba.svg", width: 100%),
-    box(stroke: 0.5pt + rgb("#d8dbe5"), radius: 4pt, clip: true, image("img/skupiny-model.png", width: 100%)),
-    box(stroke: 0.5pt + rgb("#d8dbe5"), radius: 4pt, clip: true, image("img/skupiny-zkratky.png", width: 100%)),
-    text(8pt, fill: seda)[drawn with a shorthand], text(8pt, fill: seda)[the group drawn out], text(8pt, fill: seda)[#kl[G]: the group as its shorthand],
-  ),
-  caption: [Paracetamol drawn with the shorthand NHAc, and its stick model],
-  supplement: [Fig.],
-  kind: image,
-)
-
-The wedges are chosen so that R/S and E/Z stay as you drew them, and the 3D model itself is checked against your drawing. The model also has the drawing's conformation: a chair (from the templates, or drawn by hand and recognised) gives that chair (an axial OH stays axial, even where the other chair is more stable), cyclohexane in a Newman projection that chair, and a Newman projection of a chain the dihedral drawn, an eclipsed one too. A diene or an enone drawn s-cis (for a Diels–Alder) stays s-cis, though s-trans is more stable. If no such conformation can be found, the window says so and shows another. Sometimes a view cannot be drawn clearly: its wedges would not say the right R/S, or a bond points almost straight at you. The window then says so, and the button becomes #ui[Use it anyway]: turn the molecule a little further, or use the view as it is.
-
-#grid(columns: (1fr, 5.6cm), gutter: 14pt, align: horizon,
-  [Complexes work too. The whole complex is optimised by a force field (UFF), so each ligand keeps its proper shape, chelating ligands such as EDTA wrap round the metal and porphyrins stay flat, and where two bonds cross, the one behind is broken. If the program has no 3D model for a molecule, it tells you why.],
-  obr("img/otoceni-edta.png", popis: [EDTA round Ca#super[2+], built from a flat drawing]),
-)
-
-== 3D models on the canvas <modely>
-
-A molecule's 3D model can stand in the drawing beside it, as a picture that is still a model: in #ui[Turn in 3D], switch to #ui[Stick model] (#kl[S]), turn it as you want it and click #ui[Put on canvas]. The model goes to the right of its molecule, selected; #kl[Ctrl+Z] takes it away again. It has its molecule's colours and highlights, read from the drawing, so a group highlighted in the formula is highlighted in the model too.
-
-#obr("img/model-platno.png", sirka: 100%, popis: [Ibuprofen and its 3D model on the canvas, the model selected and its panel on the right])
-
-With a model selected, the panel on the right shows it another way:
-
-- #ui[Style]: #ui[Ball and stick], #ui[Sticks] or #ui[Space-filling];
-- #ui[Hydrogens]: #ui[all], #ui[small] or #ui[none] (only those you drew), and #ui[Labels] #ui[drawn out] or #ui[as balls] for a molecule with shorthands (Ph, OAc);
-- #ui[Depth]: #ui[back paler] or #ui[even], and #ui[Size] from ½ to 2 (#ui[1]: a bond as long as in the drawing);
-- three sliders turn it, #ui[Left–right], #ui[Back–forward] and #ui[In the page], each from −180° to 180° from where it was when you selected it; #ui[Turn in 3D…] opens the window on the model, where #ui[Apply] keeps the turn and the look.
-
-*When its molecule changes* (an atom, a charge, a bond, a wedge, or the conformation drawn, such as a chair flipped), the model stays as it was built, with a dashed frame round it, and the panel says #ui[Its molecule has changed since: the model is as it was.] #ui[Update] builds it again from the molecule as it is now, seen from the same side as before. Moving the molecule or colouring it doesn't make the model out of date.
-
-A model is part of the drawing like anything else: it is selected, moved, copied (with its molecule, the copy has its own model), grouped, aligned, flipped and turned with the rest, and it is listed in the #ui[Objects] panel (@objekty). It is in pictures and PDFs as you see it. Only olomol's own files (.olom) and links keep it as a model; the other formats leave it out and say so.
-
-== Redrawing only a part <casti>
-
-Often most of a molecule is just as you want it and only one part is a mess: a side chain, or a ring squeezed in. Select only that part, with a box, the lasso or #kl[Shift]+click, and click #ui[Redraw].
-
-The window then opens with a section of its own, #ui[Only the selected part, the rest where it is]. In these drawings nothing outside your selection moves. Depending on the molecule you may see:
-
-- #ui[Selected part redrawn 1] (2, 3…) draws the part anew,
-- #ui[Selected part tidied] keeps its shape and cleans it up,
-- #ui[Selected part unchanged, reattached] keeps it exactly as drawn and sets it back in place, which helps after you have dragged a part away.
-
-This is also how you get just one part of a molecule in 3D: turn the whole molecule (@otoceni), then clean up the part you want flat. Bornyl salicylate below was made that way. The bornane stays as it was turned, while the salicylate, its ring seen at a slant after the turn, is flat again.
-
-Below, #ui[Whole molecules] offers the usual drawings of the whole thing, should you prefer them. The example #ui[Redrawing a part: the rest stays as drawn] in Help shows the difference on one molecule.
-
-#figure(
-  grid(columns: (1.55fr, 1fr), column-gutter: 10pt, align: center + horizon,
-    box(stroke: 0.5pt + rgb("#d8dbe5"), radius: 4pt, clip: true, image("img/prekresleni-casti.png", width: 100%)),
-    image("img/prekresleni-po.svg", width: 100%),
-  ),
-  caption: [Bornyl salicylate, turned in 3D (@otoceni), with only its salicylate selected: the window, and the drawing picked. The bornane has not moved],
-  supplement: [Fig.],
-  kind: image,
-)
-
-== Align and grid
 
 #grid(columns: (1fr, 5.2cm), gutter: 14pt,
   [
-    Select several molecules, and arrows and texts too if you like, and open #ui[Align]:
+    #ui[Settings] (#ik("settings") at the top right):
 
-    - #ui[Align reaction scheme] makes one row of the selected reaction: equal gaps, horizontal arrows, reagents going with their arrow, and texts under molecules on one line.
-    - #ui[Align] lines up the left, right, top or bottom edges, or the middles.
-    - #ui[Space evenly] works horizontally or vertically, with equal distances between middles or equal gaps.
-    - #ui[Grid] arranges molecules in rows. Enter the number of #ui[Columns] (or leave #ui[auto]) and, if you wish, the #ui[Gap] between cells in bond lengths (1.25 by default), and click #ui[Arrange in a grid]. The grid stays where the selection was.
+    *Drawing*
+    - #ui[Style] of this drawing: #ui[Screen], #ui[ACS] (ChemDraw's ACS Document 1996: bonds 14.4 pt, lines 0.6 pt, Arial 10 pt), #ui[RSC] (12.2 pt, 0.5 pt, Arial 7 pt), #ui[Slides] (thicker, for a projector) or #ui[Custom…] (below). Pictures and PDFs come out at the style's size.
+      - #ui[Charges]: #ui("+ −"), or circled #text(font: "Noto Sans Math")[⊕ ⊖].
+      - #ui[Lone pairs]: #ui[Dots ··], or #ui[Bars (Lewis)].
+      - #ui[Use for new drawings] (shown when this drawing's look differs): new drawings, and files that say no style, start in it, with its atom colours, carbons, aromatic rings, coordination bonds and depth cue.
+    - #ui[Atom colours]: #ui[By element], or #ui[Black] (your own colours stay).
+    - #ui[Carbons]: CH#sub[3], #ui[Plain line], or #ui[All C] (a molecule's own choice in the panel wins).
+    - #ui[Aromatic]: #ui[Circle], or #ui[Dashed] (the circle dashed).
+    - #ui[Coordination]: #ui[→] (an arrow from the donor), or #ui[Line] (plain lines, as complexes are often drawn); with depth they are wedges either way.
+    - #ui[Depth cue]: how much paler the back of a molecule drawn from 3D, and of a 3D model, is; at the left end, even.
+    - #ui[Links]: #ui[hidden], or #ui[shown] (the invisible links of #ui[One compound], on screen only).
+    - #ui[New arrows]: the colour of new curved arrows.
 
-    Molecules joined by a curved arrow move together. A text on an anchor always goes with its molecule, and free texts align on their own.
+    *Window*
+    - #ui[Language]: flag buttons EN, CS, DE. Without a choice the browser's language is used, or English if the program does not have it. The page reloads, and the drawing with its zoom and position stays. Templates can be searched in English or Czech; IUPAC names are read and made in English only. The end of the address, `?lang=en`, `?lang=cs` or `?lang=de`, chooses the language too.
+    - #ui[Theme]: #ui[Auto] (as the system), #ui[Light], or #ui[Dark].
+    - #ui[Animations]: #ui[On] or #ui[Off], short animations such as the ring flip. Until you choose, they follow the system: off when it asks for less motion.
+    - #ui[Debug]: debug mode shows how the program decided (layout methods, label boxes, arrow candidates). It is meant for developers, but when you report a drawing problem, a screenshot with it on can help.
   ],
-  obr("img/zarovnat.png"),
+  obr("img/nastaveni.png"),
 )
 
-== Flipping and straightening <preklopeni>
+#grid(columns: (1fr, 8.4cm), gutter: 14pt, align: horizon,
+  [*A style of your own.* #ui[Custom…] opens the #ui[Drawing style] window for the sizes a journal or your group asks for, in points: #ui[Bond length], #ui[Lines], #ui[Bold bonds, wedges], #ui[Hash spacing], #ui[Margin round labels], #ui[Labels and texts] and the #ui[Font], sans (Arial) or serif (Times). #ui[Start from] fills in ACS 1996 or RSC to change from. A molecule beside them is drawn at true size as you type; #ui[Use] gives the drawing that style. The example #ui[A journal's look: ACS, RSC or a style of your own] in Help shows one drawing in each.],
+  obr("img/styl-vlastni.png"),
+)
 
-- #ik("flipH") and #ik("flipV") in the top bar flip the selection, or with nothing selected the whole drawing. Wedges are swapped, so the molecule stays the same (R stays R).
-- *Flip over a bond* #ik("flipBond"): select part of a molecule, click the button, then click a bond. The selected part turns about the bond as an axis; with nothing selected, the smaller side does. The preview washes out what turns and shows in blue where it goes; #kl[Esc] cancels. R/S is kept.
-- *Ring flip* #ik("ringFlip") turns a chair into the other chair, axial ⇄ equatorial: choose it under the projections button in the top bar (@fischer), then click the chair (inside its ring or on one of its bonds). Each group stays on its face of the ring (up or down), so an axial group pointing up becomes an equatorial one pointing up, and cis and trans, R/S and D or L are kept: β-D-glucose, all equatorial, becomes the all-axial chair and is still β-D-glucose. Every ring atom stays where it was (left, right, back or front), so the class sees the same carbon go from axial to equatorial; a group such as CH#sub[2]OH or phenyl turns as a whole. The preview shows the other chair in blue. The flip is animated through a boat (one tip drops, then the other rises); #ui[Settings] → #ui[Animations] turns that off. #kl[Shift]+click puts the other chair beside the first, with an equilibrium arrow between them: the picture for a handout. Another click flips the chair back; #kl[Esc] ends.
+== Keyboard shortcuts <klavesy>
 
-  A chair from the templates (#ui[Templates] → #ui[Conformations and projections], turned, enlarged, mirrored or with groups added) flips, and so does one drawn by hand if it is recognised (it turns green-teal under the pointer). The flipped chair is drawn in the template's shape. A flat six-membered ring, a hexagon or a Haworth projection, becomes a chair: pointed at, it turns green-teal with the chair see-through over it, and a click draws it. Each group goes axial or equatorial by its face, from its wedge or hashed wedge (a Haworth's group up or down), so the molecule stays the same. It is always the templates' chair, its left tip raised (a sugar ⁴C#sub[1], β-D-glucose all equatorial); the ring flip gives the other one. A group whose side the drawing doesn't say goes equatorial, with a wavy bond where it sits on a stereocentre. A ring with a double bond (a cyclohexene) and fused or bridged rings (decalins, steroids) are refused with a message.
+The #kl[?] key or #ui[Keyboard shortcuts] in Help (@pomoc) shows them too. Letters and digits do different things depending on what is under the pointer: an atom, a bond, or empty space.
 
-  #obr("img/plochy-kruh.svg", sirka: 100%, ramecek: false, popis: [Menthol drawn as a flat ring with wedges = its chair, every group equatorial; the ring flip gives the other chair, every group axial, and the equilibrium favours the first])
+#let tabulka(nadpis, radky) = block(below: 1em, breakable: false)[
+  #text(weight: "bold", fill: akcent, nadpis)
+  #v(-0.3em)
+  #set par(justify: false)
+  #table(columns: (auto, 1fr), stroke: none, inset: (x: 4pt, y: 3pt),
+    ..radky.flatten())
+]
 
-  Cyclohexane in the template's Newman projection (seen along C1–C2 and C5–C4) flips too: both projections stay where they are, C3 and C6 change sides, and each group on the four carbons seen end on goes into the other slot on its face of the ring, axial ⇄ equatorial. Trans-diaxial Br and Cl become diequatorial, and in 3D go from anti to gauche. Groups on C3 or C6 stop the flip.
-
-  #obr("img/preklopeni.png", sirka: 100%, popis: [Ring flip: the other chair under the pointer, see-through in blue; a click draws it])
-
-  #obr("img/newman-preklopeni.svg", sirka: 62%, popis: [Cyclohexane in a Newman projection flipped, with #kl[Shift]+click beside the first: the trans-diaxial Br and Cl are now diequatorial])
-- *Turn a chair* #ik("chairTurn") turns a chair a third of the way round its axis, anticlockwise (with #kl[Shift] clockwise): each ring atom moves two corners on with its groups, which stay axial or equatorial, up or down. It is the same molecule in the same conformation, only seen turned; three turns bring it back. When a flat ring becomes a chair with its atoms on other corners than you wanted, turn it until they are where you want them; the ring flip gives the other conformation.
-- #ui[Horizontal / vertical] #ik("snap") makes a bond straight. Click the button, then the bond: the selection turns if the bond is in it, otherwise the whole molecule. Another click on the bond turns it a quarter further. With one bond selected, its molecule turns as soon as you press the button.
-
-== Fischer projections and zigzags <fischer>
-
-The projections button in the top bar holds four tools: #ui[Ring flip] #ik("ringFlip"), #ui[Turn a chair] #ik("chairTurn"), #ui[Fischer projection] #ik("fischer") and #ui[Zigzag] #ik("zigzag"). It shows the one used last: a click picks it, and a click on the button again, on its corner or with the right mouse button opens the list.
-
-- *From wedges to a Fischer projection.* Choose #ui[Fischer projection] and click a molecule drawn with wedges: it is drawn as its Fischer projection. The main chain (the IUPAC one, C1 at the top) runs straight down, each stereocentre is a crossing with its horizontal bonds towards you and its vertical ones away, and the groups at the ends are written as CHO, CH#sub[2]OH, CO#sub[2]H, CO#sub[2]Me, CN or CH#sub[3]. A stereocentre at an end of the main chain is a crossing too: the vertical line goes on through its largest carbon group, as books draw ephedrine with its phenyl on top. While you point at the molecule, its projection shows see-through over it.
-- *To a zigzag.* #ui[Zigzag] draws the main chain of the molecule you click, a Fischer projection too, as a zigzag: C1 on the left, each group pointing out from its corner, with the wedges that keep each R/S.
-- *A Fischer projection drawn by hand.* Draw the chain straight down with the bond tool, each stereocentre a carbon with four single bonds: one to the left, one to the right, one up and one down (each within 15°). As drawn, it is only a drawing: olomol reads no stereochemistry into crossings by their shape. Click the chain with #ui[Fischer projection], and it is read as a Fischer projection, horizontal bonds towards you and vertical ones away, so SMILES, InChI, #ui[Info], R/S and files get the stereoisomer it shows. When you point at it, its spine lights up green, paler while a click would read it. Click it again and it is plain lines again, with no stereochemistry. While it is read, the note above it says so, and the atom you point at lights up blue as anywhere else. A crossing you add straight above or below joins it; one that is no longer a crossing, or a chain turned on its side, stops being read, and the program says so.
-
-Each conversion keeps every stereocentre's R/S and is checked: a result that would be another stereoisomer is not drawn, and the program says why. It also says why when there is nothing it can do: a stereocentre without a wedge, a main chain that is a ring (proline, a sugar in its ring form), a molecule without a stereocentre (glycine), a double bond in the chain or a carbon in it with more than two groups.
-
-#obr("img/fischer-cikcak.svg", sirka: 100%, ramecek: false, popis: [D-glucose drawn with wedges, as its Fischer projection (#ui[Fischer projection]) and as a zigzag again (#ui[Zigzag]): the same stereoisomer each time])
-
-= Atom numbering and the Info card <cislovani>
-
-== IUPAC numbering
-
-#grid(columns: (1fr, 7.4cm), gutter: 14pt,
+#grid(columns: (1fr, 1fr), column-gutter: 16pt,
   [
-    Select a molecule and tick #ui[IUPAC numbering] in the panel. The parent chain or ring is numbered by the IUPAC rules (2013 recommendations), and the numbers are worked out again after every change: add Cl to the other end of hexane and C1 moves there. The panel says which rule decided, for example #ui[Numbered so that the alcohol (OH) group gets the lowest number: 2, not 4.]
-
-    The program knows how to choose the parent chain or ring: by the senior principal group (acid > ester > acyl halide > amide > nitrile > aldehyde > ketone > alcohol > thiol > amine), a ring before a chain, then the longest chain with the most multiple bonds and substituents.
-
-    It gives the lowest locants to ring heteroatoms, the principal group, multiple bonds (double before triple) and substituents, and finally goes by alphabetical order. Only the parent is numbered, as in a name.
+    #tabulka([Over an atom], (
+      (kl[C N O S P F H I], [changes the element]),
+      ([#kl[L] #kl[B]], [Cl, Br]),
+      ([#kl[+] #kl[−]], [charge]),
+      ([#kl[Q] #kl[Shift+Q]], [charge +1, −1 (again: +2, −2…)]),
+      ([#kl[.] #kl[Shift+G]], [unpaired electron (again: two side by side, then none)]),
+      ([#kl[:] #kl[G]], [lone pairs on/off]),
+      (kl[Del], [deletes it]),
+    ))
+    #tabulka([Over a bond], (
+      ([#kl[1] #kl[2] #kl[3]], [single, double, triple]),
+      ([#kl[1] again], [wedge, hashed wedge, both from the other end, plain]),
+      (kl[Shift+1], [the same, backwards]),
+      (kl[W], [wedge, hashed wedge, both from the other end (#kl[Shift+W]: backwards)]),
+      (kl[Shift+2], [in a ring: its other Kekulé structure]),
+      (kl[V], [flip the smaller side over it (#kl[Shift+V]: the larger)]),
+      (kl[D], [dative bond, again hydrogen bond, again partial bond]),
+      (kl[Del], [deletes the bond]),
+    ))
+    #tabulka([With a selection (pointer over it or over empty space)], (
+      ([#kl[+] #kl[−] #kl[Q] #kl[Shift+Q]], [the charge of every selected atom]),
+      ([#kl[1] #kl[2] #kl[3]], [every selected bond single, double, triple]),
+      ([#kl[:] #kl[G]], [the selected atoms' lone pairs on/off]),
+    ))
+    #tabulka([In Turn in 3D], (
+      ([Arrow keys], [turn it (Shift: in the plane of the page)]),
+      (kl[S], [stick model, and back]),
+      (kl[D], [in the stick model: ball and stick, sticks, space-filling]),
+      (kl[G], [in the stick model: labels drawn out or as balls]),
+      (kl[H], [in the stick model: hydrogens all, small, none in turn]),
+      ([#kl[Space] #kl[Enter]], [#ui[Use this view]; in the stick model #ui[Put on canvas]]),
+      (kl[Esc], [close the window]),
+    ))
+    #tabulka([Writing text], (
+      ([#kl[Enter] #kl[Esc]], [finish]),
+      (kl[Shift+Enter], [new line]),
+      ([#kl[Ctrl+,] #kl[Ctrl+.]], [subscript, superscript]),
+      ([#kl[Ctrl+B] #kl[Ctrl+I]], [bold, italic]),
+    ))
   ],
-  obr("img/cislovani.png"),
-)
-
-== Your own numbers
-
-Fused, bridged and spiro rings (naphthalene, steroids) have numberings of their own that the program does not work out. For them, and for assigning NMR signals, use the atom number tool #ik("atomNumber"), a variant of the text tool. Click atoms in the order you want them numbered; clicking again removes a number.
-
-To change one atom's number, use the panel's #ui[Number] field. #ui[Remove own numbers] deletes them all. Numbers are kept in olomol's files, links and pictures.
-
-== The Info card <info>
-
-#grid(columns: (1fr, 6.6cm), gutter: 14pt,
   [
-    Select a molecule and click #ui[Info] next to the formula in the panel. A card opens beside the panel with the numbers a lab report or experimental section needs:
-
-    - #ui[Molar mass] and #ui[Exact mass],
-    - ions for HRMS: \[M+H\]#super[+], \[M+Na\]#super[+] and \[M−H\]#super[−] (for an ion, \[M\]#super[+]),
-    - #ui[Anal. calcd] for C, H, N and S,
-    - SMILES, InChI and InChIKey.
-
-    *Click a row to copy it.* You get only the formula, ion and number, with no words, so it fits a report in any language: for example `C9H8O4 [M+H]+ 181.0495` or `C9H8O4: C 60.00, H 4.48`. Then paste it into your text.
-
-    Everything on the card is computed on your computer. The card closes when you select another molecule or click the empty canvas.
+    #tabulka([Tools (pointer over empty space)], (
+      (kl[Space], [#ik("select") select (again: box or lasso)]), (kl[E], [#ik("erase") eraser (over something: delete it)]),
+      (kl[V], [#ik("flipBond") flip over a bond]),
+      (kl[N], [draw with nitrogen (likewise O, S, P, F, H, I, L = Cl, B = Br; C: carbon again)]),
+      (kl[1], [#ik("single") single bond (again: wedge, again: hashed wedge)]),
+      (kl[2], [#ik("double") double bond]), (kl[3], [#ik("triple") triple bond]),
+      (kl[Z], [#ik("chain") chain (zigzag; after #kl[N], #kl[O]…: of that element)]),
+      (kl[W], [#ik("wedge") wedge (again: hashed wedge)]),
+      (kl[R], [#ik("benzene") benzene (again: the next ring, 3- to 8-membered)]), (kl[5], [5-membered ring]), (kl[6], [6-membered ring]),
+      ([#kl[+] #kl[Q]], [#ik("plusCharge") positive charge]), ([#kl[−] #kl[Shift+Q]], [#ik("minusCharge") negative charge]),
+      ([#kl[.] #kl[Shift+G]], [#ik("radical") unpaired electron]), ([#kl[:] #kl[G]], [#ik("pairs") lone pairs]),
+      (kl[A], [#ik("curve") curved arrow (electron pair)]),
+      (kl[Shift+A], [#ik("fishhook") fishhook (one electron)]),
+      (kl[Shift+T], [#ui[Templates]]),
+      (kl[Shift+F], [the projection tools (@fischer)]),
+      (kl[Shift+R], [#ui[Redraw] (then #kl[1]–#kl[9]: that drawing)]),
+      (kl[Shift+3], [#ui[Turn in 3D]]),
+      (kl[X], [#ik("rxn") reaction arrow (again: the next kind, then the plus sign; #kl[Shift+X] back)]), (kl[T], [#ik("text") text]), (kl[K], [#ik("bracket") brackets]),
+      (kl[D], [#ik("dative") dative bond, again hydrogen bond, again partial bond]),
+    ))
+    #tip(nadpis: "Other keyboard layouts")[Digits work by the key's position, in the top row of e.g. a Czech keyboard too. #kl[+] over an atom raises its charge there as well; choose the positive charge tool with #kl[+] on the number pad.]
   ],
-  obr("img/info.png"),
 )
-
-== Finding a compound on PubChem <pubchem>
-
-#ui[PubChem page] on the Info card opens the compound's page on PubChem. It is the only thing on the card that sends anything out: the molecule's InChIKey, by which PubChem finds the compound, and its SMILES too if PubChem has no exact match.
-
-What you draw is not always exactly what PubChem has. You may have left a stereocentre undefined, or drawn an isotope. Then, instead of guessing, olomol shows a page of cards with PubChem's picture, name and number for each candidate. Click a card to go to that compound. The heading says how they differ:
-
-- #ui[Your drawing leaves stereochemistry open]: PubChem has it just as you drew it (the first card, marked #ui[as drawn]), and the others define more of it, in agreement with what you drew. One of those is often what you meant.
-- #ui[Not with exactly this stereochemistry]: nothing matches exactly, but these agree with the stereocentres you did draw.
-- #ui[This stereoisomer isn't on PubChem]: these have the same atoms and bonds, with other stereochemistry.
-- #ui[Not with exactly these isotopes]: these have the same atoms and bonds, with other isotopes or none.
-
-#obr("img/pubchem-karty.png", sirka: 72%, popis: [Alanine drawn without stereochemistry: PubChem has DL-alanine, and also L- and D-alanine])
-
-If PubChem has nothing at all, the page says so and offers #ui[Search PubChem].
-
-= Colours and highlighting <barvy>
-
-== Colour
-
-*Colour* changes lines and letters. Select atoms, bonds, arrows or text and click a colour under #ui[Colour] in the panel; the crossed-out circle is #ui[Default colour]. Or use the tool #ik("barva") at the bottom left, with ten colours among its variants, and click or box what you want to colour.
-
-The rainbow circle after the colours (#ui[More colours, or a colour code]) opens a larger choice: a row #ui[Used last], a grid #ui[Colours] and a field for a colour code (`#cc0055`, `#c05`, `rgb(204, 0, 85)` or a name like `teal`; #kl[Enter] uses it). The circle next to the field opens the system's colour picker. The program remembers the colours you use and offers them among the tool's and panel's colours too.
-
-When #ui[Atom colours] in #ui[Settings] is set to #ui[Black], the elements are drawn in black but your own colours stay, so red arrows on black structures stay red.
-
-== Highlighting and filled rings
-
-#grid(columns: (1fr, 6.8cm), gutter: 14pt,
-  [
-    *Highlighting* is a soft coloured background behind atoms and bonds, as RDKit draws it. It marks a group, a reaction centre or the common part of several molecules.
-
-    Use the highlighter #ik("zvyraznovac") at the very bottom left, with eight colours. Click atoms and bonds or box them; a second click takes the highlight off. The panel does the same under #ui[Highlight], and here too the rainbow circle offers more light colours. Below the colours, #ui[Pattern] makes a highlight #ui[hatched], #ui[lines] or #ui[dots], each in its own colour, so that highlights are told apart without colour too: in black and white, or by colour-blind readers.
-
-    *A click inside a ring fills it* with colour. Round written atoms (O, N, CH#sub[2]) a round cut-out remains, so the colour does not cover the letters.
-
-    With the select tool #ik("select"), a click into a filled ring selects the ring, a double click the whole molecule, and dragging moves it. A smaller highlight always lies over a larger one (the orange difference over the blue common part).
-  ],
-  obr("img/zvyrazneni.png", popis: [A filled ring, a highlighted ester and the acid in red]),
-)
-
-A fill goes when you break the ring by deleting a ring atom or bond. Otherwise you can remove it with the highlighter's #ui[No highlight] variant (click inside the ring), with the eraser (click inside the ring), or with #ui[No highlight] in the panel when all the ring's atoms are selected.
-
-== Example: what molecules have in common
-
-#obr("img/katecholaminy.svg", sirka: 72%, ramecek: false, popis: [Catecholamines and related drugs: the common part in blue, salbutamol's main difference in orange, the groups on nitrogen in purple])
-
-L-DOPA, dopamine, noradrenaline and adrenaline are made in the body one from another; isoprenaline and salbutamol are drugs. The common part, a phenol with a C–C–N chain, is *highlighted in blue* and turned the same way in every molecule. Salbutamol, an asthma drug, has its main difference *highlighted in orange*: CH#sub[2]OH in place of one OH, so the enzyme COMT does not break it down and it acts for hours, not minutes. The groups on nitrogen are *painted purple* with the paint tool: the bigger the group, the more the compound acts on β-receptors.
-
-To make a picture like this:
-
-+ Draw the first molecule, copy it (#kl[Ctrl+C], #kl[Ctrl+V]) and edit the copy. The common part stays turned the same way everywhere, which molecules pasted from SMILES would not do.
-+ Select everything, enter 3 #ui[Columns] in #ui[Align] and click #ui[Arrange in a grid].
-+ Select the common part (drag a box, #kl[Shift]+click) and click the blue #ui[Highlight] in the panel. Do the same with orange for the difference.
-+ Colour the groups on nitrogen with the #ik("barva") tool or with #ui[Colour] in the panel.
+#tabulka([Anywhere], (
+  (kl[Esc], [cancel; again: the Select tool; again: nothing selected; again: box or lasso]),
+  ([#kl[Ctrl+Z] #kl[Ctrl+Shift+Z] #kl[Ctrl+Y]], [undo, redo]),
+  ([#kl[Ctrl+C] #kl[Ctrl+X] #kl[Ctrl+V]], [copy, cut, paste (SMILES and molfile too)]),
+  (kl[Ctrl+Shift+C], [copy as picture (PNG), for Word, PowerPoint, Docs]),
+  (kl[Ctrl+A], [everything; with part of a molecule selected: all of it, again: with the molecules curved arrows join it to, again: its reaction row, again: everything]),
+  (kl[Ctrl+D], [a copy of the selection, put down with a click]),
+  ([#kl[Ctrl+G] #kl[Ctrl+Shift+G]], [group the selection, take a group apart (one level)]),
+  ([#kl[Ctrl]+click], [a group (again: the group round it); #kl[Ctrl]+drag moves it, #kl[Ctrl]+drag of a box takes whole groups]),
+  (kl[Del], [delete the selection]),
+  ([Arrow keys], [move the selection (Shift: further)]),
+  ([#kl[Ctrl+S] #kl[Ctrl+O]], [save, open]),
+  (kl[Ctrl+Shift+S], [save as another file]),
+  ([#kl[Ctrl+Tab] #kl[Ctrl+Shift+Tab]], [the next drawing, the one before (in the installed app)]),
+  ([#kl[`] #kl[Shift+`]], [the next drawing, the one before (also in a browser; the key left of #kl[1])]),
+  ([#kl[Shift]+drag], [free, not snapping: molecules, atoms or a text (#kl[Alt]+drag too, where the desktop allows)]),
+  ([#kl[Ctrl]+wheel], [zoom]),
+  ([space+drag], [move the canvas]),
+  (kl[/], [the search bar: a name, SMILES, InChI or what you want to do]),
+  (kl[?], [this overview]),
+))
+#tabulka([In Show], (
+  ([#kl[→] #kl[↓] #kl[Space] #kl[Page Down]], [the next drawing]),
+  ([#kl[←] #kl[↑] #kl[Page Up]], [the one before]),
+  ([#kl[Home] #kl[End]], [the first, the last]),
+  (kl[Esc], [back to drawing]),
+))
 
 = Files, tabs, export and links <soubory>
 
@@ -778,9 +975,9 @@ The way out of olomol depends on what you want to do next:
 
 As in a word processor, a drawing knows its file. In Chrome and Edge, #kl[Ctrl+S] writes it back into that file without asking (the browser asks once per visit whether olomol may), and #kl[Ctrl+Shift+S] (Save as) asks for a new name and folder. A dot on the save button, and on the drawing's tab, means changes that are not in the file yet. A file another program wrote (KET, CDXML, a molfile) is never written over: #kl[Ctrl+S] then asks where to save the drawing as .olom. If the file has changed since olomol read it (in another program or another tab), olomol asks before writing over it. Firefox and Safari can't write into files, so they download them: the first time under a name you give, then again under that name, into the downloads folder.
 
-#ui[Open] #ik("open") (#kl[Ctrl+O]) reads olomol drawings (.olom), KET, molfile, SDF, SMILES, RXN, CDXML and CDX (ChemDraw), CML and XYZ. A picture exported from olomol (SVG or PNG) carries the drawing inside it, so it opens again as the drawing, not as a picture. Once you have opened files, #ui[Open] first lists the *recent files*, and #ui[Open a file from this computer…] below them. Files can also be dropped onto the window, and the installed app (@instalace) opens .olom files from the file manager.
+#ui[Open] #ik("open") (#kl[Ctrl+O]) reads olomol drawings (.olom), KET, molfile, SDF, SMILES, RXN, CDXML and CDX (ChemDraw), CML, XYZ and PDB. A picture exported from olomol (SVG or PNG) carries the drawing inside it, so it opens again as the drawing, not as a picture. Once you have opened files, #ui[Open] first lists the *recent files*, and #ui[Open a file from this computer…] below them. Files can also be dropped onto the window, and the installed app (@instalace) opens .olom files from the file manager.
 
-A drawing (.olom, KET, a reaction, CDXML) opens in a tab of its own (@karty). A file of molecules only (molfile, SDF, SMILES, XYZ) goes into the drawing you have, like a template: click where it should go, or it lands where you dropped it. From ChemDraw, abbreviations (OMe, OTBS, Et) stay labels, the hydrogens written on an atom stay as written, and an attachment point (the squiggle across a bond) becomes an R. A reaction from an RXN file is lined up as #ui[Align reaction scheme] does, its reagents on the arrow. An XYZ file from a quantum chemistry program has no bonds, so the program adds them from the distances between atoms, works out bond orders and stereochemistry, and draws the molecule in 2D.
+A drawing (.olom, KET, a reaction, CDXML) opens in a tab of its own (@karty). A file of molecules only (molfile, SDF, SMILES, XYZ, PDB) goes into the drawing you have, like a template: click where it should go, or it lands where you dropped it. From ChemDraw, abbreviations (OMe, OTBS, Et) stay labels, the hydrogens written on an atom stay as written, and an attachment point (the squiggle across a bond) becomes an R. A reaction from an RXN file is lined up as #ui[Align] → #ui[One row] does, its reagents on the arrow. An XYZ file from a quantum chemistry program has no bonds, so the program adds them from the distances between atoms, works out bond orders and stereochemistry, and draws the molecule in 2D. A PDB file from the Protein Data Bank is read the same way, for small structures only: a peptide, a short strand of DNA or RNA, or a ligand, up to 999 atoms (olomol is no viewer for proteins). Its first model is read, without water; the bond orders come from the hydrogens where the file has them (an NMR structure), otherwise from what each amino acid or nucleotide is.
 
 == Several drawings: tabs <karty>
 
@@ -835,150 +1032,17 @@ SVG is the sharpest in print: Word and PowerPoint insert it (Insert → Pictures
 
 #ui[Export] → #ui[Copy link] makes a link that *holds the whole drawing*, after the \# sign, which the browser does not send to the server. Whoever opens it sees your drawing, and their own comes back with #kl[Ctrl+Z]. Some chat programs cut long links short; if that happens, send the .olom file.
 
-*A link with a structure.* A link can also say which structure to draw, written by hand, in a worksheet or by a chatbot: `olomol.org/#smiles=CCO` draws ethanol, `#name=caffeine` looks the name up in PubChem, and `#inchi=…` and `#cid=2244` work too. `&title=…` names the drawing, and several structures open each in a tab of its own, in order: `#title=Exercise&smiles=C=CC.Br&title=Solution&smiles=CC(Br)C` is an exercise with its solution behind it, ready for #ui[Show]. A reaction SMILES (reactants`>`reagents`>`products) is drawn as a reaction. The installed app has no address bar: paste such a link into the search bar (@nazev). Chatbots learn how to write these links from `olomol.org/llms.txt`.
+*A link with a structure.* A link can also say which structure to draw, written by hand, in a worksheet or by a chatbot: `olomol.org/#smiles=CCO` draws ethanol, `#name=caffeine` reads the name (with OPSIN, else in PubChem), and `#inchi=…` and `#cid=2244` work too. `&title=…` names the drawing, and several structures open each in a tab of its own, in order: `#title=Exercise&smiles=C=CC.Br&title=Solution&smiles=CC(Br)C` is an exercise with its solution behind it, ready for #ui[Show]. A reaction SMILES (reactants`>`reagents`>`products) is drawn as a reaction. The installed app has no address bar: paste such a link into the search bar (@nazev). Chatbots learn how to write these links from `olomol.org/llms.txt`.
 
 == olomol in your own page <vlozeni>
 
-olomol can be put into a web page of your own, a course page, a blog or a practice site, with only the tools you choose: `olomol.org/embed.html?only=curved-arrows#smiles=CC(=O)O.OCC` is an editor with only curved arrows, on acetic acid and ethanol. The address names the parts switched on (`only=`) or off (`off=`), the drawing after the \# as in a link, and `readonly` for a drawing only to look at. Whatever is switched off is refused, however it is asked for. Such an editor has no tabs, files, help or settings, and keeps nothing in the browser.
+olomol can be put into a web page of your own, a course page, a blog or a practice site, with only the tools you choose: `olomol.org/embed.html?only=curved-arrows#smiles=CC(=O)O.OCC` is an editor with only curved arrows, on acetic acid and ethanol. The address names the parts switched on (`only=`) or off (`off=`), the drawing after the \# as in a link, and `readonly` for a drawing only to look at. Whatever is switched off is refused, however it is asked for. Such an editor has no tabs, files or settings, and keeps nothing in the browser; a #ui[?] beside olomol's mark opens the help.
 
 #ui[Export] → #ui[Embed in a page…] writes this for you in three steps. First what the editor can do: #ui[Curved arrows], #ui[Drawing structures], #ui[Everything] or #ui[Only to look at], or the parts one by one in their groups (pointed at, each says what it is); PubChem, under #ui[Outside olomol], is a choice of its own, because what is typed into it goes there. Then what it starts with: #ui[This drawing], #ui[The selection] or #ui[Empty], and the height. Last, copy the code. #ui[Without code] gives an iframe, which goes into any page that takes HTML, a Moodle page too: anyone can draw in it, but the page can't see what was drawn, so it suits a figure to turn and zoom, or practice whose answer is shown elsewhere. #ui[Try it] shows the editor right there, as the code puts it into a page, at its height and with its tools, and follows whatever you change.
 
 #obr("img/vlozeni.png", sirka: 80%, popis: [The address above in a page: only Select, Erase and the curved arrow, and an arrow drawn])
 
-For a page that reads what was drawn, `olomol.org/embed.js` gives an element, `<olomol-editor>`, and calls that return the drawing as data: the curved arrows by the atoms they start and end at, SMILES, InChI, a step written the same way however it is drawn (to compare an answer with the right one), which atoms were clicked. olomol hands over the data; whether an answer is right is the page's to decide. Everything is described in appendix B of the manual on the web, `olomol.org/manual.html#embedding`.
-
-= Settings and keyboard shortcuts <nastaveni>
-
-== The look of the drawing, language and window
-
-#grid(columns: (1fr, 3.2cm, 3.2cm), column-gutter: 12pt, align: horizon,
-  [The look changes most with how *charges*, *lone pairs* and *atom colours* are drawn. On the right is the same glycine in the default look, and with circled charges, lone pairs as bars (Lewis) and black atoms. The style, the charges and the lone pairs belong to the drawing and are kept in its file; the other settings apply to all drawings. All of them show in exported pictures.],
-  figure(image("img/styl-vychozi.svg", width: 100%), caption: text(8pt)[default], supplement: none, numbering: none),
-  figure(image("img/styl-lewis.svg", width: 100%), caption: text(8pt)[#text(font: "Noto Sans Math")[⊕ ⊖], bars, black], supplement: none, numbering: none),
-)
-
-#grid(columns: (1fr, 5.2cm), gutter: 14pt,
-  [
-    #ui[Settings] (#ik("settings") at the top right):
-
-    *Drawing*
-    - #ui[Style] of this drawing: #ui[Screen], #ui[ACS] (ChemDraw's ACS Document 1996: bonds 14.4 pt, lines 0.6 pt, Arial 10 pt), #ui[RSC] (12.2 pt, 0.5 pt, Arial 7 pt), #ui[Slides] (thicker, for a projector) or #ui[Custom…] (below). Pictures and PDFs come out at the style's size.
-      - #ui[Charges]: #ui("+ −"), or circled #text(font: "Noto Sans Math")[⊕ ⊖].
-      - #ui[Lone pairs]: #ui[Dots ··], or #ui[Bars (Lewis)].
-      - #ui[Use for new drawings] (shown when this drawing's style differs): new drawings, and files that say no style, start in it.
-    - #ui[Atom colours]: #ui[By element], or #ui[Black] (your own colours stay).
-    - #ui[Carbons]: CH#sub[3], #ui[Plain line], or #ui[All C] for new drawings.
-    - #ui[Aromatic]: #ui[Circle], or #ui[Dashed] (the circle dashed).
-    - #ui[Coordination]: #ui[→] (an arrow from the donor), or #ui[Line] (plain lines, as complexes are often drawn); with depth they are wedges either way.
-    - #ui[Links]: #ui[hidden], or #ui[shown] (the invisible links of #ui[One compound], on screen only).
-    - #ui[New arrows]: the colour of new curved arrows.
-
-    *Window*
-    - #ui[Language]: flag buttons EN, CS, DE. Without a choice the browser's language is used, or English if the program does not have it. The page reloads, and the drawing with its zoom and position stays. Templates can be searched in English or Czech; PubChem knows English names only. The end of the address, `?lang=en`, `?lang=cs` or `?lang=de`, chooses the language too.
-    - #ui[Theme]: #ui[Auto] (as the system), #ui[Light], or #ui[Dark].
-    - #ui[Animations]: #ui[On] or #ui[Off], short animations such as the ring flip. Until you choose, they follow the system: off when it asks for less motion.
-    - #ui[Debug]: debug mode shows how the program decided (layout methods, label boxes, arrow candidates). It is meant for developers, but when you report a drawing problem, a screenshot with it on can help.
-  ],
-  obr("img/nastaveni.png"),
-)
-
-#grid(columns: (1fr, 8.4cm), gutter: 14pt, align: horizon,
-  [*A style of your own.* #ui[Custom…] opens the #ui[Drawing style] window for the sizes a journal or your group asks for, in points: #ui[Bond length], #ui[Lines], #ui[Bold bonds, wedges], #ui[Hash spacing], #ui[Margin round labels], #ui[Labels and texts] and the #ui[Font], sans (Arial) or serif (Times). #ui[Start from] fills in ACS 1996 or RSC to change from. A molecule beside them is drawn at true size as you type; #ui[Use] gives the drawing that style. The example #ui[A journal's look: ACS, RSC or a style of your own] in Help shows one drawing in each.],
-  obr("img/styl-vlastni.png"),
-)
-
-== Keyboard shortcuts <klavesy>
-
-The #kl[?] key or #ui[Keyboard shortcuts] in Help (@pomoc) shows them too. Letters and digits do different things depending on what is under the pointer: an atom, a bond, or empty space.
-
-#let tabulka(nadpis, radky) = block(below: 1em, breakable: false)[
-  #text(weight: "bold", fill: akcent, nadpis)
-  #v(-0.3em)
-  #set par(justify: false)
-  #table(columns: (auto, 1fr), stroke: none, inset: (x: 4pt, y: 3pt),
-    ..radky.flatten())
-]
-
-#grid(columns: (1fr, 1fr), column-gutter: 16pt,
-  [
-    #tabulka([Over an atom], (
-      (kl[C N O S P F H I], [changes the element]),
-      ([#kl[L] #kl[B]], [Cl, Br]),
-      ([#kl[+] #kl[−]], [charge]),
-      (kl[.], [unpaired electron (again: two side by side, then none)]),
-      (kl[:], [lone pairs on/off]),
-      (kl[Del], [deletes it]),
-    ))
-    #tabulka([Over a bond], (
-      ([#kl[1] #kl[2] #kl[3]], [single, double, triple]),
-      ([#kl[1] again], [wedge, hashed wedge, both from the other end, plain]),
-      (kl[Shift+1], [the same, backwards]),
-      (kl[D], [dative bond, again hydrogen bond, again partial bond]),
-      (kl[Del], [deletes the bond]),
-    ))
-    #tabulka([With a selection (pointer over it or over empty space)], (
-      ([#kl[+] #kl[−]], [the charge of every selected atom]),
-      ([#kl[1] #kl[2] #kl[3]], [every selected bond single, double, triple]),
-      (kl[:], [the selected atoms' lone pairs on/off]),
-    ))
-    #tabulka([In Turn in 3D], (
-      ([Arrow keys], [turn it (Shift: in the plane of the page)]),
-      (kl[S], [stick model, and back]),
-      (kl[G], [in the stick model: draw out groups]),
-      (kl[H], [in the stick model: small hydrogens]),
-      (kl[Enter], [#ui[Use this view]]),
-      (kl[Esc], [close the window]),
-    ))
-    #tabulka([Writing text], (
-      ([#kl[Enter] #kl[Esc]], [finish]),
-      (kl[Shift+Enter], [new line]),
-      ([#kl[Ctrl+,] #kl[Ctrl+.]], [subscript, superscript]),
-      ([#kl[Ctrl+B] #kl[Ctrl+I]], [bold, italic]),
-    ))
-  ],
-  [
-    #tabulka([Tools (pointer over empty space)], (
-      (kl[V], [#ik("select") select]), (kl[E], [#ik("erase") eraser]),
-      (kl[N], [draw with nitrogen (likewise O, S, P, F, H, I, L = Cl, B = Br; C: carbon again)]),
-      (kl[1], [#ik("single") single bond (again: wedge, again: hashed wedge)]),
-      (kl[2], [#ik("double") double bond]), (kl[3], [#ik("triple") triple bond]),
-      (kl[Z], [#ik("chain") chain (zigzag)]),
-      (kl[R], [#ik("benzene") benzene (again: the next ring, 3- to 8-membered)]), (kl[5], [5-membered ring]), (kl[6], [6-membered ring]),
-      (kl[+], [#ik("plusCharge") positive charge]), (kl[−], [#ik("minusCharge") negative charge]),
-      (kl[.], [#ik("radical") unpaired electron]), (kl[:], [#ik("pairs") lone pairs]),
-      (kl[A], [#ik("curve") curved arrow (electron pair)]),
-      (kl[Shift+A], [#ik("fishhook") fishhook (one electron)]),
-      (kl[Shift+T], [#ui[Templates]]),
-      (kl[X], [#ik("rxn") reaction arrow]), (kl[T], [#ik("text") text]), (kl[K], [#ik("bracket") brackets]),
-      (kl[D], [#ik("dative") dative bond, again hydrogen bond, again partial bond]),
-    ))
-    #tip(nadpis: "Other keyboard layouts")[Digits work by the key's position, in the top row of e.g. a Czech keyboard too. #kl[+] over an atom raises its charge there as well; choose the positive charge tool with #kl[+] on the number pad.]
-  ],
-)
-#tabulka([Anywhere], (
-  (kl[Esc], [cancel; again: the Select tool; again: nothing selected; again: box or lasso]),
-  ([#kl[Ctrl+Z] #kl[Ctrl+Shift+Z] #kl[Ctrl+Y]], [undo, redo]),
-  ([#kl[Ctrl+C] #kl[Ctrl+X] #kl[Ctrl+V]], [copy, cut, paste (SMILES and molfile too)]),
-  (kl[Ctrl+Shift+C], [copy as picture (PNG), for Word, PowerPoint, Docs]),
-  (kl[Ctrl+A], [select all]),
-  ([#kl[Ctrl+G] #kl[Ctrl+Shift+G]], [group the selection, take a group apart (one level)]),
-  ([#kl[Ctrl]+click], [a group (again: the group round it); #kl[Ctrl]+drag moves it, #kl[Ctrl]+drag of a box takes whole groups]),
-  (kl[Del], [delete the selection]),
-  ([Arrow keys], [move the selection (Shift: further)]),
-  ([#kl[Ctrl+S] #kl[Ctrl+O]], [save, open]),
-  (kl[Ctrl+Shift+S], [save as another file]),
-  ([#kl[Ctrl+Tab] #kl[Ctrl+Shift+Tab]], [the next drawing, the one before (in the installed app)]),
-  ([#kl[Ctrl]+wheel], [zoom]),
-  ([space+drag], [move the canvas]),
-  (kl[/], [the search bar: a name, SMILES, InChI or what you want to do]),
-  (kl[?], [this overview]),
-))
-#tabulka([In Show], (
-  ([#kl[→] #kl[↓] #kl[Space] #kl[Page Down]], [the next drawing]),
-  ([#kl[←] #kl[↑] #kl[Page Up]], [the one before]),
-  ([#kl[Home] #kl[End]], [the first, the last]),
-  (kl[Esc], [back to drawing]),
-))
+For a page that reads what was drawn, `olomol.org/embed.js` gives an element, `<olomol-editor>`, and calls that return the drawing as data: the curved arrows by the atoms they start and end at, SMILES, InChI, the molecules' IUPAC names, the reaction scheme, a step written the same way however it is drawn (to compare an answer with the right one), which atoms were clicked. olomol hands over the data; whether an answer is right is the page's to decide. Everything is described in appendix B of the manual on the web, `olomol.org/manual.html#embedding`.
 
 = Installing, limitations and reporting problems
 
@@ -986,7 +1050,7 @@ The #kl[?] key or #ui[Keyboard shortcuts] in Help (@pomoc) shows them too. Lette
 
 #grid(columns: (1fr, 3.8cm), gutter: 14pt,
   [
-    After the first visit olomol works *without the internet* too, because the browser keeps all its files. Offline, only the PubChem look-ups do not work.
+    After the first visit olomol works *without the internet* too, because the browser keeps all its files. Offline, only the PubChem look-ups do not work, and names if you have never used them (the namer is downloaded the first time).
 
     *Installed as an app*, it has its own window and an icon on the desktop or in the Start menu, and it opens at once:
 
@@ -1004,11 +1068,13 @@ olomol is a testing version. This is what it cannot do yet, or can do only in pa
 
 - *Firefox on Linux* cannot install the program as an app. Use Chrome or Edge, or work in a browser window.
 - *Drawings of metal complexes and molecules with an expanded octet* made from a 3D model in #ui[Redraw] are experimental: they sometimes look odd or are not offered at all. The XYZ export is only a starting geometry, optimised by a force field.
-- *A name from a structure* is something the program cannot make. The other way round, a structure from a name goes through PubChem, so it needs the internet and English names.
-- *IUPAC numbering* handles the parent chain and simple rings. Fused, bridged and spiro rings must be numbered by hand with the atom number tool #ik("atomNumber").
+- *Names* are made and read in English only. The namer does not cover every molecule yet (radicals, R groups, dative or delocalised bonds, some ring systems); where it has no checked name, there is none.
+- *IUPAC numbering* of fused, bridged and spiro rings and of side chains needs the molecule's name; without one, only the parent chain or a simple ring is numbered, and the rest by hand with the atom number tool #ik("atomNumber").
 - *Lone pairs, curved arrows, brackets, special bonds and colours* are carried only by olomol's own files (.olom), links and pictures, and mostly by KET, not by molfile or SMILES.
 - *3D models on the canvas* are kept as models only in .olom files and links; other formats leave them out (pictures and PDFs show them).
-- *Chairs* give stereochemistry only on their own, not fused or bridged; boats give none. #ui[Ring flip] and #ui[Turn a chair] refuse fused and bridged rings and rings with a double bond.
+- *Chairs* give stereochemistry on their own or with a spiro ring, not fused or bridged; boats give none. #ui[Ring flip] and turning a chair refuse fused and bridged rings, rings with a double bond, and a spiro ring only its mirror image would fit.
+- *Chairs and Haworth projections are drawn only when clear*: a molecule whose groups would cross or crowd its ring may get none, with a message.
+- *PDB files* are read only for small structures (up to 999 atoms): a peptide, a short DNA or RNA strand, a ligand.
 - *Copying pictures to the clipboard* is not allowed by some browsers. The program tells you so; export a PNG instead.
 - *The drawings in the browser* live only in this browser on this computer and do not sync between computers. To carry them over, use .olom files or links.
 - *Saving back into a file* (#kl[Ctrl+S] without asking) works in Chrome and Edge. Firefox and Safari download the file instead (@soubory).
@@ -1033,7 +1099,7 @@ This appendix is for those who want to know what is under the bonnet: computing 
 
 == The big picture
 
-olomol is a *static web page*: HTML, JavaScript and WebAssembly, nothing more. It needs no application server, database or accounts. Any web space with https (a school server, GitHub Pages) is enough, and everything else runs in the user's browser. Its own code is about 33,000 lines of JavaScript.
+olomol is a *static web page*: HTML, JavaScript and WebAssembly, nothing more. It needs no application server, database or accounts. Any web space with https (a school server, GitHub Pages) is enough, and everything else runs in the user's browser. Its own code is about 42,000 lines of JavaScript.
 
 #let vrstva(nazev, popis, barva, sloupce: 1) = grid.cell(colspan: sloupce, fill: barva, inset: (x: 8pt, y: 6pt), {
   text(9pt, weight: "bold", nazev)
@@ -1050,16 +1116,17 @@ olomol is a *static web page*: HTML, JavaScript and WebAssembly, nothing more. I
       vrstva([Arranging · `src/arrange`], [align, space evenly, grid, reaction scheme], akcent.lighten(78%)),
       vrstva([Layout · `src/layout`], [layout methods, ring templates, checking, 3D], akcent.lighten(78%)),
       vrstva([Drawing · `src/model`], [atoms, bonds, reaction and curved arrows, texts, brackets, fills: plain data, the copy for undo is `structuredClone`], akcent-2.lighten(82%), sloupce: 3),
-      vrstva([Chemistry · `src/chem`], [hydrogens and lone pairs, formula and masses, R/S, IUPAC numbering, templates], akcent.lighten(86%)),
+      vrstva([Chemistry · `src/chem`], [hydrogens and lone pairs, formula and masses, R/S, IUPAC names and numbering, templates], akcent.lighten(86%)),
       vrstva([Rendering · `src/render`], [the scene: labels, bonds, electrons, arrow rules; canvas and SVG], akcent.lighten(86%)),
-      vrstva([Files · `src/io`], [.olom, KET, molfile, conversions, links, PubChem], akcent.lighten(86%)),
+      vrstva([Files · `src/io`], [.olom, KET, molfile, XYZ, PDB, conversions, links, PubChem], akcent.lighten(86%)),
       vrstva([RDKit.js, megane-rdkit], [SMILES, InChI, layout, CIP (R/S, E/Z), canonical SMILES; 3D structures (ETKDG, MMFF94s)], rgb("#e8f4ec")),
       vrstva([Indigo (own thread)], [RXN, CDXML, CDX, SDF, CML, Ketcher's layout], rgb("#e8f4ec")),
       vrstva([OpenChemLib], [3D structures where RDKit makes none, the MMFF94s+ force field], rgb("#e8f4ec")),
+      vrstva([Octet Draw's namer, OPSIN (own thread)], [IUPAC names: the namer names a molecule, OPSIN reads the name back to check it and reads the names typed in the search bar], rgb("#e8f4ec"), sloupce: 3),
       vrstva([Browser], [IndexedDB (drawings, earlier versions, recent files) · localStorage (settings) · service worker (offline) · clipboard], rgb("#eef0f4"), sloupce: 3),
     )
   },
-  caption: [The program's layers. The top three rows are its own code (folders in `src/`); the green row are WebAssembly libraries, downloaded only when first needed.],
+  caption: [The program's layers. The top four rows are its own code (folders in `src/`); the green rows are libraries, downloaded only when first needed: RDKit, Indigo and OpenChemLib in WebAssembly, the namer and OPSIN in JavaScript.],
   supplement: [Fig.],
   kind: image,
 )
@@ -1070,11 +1137,11 @@ olomol is a *static web page*: HTML, JavaScript and WebAssembly, nothing more. I
   fill: (_, y) => if calc.odd(y) { akcent-svetly } else { none },
   table.header([*Folder*], [*What is in it*]),
   [`src/model`], [The drawing as data. Coordinates are in bond lengths, the y axis points down as on screen. `graph.js`: molecules (connected parts), smallest rings.],
-  [`src/chem`], [Chemistry computed by its own code: hydrogens and lone pairs (`valence.js`), formula and masses, R/S labels, IUPAC numbering (`numbering.js`), templates, chairs and projections, delocalised groups (COO#super[−], NO#sub[2]).],
+  [`src/chem`], [Chemistry computed by its own code: hydrogens and lone pairs (`valence.js`), formula and masses, R/S labels, IUPAC numbering (`numbering.js`), IUPAC names (`naming.js`: Octet Draw's namer and OPSIN in a thread of their own, from `src/vendor`), templates, chairs and projections, delocalised groups (COO#super[−], NO#sub[2]).],
   [`src/render`], [After every change the *scene* is computed once: where labels go, how bonds look, where lone pairs sit and which way curved arrows run. The canvas, the SVG export and finding what is under the pointer all use it. The pictures in this manual are exports of that same scene.],
   [`src/editor`], [The editor and tools: selection, dragging, bonds, rings, templates, history (200 steps), keys.],
   [`src/arrange`, `src/layout`], [Aligning and new layouts: several methods (RDKit, CoordGen, Indigo, RDKit's ring system templates, 3D from RDKit or OpenChemLib, metal complexes by UFF), each drawing of a whole molecule turned onto the 30° grid.],
-  [`src/io`], [Files: olomol's own .olom and KET (reading and writing), molfile V2000/V3000, conversions through RDKit and Indigo, XYZ, the drawing inside pictures, links, PubChem, printing.],
+  [`src/io`], [Files: olomol's own .olom and KET (reading and writing), molfile V2000/V3000, conversions through RDKit and Indigo, XYZ, PDB, the drawing inside pictures, links, PubChem, printing.],
   [`src/ui`], [The screen in React: bars, tabs, panel, menus, dialogs, the search bar, Show, the Info card.],
   [`src/i18n`], [Languages. The key is the English text, `cs.js` and `de.js` are translation tables; a test reports missing texts.],
 )
@@ -1085,6 +1152,7 @@ olomol is a *static web page*: HTML, JavaScript and WebAssembly, nothing more. I
 - *Curved arrows* are not drawn by hand: for each arrow the program makes hundreds of candidate Bézier curves and gives each a "cost". It pays for crossing a label, bond, lone pair, ring interior or another arrow, for a bend that does not suit the arrow's length (short ones bend more, long ones less), for a lopsided arc and, for a new bond, for a head that does not come from the electrons' side. The cheapest wins; #ui[Other way] picks the next one that looks different. Debug mode (#ui[Settings] → #ui[Debug]) shows the candidates with their cost.
 - *A new layout* never changes the molecule: each drawing is turned into a canonical SMILES with stereochemistry and compared with the original. Any that differs is dropped.
 - *IUPAC numbering* follows the IUPAC 2013 recommendations (parent chain or ring, lowest locants, alphabetical order) and stores the reason with the numbers, which the panel shows.
+- *A name* is given only when OPSIN reads it back as the molecule drawn: RDKit's canonical SMILES of the two, with charges, isotopes and stereochemistry, must be the same.
 - *Flipping* swaps wedges and hashed wedges, so the mirror image stays the same molecule; tests check that too.
 
 == Data and files <data-soubory>
@@ -1100,7 +1168,7 @@ olomol is a *static web page*: HTML, JavaScript and WebAssembly, nothing more. I
 #table(columns: (auto, 1fr), stroke: none, inset: (x: 5pt, y: 4pt),
   fill: (_, y) => if calc.odd(y) { akcent-svetly } else { none },
   table.header([*When*], [*What, and where to*]),
-  [Looking up a name or CID], [only the typed text, to PubChem PUG REST (`pubchem.ncbi.nlm.nih.gov`)],
+  [Looking up a name OPSIN can't read, or a CID], [only the typed text, to PubChem PUG REST (`pubchem.ncbi.nlm.nih.gov`)],
   [#ui[PubChem page]], [the molecule's InChIKey (or the typed SMILES or InChI), to PubChem; if PubChem has no exact match, its SMILES too],
   [Loading the page], [an ordinary request to the server olomol is on; libraries, fonts and icons are part of the page, nothing is fetched from elsewhere],
   [Anything else], [nothing: no analytics, no cookies, no accounts],
@@ -1126,7 +1194,7 @@ The examples in the manual are real drawings of the program, not redrawn picture
 
 == Licence and credits
 
-olomol is free to use under the MIT License: it may be used, shared and changed, also in other programs, as long as the copyright and licence notice stays with it. The program uses *RDKit* (BSD-3-Clause, including the ring system templates © Schrödinger and its universal force field, UFF, ported to JavaScript), *Indigo* by EPAM Systems (Apache 2.0), *megane-rdkit* (BSD-3-Clause; RDKit's 3D structures as WebAssembly), *OpenChemLib* (BSD-3-Clause) and *React* (MIT). KET is the format of *Ketcher* (EPAM Systems, Apache 2.0); no Ketcher code is in the program. Compound data on request come from *PubChem* (National Library of Medicine, USA). All licence texts are linked from the about page (#ui[About] under the version at the bottom left). The code was written with substantial help from Claude, a model by Anthropic.
+olomol is free to use under the MIT License: it may be used, shared and changed, also in other programs, as long as the copyright and licence notice stays with it. The program uses *RDKit* (BSD-3-Clause, including the ring system templates © Schrödinger and its universal force field, UFF, ported to JavaScript), *Indigo* by EPAM Systems (Apache 2.0), *megane-rdkit* (BSD-3-Clause; RDKit's 3D structures as WebAssembly), *OpenChemLib* (BSD-3-Clause), the IUPAC namer of *Octet Draw* (Apache 2.0, with changes of olomol's), *OPSIN* (MIT, compiled for the browser by Octet Draw) and *React* (MIT). KET is the format of *Ketcher* (EPAM Systems, Apache 2.0); no Ketcher code is in the program. Compound data on request come from *PubChem* (National Library of Medicine, USA). All licence texts are linked from the about page (#ui[About] under the version at the bottom left). The code was written with substantial help from Claude, a model by Anthropic.
 
 === How to cite
 

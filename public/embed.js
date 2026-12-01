@@ -141,6 +141,7 @@
     showMessage(text, options = {}) { return this.call('showMessage', text, options); }
     select(targets) { return this.call('select', targets); }
     readOnly(on = true) { return this.call('readOnly', on); }
+    prepare(what) { return this.call('prepare', what); }
     clear() { return this.call('clear'); }
     fit(drawing) { return drawing === undefined ? this.call('fit') : this.call('fit', drawing); }
     get ready() {

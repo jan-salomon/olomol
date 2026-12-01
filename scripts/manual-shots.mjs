@@ -28,7 +28,7 @@ const args = process.argv.slice(2);
 // arrow keys turn it from the view the window starts with: as in its Haworth projection (ring O at the back right,
 // C1 on the right, CH2OH up), the ring seen from 30° above, so that the N–C bond to the acetyl shows below it
 const STICK_MOLECULE = 'OC[C@H]1O[C@@H](O)[C@H](NC(C)=O)[C@@H](O)[C@@H]1O';
-const STICK_TURNS = [...Array(12).fill('ArrowLeft'), ...Array(3).fill('ArrowUp'), ...Array(15).fill('Shift+ArrowRight')];
+const STICK_TURNS = [...Array(3).fill('ArrowUp'), ...Array(11).fill('ArrowLeft'), ...Array(10).fill('Shift+ArrowRight')];
 const built = args.includes('--built') ? args[args.indexOf('--built') + 1] : null;
 const base = new URL(args.find((a) => a.startsWith('http') && a !== built) ?? 'http://localhost:5173/');
 base.searchParams.set('test', '');
@@ -91,7 +91,7 @@ function aspirin() {
 // bornane as in a textbook, its gem-dimethyl bridge on top and the ester going down
 const BORNYL_SALICYLATE = 'C[C@@]12CC[C@@H](C1(C)C)C[C@@H]2OC(=O)C3=CC=CC=C3O';
 const ASPIRIN = 'CC(=O)Oc1ccccc1C(=O)O';
-const TURNS = [...Array(15).fill('ArrowUp'), ...Array(2).fill('ArrowLeft'), ...Array(20).fill('Shift+ArrowRight')];
+const TURNS = [...Array(21).fill('ArrowUp'), ...Array(1).fill('ArrowLeft'), ...Array(22).fill('Shift+ArrowRight')];
 
 // the calcium complex of EDTA, drawn flat, its six donors on coordination bonds
 function caEdta() {
@@ -124,6 +124,12 @@ const userAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 
 const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, locale: english ? 'en-GB' : 'cs-CZ', colorScheme: 'light', userAgent });
 const page = await context.newPage();
 page.on('pageerror', (error) => console.log('[page error]', error.message));
+// (a tool chosen shows its name and key beside the rail for a moment: never in a picture)
+await context.addInitScript(() => document.addEventListener('DOMContentLoaded', () => {
+  const style = document.createElement('style');
+  style.textContent = '[data-testid=tool-callout] { display: none !important; }';
+  document.head.append(style);
+}));
 await page.goto(base.href);
 await page.waitForFunction(() => window.olomolTest);
 
@@ -687,7 +693,10 @@ async function shots06(wanted = null) {
     await page.mouse.move(5, 450);
     await page.waitForTimeout(600);
     await hints(false);
+    // (the tabs the pictures of tabs left open: not in this one)
+    await state(() => document.querySelector('[data-testid=tabs]')?.style.setProperty('visibility', 'hidden'));
     await shot('model-platno', { x: 100, y: 60, width: 1340, height: WINDOW_HEIGHT - 150 });
+    await state(() => document.querySelector('[data-testid=tabs]')?.style.removeProperty('visibility'));
     await hints(true);
     await page.keyboard.press('Escape');
   }

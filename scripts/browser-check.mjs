@@ -89,13 +89,14 @@ if (jobs > 1 && topics.length > 1 && !args.includes('--worker')) {
     child.stdout.on('data', (chunk) => (out += chunk));
     child.on('close', () => {
       process.stdout.write(out);
-      const [, checks, failures] = out.match(/^TALLY (\d+) (\d+)$/m) ?? [null, 0, 1];
-      resolve({ checks: Number(checks), failures: Number(failures) });
+      const [, checks, failures, cut] = out.match(/^TALLY (\d+) (\d+) (\d+)$/m) ?? [null, 0, 1, 0];
+      resolve({ checks: Number(checks), failures: Number(failures), cut: Number(cut) });
     });
   })));
   const checks = results.reduce((s, r) => s + r.checks, 0);
   const failures = results.reduce((s, r) => s + r.failures, 0);
-  console.log(failures ? `${failures} of ${checks} checks FAILED` : `all ${checks} checks passed`);
+  const cut = results.reduce((s, r) => s + r.cut, 0);
+  console.log((failures ? `${failures} of ${checks} checks FAILED` : `all ${checks} checks passed`) + (cut ? ` (${cut} topic${cut > 1 ? 's' : ''} cut short on a built site: the rest needs the dev server)` : ''));
   process.exit(failures ? 1 : 0);
 }
 
@@ -109,12 +110,20 @@ for (const topic of topics) {
     await harness.open();
     await (await import(new URL(topic, dir))).default();
   } catch (error) {
-    harness.check(false, `${name}: stopped by ${String(error.message ?? error).split('\n')[0]}`);
+    const message = String(error.message ?? error).split('\n')[0];
+    // on a built site, a topic stops at the first check that imports the app's sources: what it checked till
+    // then counts, the rest is for the dev server (npm run check -- --copy)
+    const source = harness.built && message.match(/Failed to fetch dynamically imported module: (\S+)/)?.[1];
+    if (source && harness.fromSources(source)) {
+      harness.log(`cut   ${name}: the rest imports the app's sources (${new URL(source).pathname}), which only the dev server serves`);
+      harness.tally.cut += 1;
+    } else harness.check(false, `${name}: stopped by ${message}`);
   }
   await harness.close(name).catch(() => {});
 }
 await harness.browser.close();
-const { checks, failures } = harness.tally;
-if (args.includes('--worker')) console.log(`TALLY ${checks} ${failures}`);
-else console.log(failures ? `${failures} of ${checks} checks FAILED` : `all ${checks} checks passed`);
+const { checks, failures, cut } = harness.tally;
+const cutShort = (n) => (n ? ` (${n} topic${n > 1 ? 's' : ''} cut short on a built site: the rest needs the dev server)` : '');
+if (args.includes('--worker')) console.log(`TALLY ${checks} ${failures} ${cut}`);
+else console.log((failures ? `${failures} of ${checks} checks FAILED` : `all ${checks} checks passed`) + cutShort(cut));
 process.exit(failures ? 1 : 0);

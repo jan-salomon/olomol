@@ -33,8 +33,8 @@ that show how each part was made.
 
 - **Your drawings stay with you.** olomol is a static website with no
   server behind it: drawings live in your browser and in the files you
-  save. Only a name or a molecule you look up on PubChem yourself is sent
-  there.
+  save. Only a name it can't read itself, or a molecule you look up on
+  PubChem yourself, is sent there.
 - **Works offline.** Once opened, it works without internet, and Chrome or
   Edge can install it as an app.
 - **Plays well with others.** Drawings are saved as `.olom` files, an open
@@ -84,11 +84,19 @@ complex becomes an octahedron:
 **Conformations.** Chairs that know their stereochemistry, from a template
 or drawn by hand. A flat ring or a Haworth projection becomes a chair with
 one click, each group axial or equatorial as its wedge says, and the ring flip
-turns it into the other chair. Newman projections are real molecules, so an E2
+turns it into the other chair. Any molecule becomes its Newman projection
+along the bond you click, its sawhorse projection, or (a ring) its Haworth
+projection; the panel turns the back carbon by any angle and draws one
+projection as another. Newman projections are real molecules, so an E2
 is drawn with curved arrows right in the projection, and Turn in 3D shows the
 real shape as a stick model. A molecule drawn with wedges becomes its Fischer
 projection with a click, any chain a zigzag, and a Fischer projection drawn by
 hand is read as one when you click it; each R/S is kept.
+
+**Reaction schemes.** A long scheme goes into rows (as a snake or left to
+right), a reaction network into circles round each cycle, and one reaction
+can fork into several products. Several structures typed at once
+(`phenol -> OC(=O)c1ccccc1O -> aspirin`) are drawn in a row with their arrows.
 
 **3D models on the canvas.** Put a molecule's ball-and-stick, stick or
 space-filling model beside it in the drawing, turn it from the panel, and
@@ -99,9 +107,13 @@ And besides:
 - **Templates:** rings, functional groups, chairs, Newman, Fischer and
   Haworth projections, amino acids, sugars, complexes, reagents and
   solvents; search by name, or by part (`?ester`).
+- **IUPAC names:** a molecule's name, checked by reading it back, to copy
+  or to put under the molecule, where it stays up to date as you draw.
 - **Structures from names:** type a name, a SMILES or an InChI and place
-  the molecule (names are looked up on PubChem).
-- **Chemistry it knows:** formula and masses, R/S and E/Z, IUPAC numbering,
+  the molecule (systematic names are read in the browser; others, such as
+  aspirin, are looked up on PubChem).
+- **Chemistry it knows:** formula and masses, R/S and E/Z, IUPAC numbering
+  (fused rings and side chains as the name numbers them),
   hydrogens and lone pairs filled in. Every redrawing, flip and 3D view is
   checked by RDKit, so the molecule never changes behind your back, and an
   edit that changes it gets a warning.
@@ -170,7 +182,7 @@ programs that read or write olomol's drawings).
 | Folder | What |
 |---|---|
 | `src/model/` | the drawing as data (`doc.js`: atoms, bonds, arrows, text, curved arrows) and the molecule graph (`graph.js`: molecules, rings) |
-| `src/chem/` | element data, hydrogens and lone pairs (`valence.js`), formula and mass, R/S labels, templates and chairs, Fischer projections and zigzags (`fischer.js`, `chains.js`), delocalized groups (`delocalize.js`) |
+| `src/chem/` | element data, hydrogens and lone pairs (`valence.js`), formula and mass, R/S labels, IUPAC numbering and names (`numbering.js`, `naming.js`), templates and chairs, Fischer projections and zigzags (`fischer.js`, `chains.js`), delocalized groups (`delocalize.js`) |
 | `src/render/` | from the data to a picture: labels, bonds, electrons and curved arrows (`mechanism.js`, the arrow rules), 3D models (`model3d.js`, `sticks.js`), SVG |
 | `src/editor/` | the editor (selection, undo, view), the tools, hit testing, building rings and chains |
 | `src/arrange/` | Align and Align reaction |
@@ -189,14 +201,15 @@ cite it with the version you used. olomol's About window gives the citation,
 to copy as text, BibTeX, RIS or CSL JSON or to save for a reference manager:
 olomol's DOI on Zenodo, of all its versions, and the version's number. On
 GitHub, *Cite this repository* in the sidebar gives it too, from
-[CITATION.cff](CITATION.cff). For version 0.5.0:
+[CITATION.cff](CITATION.cff). For version 0.7.0:
 
 > Salomon, J. (2026). *olomol: drawing chemical structures, reactions and mechanisms*
-> (Version 0.5.0) [Computer software]. Zenodo.
+> (Version 0.7.0) [Computer software]. Zenodo.
 > [https://doi.org/10.5281/zenodo.24104909](https://doi.org/10.5281/zenodo.24104909)
 
 The DOI leads to the newest version; the record lists every archived version,
-each with a DOI of its own (0.5.0: 10.5281/zenodo.24375817).
+each with a DOI of its own (0.5.0: 10.5281/zenodo.24375817; 0.6.0:
+10.5281/zenodo.24432009; 0.7.0: 10.5281/zenodo.24714766).
 
 ## Credits and licence
 

@@ -61,13 +61,17 @@ ChemSketch):
 - **The search bar** (the right end of the bottom bar, or the / key): type a **SMILES or
   InChI** (drawn here, offline, with a picture as you type; a SMILES with a
   mistake is explained, e.g. "Atom 3 (O) has 3 bonds", and a charge
-  written after its atom, N[+], is put right to [N+]) or a **name or PubChem number** (aspirin,
-  CID 2244, looked up on PubChem) and press Enter; then click where it
+  written after its atom, N[+], is put right to [N+]) or a **name** (a systematic one read here by
+  OPSIN and drawn as you type; others, aspirin, looked up on PubChem) or a
+  **PubChem number** (CID 2244) and press Enter; then click where it
   should go. Only what you typed is sent to PubChem, and only names and
   numbers, unless you ask for the **PubChem page** of what you typed (then
   that SMILES or InChI is sent to find it). It also finds elements, templates
   (by name, or `?ester` for those with a part), olomol's own tools and
-  actions by name or by what they do (with their keys), the open drawings and
+  actions by name or by what they do (with their keys). **Several structures
+  at once**, `;` between two side by side and `->` between steps (`phenol ->
+  OC(=O)c1ccccc1O -> aspirin`), are drawn in a row with reaction arrows, each a
+  SMILES, an InChI or a name; one not found is written as text. It also finds the open drawings and
   recent files, and opens an olomol link or its #part pasted in. A SMILES,
   InChI or CID comes first; a word finds what olomol has before PubChem.
 - Charges and **δ+ / δ−** (beside a bare corner where there is room),
@@ -118,6 +122,13 @@ ChemSketch):
   their own, for arrows to and from them (and back: Hide drawn H).
 - **Compound numbers**: a bold text dragged or typed under a molecule goes
   on its anchor (below, above, left or right) and moves with it.
+- **IUPAC names**: **Name** (panel, context menu, search bar) gives a
+  molecule's name from Octet Draw's namer, given only where OPSIN reads it
+  back as the molecule drawn (charges and stereo included); click to copy,
+  or **Put under the molecule**: a caption that follows the molecule as it
+  changes (hidden while it has no name, plain text once typed over). **Name
+  all** names every molecule. All in the browser, in a thread of its own
+  (about 1.5 MB, downloaded the first time).
 - **Atom numbers.** Tick **IUPAC numbering** in the panel and the main
   chain or ring is numbered by the IUPAC rules (2013 recommendations), and
   again after every change: add a Cl to the far end of hexane and C1 moves
@@ -129,9 +140,11 @@ ChemSketch):
   substituents), and lowest locants to ring heteroatoms (pyridine N1), the
   principal group, multiple bonds (a double bond before a triple),
   substituents, and alphabetical order (in the page's language: Czech
-  "chlor" comes after "hydroxy"). Only the parent is numbered, as in the
-  name. Fused, bridged and spiro rings (naphthalene, steroids) have a
-  numbering of their own and are left to the **atom number** tool (with
+  "chlor" comes after "hydroxy"). Once the molecule's name is worked
+  out, fused, bridged and spiro rings get their own numbering (4a, 8a; a
+  steroid's 1 to 17), and the side chains and rings on the parent theirs,
+  from where each joins, primed in the order the name cites them (1′, 1″).
+  Numbers of your own come from the **atom number** tool (with
   Text), which numbers atoms in the order you click them (again: off), for
   NMR assignments and the like; the panel's **Number** field changes one.
   The numbers sit beside the atoms, outside rings, and go into .olom and
@@ -139,10 +152,20 @@ ChemSketch):
 - Reaction arrows (→, ⇌, ↔, ⇒, the multistep arrow, a **crossed** arrow for a reaction that does not go, an
   **equals sign** for the same thing drawn another way), an equilibrium that **lies to one
   side** (the panel's Favours: the other harpoon shorter), the **dipole arrow** (crossed, from δ+ to
-  δ−; it goes with its molecule), "+", text. Text formats formulas for you:
-  H2SO4, AlCl4-, Fe3+, SO42- get their sub- and superscripts; `_{...}` and
-  `^{...}` force them.
-- Select (box, lasso, double click: the whole molecule), move, rotate with
+  δ−; it goes with its molecule), "+" (molecules it joins on its line are
+  one side of the reaction: Align moves them as one, and a "+" put between
+  two molecules lines them up), text; **forked arrows** (one reaction,
+  several products, as a Y: drag from an arrow's start to another product;
+  the fork can be moved by its handle); a selected arrow **bent** along an
+  arc by dragging its middle across it (back onto the line: straight;
+  along it, or with more selected: moved). Text formats formulas for you:
+  H2SO4, AlCl4-, Fe3+, SO42- get their sub- and superscripts when the text is
+  finished (Ctrl+Z: as typed; atom numbers such as C1, SN2 and pH are left
+  alone); `_{...}` and `^{...}` force them.
+- Select (box, lasso, double click: the whole molecule), move (a whole
+  molecule snaps level with another or under one; part of a molecule dragged
+  away snaps where its bonds to the rest would be a bond long at the
+  molecule's angles; Shift, or Alt where the desktop allows: freely), rotate with
   the handle above the selection, erase (click or box), undo and redo
   (Ctrl+Z, Ctrl+Shift+Z), copy and paste (Ctrl+C, Ctrl+V: a see-through
   copy follows the pointer until a click puts it down, as with templates;
@@ -172,11 +195,16 @@ ChemSketch):
   another, for a lecture (→ and ←, Space, Page Up/Down: a clicker; Esc back
   to drawing).
 - **Keys**: over an atom, C N O S P F H I L (Cl) B (Br) change the
-  element, + − the charge, "." the unpaired electrons, ":" the lone pairs;
-  over a bond 1 2 3 (1 again: wedge, then hashed wedge, as in Ketcher);
-  over nothing the same keys choose tools (V select, E erase, A curved
-  arrow, Shift+A fishhook, R benzene…), D over a bond the dative, hydrogen,
-  then partial bond. A
+  element, + − or Q, Shift+Q the charge (again: ±2…), "." or Shift+G the
+  unpaired electrons, ":" or G the lone pairs; over a bond 1 2 3 (1 again:
+  wedge, then hashed wedge, as in Ketcher), W wedge and hashed wedge,
+  Shift+2 a ring's other Kekulé structure, V flip the smaller side over it;
+  over nothing the same keys choose tools (Space select, E erase, V flip
+  over a bond, A curved arrow, Shift+A fishhook, R benzene, X the reaction
+  arrows in turn, then "+"…), D over a bond the dative, hydrogen, then
+  partial bond; Shift+F the projection tools, Shift+R Redraw, Shift+3 Turn
+  in 3D, Ctrl+D a copy to put down, Ctrl+A again and again: the molecule,
+  with its curved-arrow partners, its reaction row, everything. A
   line above the bottom bar says what the current tool does; **?** shows
   all keys. Digits work by key position, also on Czech keyboards.
 
@@ -229,7 +257,7 @@ goes; for curved arrows pair/one electron and "Other way". **Colours** for
 atoms, bonds, arrows and text (ten colours, the ones used last, and more
 from the rainbow: a larger choice or a colour code such as #c05), also with the
 paint tool. **Highlights**, as in RDKit's drawings: soft colour behind
-atoms and bonds to mark a group (panel or highlighter tool), and **filled
+atoms, bonds and texts to mark a group (panel or highlighter tool), and **filled
 rings** (the highlighter clicked inside a ring, also in any colour from its
 rainbow; a round bite keeps the colour off
 written atoms, goes when the ring is broken, and the highlighter's "No
@@ -271,7 +299,9 @@ axial, a Newman projection's dihedral (gauche, eclipsed) as drawn, a diene
 drawn s-cis s-cis, the same
 in Turn in 3D.
 
-**Turn in 3D** (the cube by Redraw): the selected molecule as a 3D model,
+**Turn in 3D** (the cube by Redraw, Shift+3): the selected molecules as a 3D
+model (each built on its own; molecules held by hydrogen bonds, a dimer or a
+base pair, docked along them),
 turned with the mouse or the arrow keys (Shift: in the plane of the page)
 and drawn as seen, the back paler; **Use this view** puts it on the canvas
 with wedges that keep R/S, E/Z and Λ/Δ, and **Clearest view** goes back
@@ -281,17 +311,20 @@ UFF. **Stick model** (S) shows the model itself: balls and sticks with
 their true lengths and angles, every hydrogen, double and triple bonds,
 the drawing's colours and highlights (the highlights lying by depth among
 the balls); groups written as shorthands drawn out in a colour of their
-own with a legend, or with **Draw out groups** off (G) each as one ball
-with its name; **Small hydrogens** (H) draws the hydrogens the model adds
-small and close to their atoms. **Save picture** saves the stick model as
-PNG or SVG. The window remembers G and H until the tab is closed.
+own with a legend, or with **Labels** as balls (G) each as one ball
+with its name; **Hydrogens** (H) all, small (those the model adds small and
+close to their atoms) or none, in turn. **Save picture** saves the stick model as
+PNG or SVG. The window remembers G and H until the tab is closed. How
+much paler the back is: Settings → **Depth cue**, and on or off for one
+molecule in the panel. A molecule drawn from Turn in 3D keeps its 3D shape:
+the panel's three sliders turn the drawing further.
 
 **3D models on the canvas** (**Put on canvas** in Turn in 3D's stick
 model): the model beside its molecule, in its colours and highlights; in the
 panel ball and stick, sticks or space-filling (van der Waals radii),
-hydrogens all, small or none, shorthands drawn out or as balls, the back
-paler or even, size ½ to 2, turned by three sliders (left–right,
-back–forward, in the page) or in Turn in 3D (Apply). When the molecule
+hydrogens all, small or none, shorthands drawn out or as balls, size ½ to
+2, turned by three sliders (left–right, back–forward, in the page) or in
+Turn in 3D (Apply); **Hide the drawing** leaves only the model. When the molecule
 changes (an atom, a charge, a bond, a wedge, the conformation drawn: a chair
 flipped; not a move or a colour), the model stays as built, in a dashed
 frame, and **Update** builds it again, seen from the same side. Selected,
@@ -299,48 +332,81 @@ moved, copied, grouped, aligned, flipped and turned with the rest, in the
 Objects panel, in pictures and PDFs; kept as a model only in .olom files
 and links.
 
-**Align**: line up, space evenly, grid (where the selection was), and **Align reaction
-scheme** (one row, even gaps, horizontal arrows, reagents travel with their
-arrow, compound labels on one line). Molecules joined by a curved arrow
+**Align**: line up, space evenly, grid (where the selection was), and for a
+reaction scheme **Arrange by hand** (as drawn: the molecules dragged, their
+arrows following, snapping level or under one another), **One row** (even
+gaps, horizontal arrows, reagents travel with their arrow, compound labels on
+one line), **In rows** (as many rows as set, broken where they come out most
+evenly wide, as a snake or left to right as text is read) and **Network**
+(each cycle round a circle, its arrows bent along it, a shortcut as a lane
+inside, what goes in or out outside, a network without a cycle as a tree;
+molecules moved, never turned; a cycle turns like a ferris wheel), each
+followed by arranging by hand. Molecules joined by a curved arrow
 move as one. Flip left–right and top–bottom (wedges swap, so the molecule
 stays the same), and **flip over a bond**: select a part, press the button,
 click a bond, and the part turns half a circle about it (with nothing
-selected, the smaller side of the bond), R/S kept, with a see-through
+selected, the smaller side of the bond; V over a bond at once), R/S kept, with a see-through
 preview first; **Make horizontal or vertical** turns a bond's molecule
 so that the bond lies straight. **Ring flip** of a chair (from the
 templates, or drawn by hand and recognised):
 axial ⇄ equatorial, each group staying up or down (cis/trans, R/S, D/L
 kept) and each ring atom where it was, animated through a boat (Settings:
 Animations); with Shift the other chair beside it with ⇌, for handouts;
-fused rings refused; cyclohexane seen along two bonds (Newman) flips the
+fused rings refused; a spiro ring turns along as one piece where one turn
+fits both its bonds, else the flip is refused; cyclohexane seen along two bonds (Newman) flips the
 same way, C3 and C6 changing sides; a flat six-membered ring (a hexagon
 or a Haworth projection) clicked with it becomes a chair, each group axial
 or equatorial by its wedge, always the templates' chair (its left tip
 raised: a sugar ⁴C₁; the ring flip gives the other), a wavy
-bond where a group's side isn't drawn on a stereocentre; cyclohexenes
-refused. **Turn a chair** turns a chair a third of the way round its axis
-(Shift: the other way), each ring atom two corners on with its groups,
+bond where a group's side isn't drawn on a stereocentre; a spiro ring on
+its atom's axial and equatorial places at once, as one piece (read so too);
+cyclohexenes refused. A selected chair's panel turns it a third of the way round its axis
+(either way), each ring atom two corners on with its groups,
 which stay axial or equatorial, up or down: the same conformation, seen
-turned. Ring flip, Turn a chair, **Fischer projection** and **Zigzag** are
-under one projections button in the top bar. **Fischer projection**: a
+turned; or turns it over. **Fischer projection**, **Zigzag**, **Newman
+projection**, **Sawhorse projection**, **Haworth projection** and Ring flip are
+under one projections button in the top bar (Shift+F); each draws the molecule
+anew, every atom keeping its arrows, charges and texts; the Fischer, Newman,
+sawhorse and Haworth tools clicked on their own result draw it flat with
+wedges again, Ring flip flips the chair back. **Fischer projection**: a
 molecule drawn with wedges clicked is drawn as its Fischer projection (the
 IUPAC main chain upright, C1 at the top, each stereocentre a crossing, the
 end groups written CHO, CH2OH, CO2H, CO2Me, CN, CH3); a chain of crossings
 drawn by hand (each a carbon with four single bonds left, right, up and
 down, within 15°) is read as a Fischer projection only when clicked
 (horizontal bonds towards the viewer, vertical ones away), its spine lit
-green when pointed at; clicked again, a drawing again. **Zigzag**: any
+green when pointed at. **Zigzag**: any
 molecule's main chain (a Fischer projection's too) as a zigzag, C1 on the
-left, with the wedges that keep its R/S. Each conversion is checked by
-canonical SMILES and refused with a reason (a stereocentre without a wedge,
-a ring as the main chain, no stereocentre, a double bond in the chain);
-a see-through preview on hover. In the panel: **R/S and E/Z labels** (from RDKit; **Λ and Δ** at an octahedral metal with two or three chelates, by IUPAC's skew lines, kept by Redraw and Turn in 3D) for the selected molecule or for single atoms and bonds; they go into exported pictures, .olom and KET files.
+left, with the wedges that keep its R/S; a ring as a flat ring with wedges. **Newman projection**: a single
+bond clicked, the molecule seen along it, the nearer end in front,
+staggered with the largest groups anti; the panel sets the dihedral (0° to
+300° in steps of 60°) or turns the back carbon by any angle (a slider that
+shows the same dihedral, catching at each step), and shows it from the other side
+(animated); a ring bond in a chair: the ring seen along it and its parallel
+bond. **Sawhorse projection**: the same bond from above and to the side,
+built from a small 3D model, its back paler. **Haworth projection**: a five-
+or six-membered ring (flat with wedges, a chair, or in a Newman projection)
+with its ring O at the back right, each group up or down, a spiro ring
+beside its ring atom (one bond upright); turned one place round or over in
+the panel. A projection's panel draws it as the related one
+(chair ⇄ Haworth, Newman ⇄ sawhorse) or flat with wedges. Each conversion is
+checked by canonical SMILES and refused with a reason (a stereocentre without
+a wedge, a ring as the main chain, no stereocentre, a double bond in the
+chain or next to the bond, a fused ring); a see-through preview on hover.
+**Clean or refuse**: a chair, a Haworth projection and the flat ring made
+from one are drawn only without crossing bonds or atoms on each other that
+the drawing hadn't (src/chem/clean.js); a group in the way is first tried as
+its mirror image (wedges swapped: the same group) or bent where it joins.
+Turning a Haworth projection is not refused (a group turned into the ring
+crosses it however it is drawn).
+Benchmark B7 sends ChEMBL molecules through chains of these conversions. In the panel: **R/S and E/Z labels** (from RDKit; **Λ and Δ** at an octahedral metal with two or three chelates, by IUPAC's skew lines, kept by Redraw and Turn in 3D) for the selected molecule or for single atoms and bonds; they go into exported pictures, .olom and KET files.
 
 **Settings**: the drawing's **style**, Screen, **ACS** (ChemDraw's ACS
 Document 1996: bonds 14.4 pt, lines 0.6 pt, Arial 10 pt), **RSC** (12.2 pt,
 0.5 pt, Arial 7 pt), Slides (thicker, for a projector) or one's own (bond
 length, lines, bold bonds and wedges, hash spacing, the margin round labels,
-label size, sans or serif), with its charges and lone pairs: it belongs to
+label size, sans or serif), with its charges, lone pairs, atom colours,
+carbons, aromatic rings, coordination bonds and depth cue: they belong to
 the drawing and its file, pictures and PDFs come out at its true size, and
 **Use for new drawings** makes it the default; atom colours by element or black; **carbons**: CH₃ written at chain ends,
 plain line ends, or every carbon written (CH₂, CH: for those who don't yet
@@ -356,7 +422,7 @@ red); the **language**; light, dark or automatic theme; animations on or off
 when there is one of these; Settings picks another (the page loads again,
 the drawing stays), and a link with `?lang=cs` opens in that language.
 Template names are translated and can be searched in either language;
-PubChem only knows English names. A language is one file of translations
+names (read or made) are English only. A language is one file of translations
 in `src/i18n/` (English text → its translation); `npm test` lists any text
 that is missing from one. The manuals are in English and Czech; Help in
 German opens the English one.
@@ -375,14 +441,15 @@ the cost of an arrow and what it is made of).
 **embed.html**: olomol with only the parts its address switches on or off
 (`?only=curved-arrows,charges-electrons`, `?off=…`; 17 named parts), the
 drawing from `#d=`, `#smiles=`, `#inchi=`, `#name=` or `#cid=`, `?readonly`,
-`?theme`, `?lang`, `?arrowcolor`; no tabs, files, help or settings, nothing
-kept in the browser. A change that touches a part switched off is refused
+`?theme`, `?lang`, `?arrowcolor`; no tabs, files or settings (a **?**
+beside olomol's mark opens the help), nothing kept in the browser. A change that touches a part switched off is refused
 and said why, whatever made it. **`<olomol-editor>`** (embed.js) wraps it,
 with calls through `postMessage`: `get` the curved arrows by atom ids, the
 canonical form of a step (one string for every drawing of the same step:
 equivalent atoms as drawn in 3D, any ids, any order, any layout), SMILES,
 InChI, InChIKeys, molfile, .olom, SVG, PNG, chairs' and Newman projections'
-conformations, atom classes; `set`, `setParts`, `lock`, `pick`,
+conformations, atom classes, IUPAC names, the reaction scheme as a
+directed graph; `set`, `setParts`, `lock`, `pick`,
 `highlight`, `showMessage`, `readOnly`; events when the student changes the
 drawing. Described in [embed.md](embed.md). **Export → Embed in a page…** writes
 both for the drawing on screen: the tools by preset (curved arrows, drawing
@@ -407,7 +474,10 @@ its own, the height, and a Try it link.
   instead.
 - **Open** (Ctrl+O) reads .olom, KET (also files of the Ketcher-based version:
   their lone pair and arrow pictures become real, anchored ones again),
-  molfiles, SDF, SMILES, RXN, CDXML, CDX (ChemDraw), CML and **XYZ**, and
+  molfiles, SDF, SMILES, RXN, CDXML, CDX (ChemDraw), CML, **XYZ** and
+  **PDB** (small structures: a peptide, a short DNA or RNA strand, a ligand,
+  at most 999 atoms; the first model, no water; bond orders from the
+  hydrogens, or from each standard residue), and
   SVG and PNG pictures exported from olomol (they carry the drawing inside
   them); it lists the **recent files** first; files can be dropped on the
   window, and the installed app opens .olom files from the file manager;
@@ -415,7 +485,7 @@ its own, the height, and a Try it link.
   atom's written hydrogens are kept and an attachment point becomes an R; a
   reaction from an RXN file is lined up, its reagents on the arrow. A drawing (.olom, KET, CDXML, CDX, CML) or a
   reaction opens in a tab of its own; a file of molecules only
-  (molfile, SDF, SMILES, XYZ) goes into the drawing like a template (click
+  (molfile, SDF, SMILES, XYZ, PDB) goes into the drawing like a template (click
   where it should go). Its 3D coordinates come without bonds
   (from a quantum chemistry program): it gets its bonds from the distances,
   bond orders from the valences (with charges where nothing else fits:

@@ -108,6 +108,12 @@ function all(editor, ui, { say, tool, opens, page, zoom }) {
     tool(t('Brackets'), { name: 'bracket' }, { icon: icons.bracket }),
     tool(t('Flip over a bond'), { name: 'flipOver' }, { icon: icons.flipBond }),
     tool(t('Ring flip'), { name: 'ringFlip' }, { icon: icons.ringFlip }),
+    // (the projections button's other tools, by the names its menu gives them)
+    tool(t('Fischer projection'), { name: 'fischer' }, { icon: icons.fischer }),
+    tool(t('Zigzag'), { name: 'zigzag' }, { icon: icons.zigzag }),
+    tool(t('Newman projection'), { name: 'newman' }, { icon: icons.newman }),
+    tool(t('Sawhorse projection'), { name: 'sawhorse' }, { icon: icons.sawhorse }),
+    tool(t('Haworth projection'), { name: 'haworth' }, { icon: icons.haworth }),
     entry(t('Horizontal / vertical'), () => snapPressed(editor), { icon: icons.snap }),
     // files
     entry(t('New drawing'), () => newDrawing(editor), { icon: icons.newDoc }),
@@ -130,7 +136,7 @@ function all(editor, ui, { say, tool, opens, page, zoom }) {
     entry(t('Group'), () => groupSelection(editor), { key: 'Ctrl+G', icon: icons.group }),
     entry(t('Ungroup'), () => ungroupSelection(editor), { key: 'Ctrl+Shift+G', icon: icons.ungroup }),
     opens(t('Redraw'), 'layout', { key: 'Shift+R', icon: icons.layout }),
-    opens(t('Turn in 3D'), 'turn3d', { icon: icons.turn3d }),
+    opens(t('Turn in 3D'), 'turn3d', { key: translate('Shift+3'), icon: icons.turn3d }),
     entry(t('Align reaction scheme'), () => alignReaction(editor), { icon: icons.alignReaction }),
     entry(t('Reaction scheme in rows'), () => snakeReaction(editor, rowWidth(editor)), { icon: icons.snakeReaction }),
     entry(t('Reaction network'), () => arrangeCycle(editor), { icon: icons.cycleReaction }),

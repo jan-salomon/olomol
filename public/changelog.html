@@ -137,8 +137,136 @@
     </div>
   </header>
 
+  <section id="v0.7.0">
+    <h2>0.7.0 <span class="date" data-date="2026-12-01">1 December 2026</span> <span class="newest"><span lang="cs">nejnovější</span><span lang="en">newest</span><span lang="de">neueste</span></span></h2>
+    <img class="band" src="changelog/banner-0.7.0.svg" width="1200" height="200" loading="lazy" alt="β-D-Glucose drawn flat with wedges and turned into its Haworth projection; keys pressed for benzene's other Kekulé structure, Fe to Fe²⁺ and water's lone pairs; ammonium, nitrite and nitrate in a cycle; and serotonin numbered as its IUPAC name numbers it (3a, 7a; 1′, 2′ on its side chain), its name under it">
+    <div lang="cs">
+      <p class="summary">Newmanovy projekce, projekce kozlíku a Haworthovy projekce z kterékoli molekuly, ověřené názvy podle IUPAC, reakční schémata v řádcích a cyklech, rozvětvené šipky a klávesy, které při dalším stisku pokračují.</p>
+      <h3>Nové</h3>
+      <ul>
+        <li><strong>Newmanovy projekce</strong>: nástroj <em>Newmanova projekce</em> nakreslí molekulu podél jednoduché vazby, na kterou kliknete, a panel otáčí zadním uhlíkem o libovolný úhel nebo ji ukáže z druhé strany.</li>
+        <li><strong>Projekce kozlíku</strong>: nástroj <em>Projekce kozlíku</em> nakreslí vazbu, na kterou kliknete, shora a ze strany.</li>
+        <li><strong>Haworthovy projekce</strong>: nástroj <em>Haworthova projekce</em> nakreslí kruh jako Haworthovu projekci a další kliknutí ho nakreslí zase naplocho.</li>
+        <li>Panel projekce z ní udělá jinou (židličku, Haworthovu, Newmanovu, kozlík nebo plochý vzorec s klíny) a R/S zůstane.</li>
+        <li>Židlička unese <strong>spirokruh</strong>: dvě vazby jeho atomu jsou axiální a ekvatoriální a překlopení ho přenese jako celek.</li>
+        <li><strong>Rozvětvené šipky</strong>: tažením z počátku šipky dostane reakce další produkt.</li>
+        <li><em>Zarovnat → Do řádků</em> rozdělí dlouhé schéma do tolika řádků, kolik nastavíte.</li>
+        <li><em>Zarovnat → Síť</em> rozloží každý cyklus na kružnici a co do něj vstupuje nebo z něj vystupuje, postaví vně.</li>
+        <li><em>Zarovnat → Uspořádat ručně</em>: molekuly schématu se táhnou a šipky je následují.</li>
+        <li><em>Otočit ve 3D</em> a 3D modely berou víc molekul najednou a molekuly držené vodíkovými vazbami zůstanou spolu.</li>
+        <li>Zadní část nákresu ze 3D a 3D modelu je bledší (<em>Nastavení → Hloubkové stínování</em>).</li>
+        <li>Nákres z <em>Otočit ve 3D</em> se dá v panelu otáčet dál třemi posuvníky, jako by ho nakreslilo <em>Otočit ve 3D</em>; <em>Skrýt nákres</em> nechá na plátně jen 3D model.</li>
+        <li><strong>Názvy podle IUPAC</strong>: <em>Název</em> (v panelu molekuly nebo v kontextové nabídce) dá název molekuly, ověřený zpětným přečtením, ke zkopírování nebo pod molekulu, kde se při kreslení sám aktualizuje; <em>Pojmenovat vše</em> pojmenuje všechny molekuly.</li>
+        <li><em>Číslování IUPAC</em> čísluje kondenzované, přemostěné a spirocykly i steroidy tak jako jejich názvy, a také postranní řetězce (1′, 1″).</li>
+        <li>Vyhledávací řádek čte anglické systematické názvy přímo v prohlížeči a ukazuje strukturu už při psaní; PubChem se ptá jen na názvy, které nezná, a <kbd>↑</kbd> vrátí dřívější hledání.</li>
+        <li>Molekuly spojené znaménkem <strong>+</strong> jsou jedna strana reakce: zarovnání s nimi pohne jako s celkem a <strong>+</strong> položené mezi dvě molekuly je srovná do řádku.</li>
+        <li>Ve vloženém olomolu otevře <strong>?</strong> vedle jeho značky nápovědu a stránka se může zeptat na názvy molekul a na reakční schéma.</li>
+        <li>Víc struktur napsaných najednou do vyhledávacího řádku (názvy, SMILES nebo InChI, mezi nimi <code>;</code> nebo <code>-&gt;</code>) se nakreslí v řadě.</li>
+        <li><em>Otevřít</em> čte i soubory <strong>PDB</strong> s malými strukturami (peptid, krátký řetězec DNA nebo RNA, ligand).</li>
+        <li>Vzorce v textu se po dopsání zapíšou jako vzorce (z H2SO4 je H₂SO₄).</li>
+        <li>Vybranou reakční šipku jde <strong>ohnout</strong> do oblouku tažením jejího středu napříč.</li>
+        <li>Tažená molekula se <strong>přichytí</strong> do roviny s jinou nebo pod ni a tažená část molekuly tam, kde mají její vazby délku vazby (<kbd>Shift</kbd>: volně).</li>
+      </ul>
+      <h3>Změněno</h3>
+      <ul>
+        <li><kbd>V</kbd> teď překlápí přes vazbu a nástroj výběr je na mezerníku.</li>
+        <li>Klávesa stisknutá znovu pokračuje: <kbd>W</kbd> na šrafovaný klín, <kbd>Q</kbd> na +2, <kbd>X</kbd> na další druh šipky.</li>
+        <li>Nové klávesy: <kbd>Shift</kbd>+<kbd>2</kbd> druhý Kekulého vzorec kruhu, <kbd>G</kbd> volné elektronové páry, <kbd>Shift</kbd>+<kbd>R</kbd> <em>Překreslit</em>, <kbd>Shift</kbd>+<kbd>3</kbd> <em>Otočit ve 3D</em>, <kbd>Ctrl</kbd>+<kbd>D</kbd> kopie k položení.</li>
+        <li><kbd>Ctrl</kbd>+<kbd>A</kbd> stisknuté znovu vybere víc: molekulu, molekuly spojené zahnutými šipkami, řádek schématu, pak vše.</li>
+        <li>Tlačítko projekcí má i Newmanovu projekci, kozlík a Haworthovu projekci a <kbd>Shift</kbd>+<kbd>F</kbd> mezi nimi vybírá; otočení židličky je v jejím panelu.</li>
+        <li><em>Zarovnat reakční schéma</em> je teď <em>Zarovnat → Jeden řádek</em>.</li>
+        <li>Zvýraznění jde i na texty.</li>
+        <li>Panel molekuly ukazuje SMILES pod vzorcem.</li>
+        <li>Barvy atomů, uhlíky, aromatické kruhy, koordinační vazby a hloubkové stínování patří ke kresbě a ukládají se do jejího souboru; <em>Použít pro nové kresby</em> z nich udělá výchozí volbu.</li>
+        <li>Židličky a Haworthovy projekce se kreslí, jen když jsou přehledné: skupinu, která překáží, zkusí program nejdřív zrcadlit nebo ohnout, jinak řekne proč.</li>
+      </ul>
+    </div>
+    <div lang="en">
+      <p class="summary">Newman, sawhorse and Haworth projections from any molecule, checked IUPAC names, reaction schemes in rows and cycles, forked arrows, and keys that step on when pressed again.</p>
+      <h3>Added</h3>
+      <ul>
+        <li><strong>Newman projections</strong>: the <em>Newman projection</em> tool draws a molecule along the single bond you click, and its panel turns the back carbon by any angle or shows it from the other side.</li>
+        <li><strong>Sawhorse projections</strong>: the <em>Sawhorse projection</em> tool draws the bond you click from above and to the side.</li>
+        <li><strong>Haworth projections</strong>: the <em>Haworth projection</em> tool draws a ring as its Haworth projection, and a second click draws it flat again.</li>
+        <li>A projection's panel turns it into another one (chair, Haworth, Newman, sawhorse or flat with wedges), and R/S is kept.</li>
+        <li>Chairs take a <strong>spiro ring</strong>: its atom's two bonds are axial and equatorial, and a ring flip carries it as one piece.</li>
+        <li><strong>Forked arrows</strong>: drag from an arrow's start to give one reaction a second product.</li>
+        <li><em>Align → In rows</em> breaks a long scheme into as many rows as you set.</li>
+        <li><em>Align → Network</em> puts each cycle round a circle, with what enters or leaves it outside.</li>
+        <li><em>Align → Arrange by hand</em>: drag a scheme's molecules and their arrows follow.</li>
+        <li><em>Turn in 3D</em> and 3D models take several molecules at once, and molecules held by hydrogen bonds stay together.</li>
+        <li>The back of a drawing from 3D or of a 3D model is paler (<em>Settings → Depth cue</em>).</li>
+        <li>A drawing from <em>Turn in 3D</em> turns further with three sliders in its panel, as <em>Turn in 3D</em> would draw it; <em>Hide the drawing</em> leaves only the 3D model on the canvas.</li>
+        <li><strong>IUPAC names</strong>: <em>Name</em> (in the molecule's panel or the context menu) gives a molecule's name, checked by reading it back, to copy or to put under the molecule, where it stays up to date as you draw; <em>Name all</em> names every molecule.</li>
+        <li><em>IUPAC numbering</em> numbers fused, bridged and spiro rings and steroids as their names do, and side chains too (1′, 1″).</li>
+        <li>The search bar reads systematic names in your browser and shows the structure as you type; PubChem is asked only for names it doesn't know, and <kbd>↑</kbd> brings back earlier searches.</li>
+        <li>Molecules joined by a <strong>+</strong> are one side of a reaction: aligning moves them as one, and a <strong>+</strong> put between two molecules lines them up.</li>
+        <li>In an embedded olomol, a <strong>?</strong> beside its mark opens the help, and the page can ask for the molecules' names and the reaction scheme.</li>
+        <li>Several structures typed into the search bar at once (names, SMILES or InChI, with <code>;</code> or <code>-&gt;</code> between them) are drawn in a row.</li>
+        <li><em>Open</em> reads <strong>PDB</strong> files of small structures (a peptide, a short DNA or RNA strand, a ligand).</li>
+        <li>Formulas in a text are written as formulas when you finish it (H2SO4 becomes H₂SO₄).</li>
+        <li>A selected reaction arrow can be <strong>bent</strong> along an arc by dragging its middle across it.</li>
+        <li>A molecule dragged <strong>snaps</strong> level with another or under one, and part of a molecule where its bonds are a bond long (<kbd>Shift</kbd>: freely).</li>
+      </ul>
+      <h3>Changed</h3>
+      <ul>
+        <li><kbd>V</kbd> now flips over a bond, and the Select tool is on <kbd>Space</kbd>.</li>
+        <li>A key pressed again steps on: <kbd>W</kbd> to a hashed wedge, <kbd>Q</kbd> to +2, <kbd>X</kbd> to the next kind of arrow.</li>
+        <li>New keys: <kbd>Shift</kbd>+<kbd>2</kbd> the ring's other Kekulé structure, <kbd>G</kbd> lone pairs, <kbd>Shift</kbd>+<kbd>R</kbd> <em>Redraw</em>, <kbd>Shift</kbd>+<kbd>3</kbd> <em>Turn in 3D</em>, <kbd>Ctrl</kbd>+<kbd>D</kbd> a copy to put down.</li>
+        <li><kbd>Ctrl</kbd>+<kbd>A</kbd> pressed again selects more: the molecule, the molecules curved arrows join it to, its reaction row, then everything.</li>
+        <li>The projections button holds Newman, sawhorse and Haworth too, and <kbd>Shift</kbd>+<kbd>F</kbd> chooses among them; turning a chair is in its panel.</li>
+        <li><em>Align reaction scheme</em> is now <em>Align → One row</em>.</li>
+        <li>Highlights mark texts too.</li>
+        <li>The molecule's panel shows its SMILES under the formula.</li>
+        <li>Atom colours, carbons, aromatic rings, coordination bonds and the depth cue belong to the drawing and are kept in its file; <em>Use for new drawings</em> makes them the default.</li>
+        <li>Chairs and Haworth projections are drawn only when they are clear: a group in the way is first tried mirrored or bent, otherwise the program says why.</li>
+      </ul>
+    </div>
+    <div lang="de">
+      <p class="summary">Newman-, Sägebock- und Haworth-Projektionen aus jedem Molekül, geprüfte IUPAC-Namen, Reaktionsschemata in Zeilen und Zyklen, verzweigte Pfeile und Tasten, die bei erneutem Drücken weiterschalten.</p>
+      <h3>Neu</h3>
+      <ul>
+        <li><strong>Newman-Projektionen</strong>: Das Werkzeug <em>Newman-Projektion</em> zeigt ein Molekül mit Blick entlang der angeklickten Einfachbindung; im Panel lässt sich das hintere Kohlenstoffatom um einen beliebigen Winkel drehen oder die Projektion von der anderen Seite zeigen.</li>
+        <li><strong>Sägebock-Projektionen</strong>: Das Werkzeug <em>Sägebock-Projektion</em> zeichnet die angeklickte Bindung schräg von oben gesehen.</li>
+        <li><strong>Haworth-Projektionen</strong>: Das Werkzeug <em>Haworth-Projektion</em> zeichnet einen Ring als Haworth-Projektion; ein zweiter Klick zeichnet ihn wieder flach.</li>
+        <li>Im Panel einer Projektion lässt sie sich in eine andere umwandeln (Sessel, Haworth, Newman, Sägebock oder flach mit Keilen); R/S bleibt dabei erhalten.</li>
+        <li>Sessel können einen <strong>Spiroring</strong> tragen: Von seinen beiden Bindungen am Spiroatom steht eine axial, die andere äquatorial, und bei der Ringinversion klappt er als Ganzes mit.</li>
+        <li><strong>Verzweigte Pfeile</strong>: Wenn Sie vom Anfang eines Pfeils aus ziehen, erhält die Reaktion ein zweites Produkt.</li>
+        <li><em>Ausrichten → In Zeilen</em> teilt ein langes Schema auf so viele Zeilen auf, wie Sie einstellen.</li>
+        <li><em>Ausrichten → Netzwerk</em> ordnet jeden Zyklus auf einem Kreis an; was in den Zyklus eintritt oder ihn verlässt, steht außerhalb.</li>
+        <li><em>Ausrichten → Von Hand anordnen</em>: Die Moleküle eines Schemas lassen sich ziehen, die Pfeile folgen.</li>
+        <li><em>In 3D drehen</em> und 3D-Modelle funktionieren mit mehreren Molekülen zugleich; durch Wasserstoffbrücken verbundene Moleküle bleiben dabei beisammen.</li>
+        <li>Der hintere Teil eines aus 3D gezeichneten Moleküls und eines 3D-Modells erscheint blasser (<em>Einstellungen → Tiefeneffekt</em>).</li>
+        <li>Eine mit <em>In 3D drehen</em> erstellte Zeichnung lässt sich mit drei Schiebereglern in ihrem Panel weiterdrehen und wird so gezeichnet, wie <em>In 3D drehen</em> es tun würde; mit <em>Zeichnung ausblenden</em> bleibt nur das 3D-Modell auf der Zeichenfläche übrig.</li>
+        <li><strong>IUPAC-Namen</strong>: <em>Name</em> (im Panel des Moleküls oder im Kontextmenü) erzeugt den Namen eines Moleküls und prüft ihn durch Zurücklesen in eine Struktur; der Name lässt sich kopieren oder unter das Molekül setzen, wo er beim Weiterzeichnen aktuell bleibt. <em>Alle benennen</em> benennt alle Moleküle.</li>
+        <li><em>IUPAC-Nummerierung</em> nummeriert anellierte, verbrückte und Spiro-Ringsysteme sowie Steroide so wie in ihren Namen, auch die Seitenketten (1′, 1″).</li>
+        <li>Die Suchleiste erkennt englische systematische Namen direkt im Browser und zeigt die Struktur schon beim Tippen; PubChem wird nur bei Namen abgefragt, die sie nicht selbst erkennt, und <kbd>↑</kbd> holt frühere Suchen zurück.</li>
+        <li>Durch ein <strong>+</strong> verbundene Moleküle bilden eine Seite der Reaktion: Ausrichten verschiebt sie gemeinsam, und ein zwischen zwei Moleküle gesetztes <strong>+</strong> richtet sie auf einer Linie aus.</li>
+        <li>In einem eingebetteten olomol öffnet ein <strong>?</strong> neben dem Schriftzug olomol die Hilfe, und die Seite kann die Namen der Moleküle und das Reaktionsschema abfragen.</li>
+        <li>Mehrere auf einmal in die Suchleiste eingegebene Strukturen (Namen, SMILES oder InChI, getrennt durch <code>;</code> oder <code>-&gt;</code>) werden in einer Zeile gezeichnet.</li>
+        <li><em>Öffnen</em> liest auch <strong>PDB</strong>-Dateien kleiner Strukturen, etwa von Peptiden, kurzen DNA- oder RNA-Strängen oder Liganden.</li>
+        <li>Formeln in einem Text werden nach Abschluss der Eingabe richtig gesetzt (aus H2SO4 wird H₂SO₄).</li>
+        <li>Ein ausgewählter Reaktionspfeil lässt sich zu einem Bogen <strong>biegen</strong>, indem Sie seine Mitte seitlich ziehen.</li>
+        <li>Ein gezogenes Molekül <strong>rastet</strong> auf gleicher Höhe neben oder unter einem anderen <strong>ein</strong>; ein gezogener Molekülteil rastet dort ein, wo seine Bindungen die übliche Länge haben (mit <kbd>Umschalt</kbd> frei).</li>
+      </ul>
+      <h3>Geändert</h3>
+      <ul>
+        <li><kbd>V</kbd> klappt jetzt einen Teil des Moleküls um eine Bindung; das Auswahlwerkzeug liegt auf der <kbd>Leertaste</kbd>.</li>
+        <li>Eine erneut gedrückte Taste schaltet weiter: <kbd>W</kbd> zum schraffierten Keil, <kbd>Q</kbd> zu +2, <kbd>X</kbd> zur nächsten Pfeilart.</li>
+        <li>Neue Tastenkürzel: <kbd>Umschalt</kbd>+<kbd>2</kbd> die andere Kekulé-Struktur des Rings, <kbd>G</kbd> freie Elektronenpaare, <kbd>Umschalt</kbd>+<kbd>R</kbd> <em>Neu zeichnen</em>, <kbd>Umschalt</kbd>+<kbd>3</kbd> <em>In 3D drehen</em>, <kbd>Strg</kbd>+<kbd>D</kbd> eine Kopie zum Ablegen.</li>
+        <li><kbd>Strg</kbd>+<kbd>A</kbd> wählt bei jedem weiteren Drücken mehr aus: das Molekül, die durch gebogene Pfeile mit ihm verbundenen Moleküle, seine Zeile im Schema, dann alles.</li>
+        <li>Die Schaltfläche für Projektionen enthält auch Newman, Sägebock und Haworth, <kbd>Umschalt</kbd>+<kbd>F</kbd> wechselt zwischen ihnen; das Drehen eines Sessels findet sich jetzt in seinem Panel.</li>
+        <li><em>Reaktionsschema ausrichten</em> heißt jetzt <em>Ausrichten → Eine Zeile</em>.</li>
+        <li>Hervorheben funktioniert auch bei Texten.</li>
+        <li>Das Panel eines Moleküls zeigt unter der Formel seinen SMILES-String.</li>
+        <li>Die Einstellungen für Atomfarben, C-Atome, aromatische Ringe, Koordinationsbindungen und den Tiefeneffekt gehören zur Zeichnung und werden in ihrer Datei gespeichert; mit <em>Für neue Zeichnungen verwenden</em> werden sie zum Standard.</li>
+        <li>Sessel und Haworth-Projektionen werden nur gezeichnet, wenn sie übersichtlich bleiben: Eine störende Gruppe wird zunächst gespiegelt oder abgewinkelt; gelingt das nicht, nennt das Programm den Grund.</li>
+      </ul>
+    </div>
+  </section>
+
   <section id="v0.6.0">
-    <h2>0.6.0 <span class="date" data-date="2026-11-23">23 November 2026</span> <span class="newest"><span lang="cs">nejnovější</span><span lang="en">newest</span><span lang="de">neueste</span></span></h2>
+    <h2>0.6.0 <span class="date" data-date="2026-11-23">23 November 2026</span></h2>
     <img class="band" src="changelog/banner-0.6.0.svg" width="1200" height="200" loading="lazy" alt="D-threose as a Fischer projection read by olomol, its chain lit; ibuprofen with its ball-and-stick model beside it; and a web page with olomol embedded, only curved arrows on, the arrows of an SN2 step marked">
     <div lang="cs">
       <p class="summary">3D modely na plátně vedle svých molekul, Fischerovy projekce oběma směry a olomol ve vlastní webové stránce.</p>

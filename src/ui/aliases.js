@@ -50,6 +50,11 @@ export const ALIASES = {
   'atom numbers': ['numbering', 'locant', 'nmr', 'číslování', 'Nummerierung'],
   Brackets: ['polymer', 'repeating unit', 'transition state', 'závorky', 'Klammern'],
   'Flip over a bond': ['mirror', 'reflect', 'zrcadlit', 'spiegeln'],
+  'Fischer projection': ['Fischerova projekce', 'Fischer-Projektion', 'sugar', 'cukr', 'Zucker'],
+  Zigzag: ['zig-zag', 'skeletal', 'flat', 'wedges', 'cik-cak', 'klíny', 'Zickzack', 'Keile'],
+  'Newman projection': ['staggered', 'eclipsed', 'conformation', 'dihedral', 'Newmanova projekce', 'konformace', 'Newman-Projektion', 'Konformation'],
+  'Sawhorse projection': ['kozlík', 'kozlíková projekce', 'Sägebock', 'Sägebock-Projektion'],
+  'Haworth projection': ['sugar', 'pyranose', 'furanose', 'Haworthova projekce', 'cukr', 'Haworth-Projektion', 'Zucker'],
   'Ring flip': ['chair', 'axial', 'equatorial', 'conformation', 'židlička', 'konformace', 'Sessel', 'Konformation'],
   'Horizontal / vertical': ['straighten', 'snap', 'level', 'rovně', 'vodorovně', 'svisle', 'gerade', 'waagerecht', 'senkrecht'],
   // files

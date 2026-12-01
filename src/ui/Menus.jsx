@@ -400,7 +400,7 @@ export function SettingsMenu({ editor, anchor, onClose, theme, setTheme, onCusto
         <span className="name">{t('Lone pairs')}</span>
         <Choice value={editor.drawingStyle().lonePairs ?? 'dots'} options={[['dots', t('Dots ··')], ['bars', t('Bars (Lewis)')]]} onChange={(lonePairs) => editor.setDrawingLook({ lonePairs })} />
       </div>
-      <label className="row sub slider" style={{ padding: '2px 10px' }} title={t('Molecules drawn from 3D (Turn in 3D) and 3D models: how much paler their back is, a depth cue; at the left end, even. A molecule or model can be set even on its own in the panel. For this drawing (kept in its file)')}>
+      <label className="row sub slider" style={{ padding: '2px 10px' }} title={t('Molecules drawn from 3D (Turn in 3D) and 3D models: how much paler their back is, a depth cue; at the left end, even. A molecule can be set even on its own in its panel, its 3D model with it. For this drawing (kept in its file)')}>
         <span className="name">{t('Depth cue')}</span>
         <input type="range" min={0} max={0.9} step={0.05} value={depthOf(editor.drawingStyle().depth)} data-testid="depth-cue"
           onPointerDown={() => editor.checkpoint()} onKeyDown={() => editor.checkpoint()}

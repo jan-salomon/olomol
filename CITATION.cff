@@ -18,8 +18,8 @@ authors:
 contact:
   - name: olomol
     email: contact@olomol.org
-version: 0.6.0
-date-released: "2026-11-23"
+version: 0.7.0
+date-released: "2026-12-01"
 doi: 10.5281/zenodo.24104909
 identifiers:
   - type: doi
@@ -28,6 +28,12 @@ identifiers:
   - type: doi
     value: 10.5281/zenodo.24375817
     description: olomol 0.5.0.
+  - type: doi
+    value: 10.5281/zenodo.24432009
+    description: olomol 0.6.0.
+  - type: doi
+    value: 10.5281/zenodo.24714766
+    description: olomol 0.7.0.
 license: MIT
 url: "https://olomol.org/"
 repository-code: "https://github.com/jan-salomon/olomol"

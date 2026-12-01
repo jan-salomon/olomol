@@ -54,7 +54,7 @@ export async function lookUp(query) {
   const answer = await ask(`${cid ? 'cid' : 'name'}/property/SMILES,Title/JSON`, cid ? { cid } : { name: text });
   const found = answer.data?.PropertyTable?.Properties?.[0];
   if (!found?.SMILES && !found?.IsomericSMILES) {
-    if (notFound(answer)) throw new Error(t('PubChem has no compound “{name}”.', { name: text }));
+    if (notFound(answer)) throw Object.assign(new Error(t('PubChem has no compound “{name}”.', { name: text })), { notFound: true });
     throw new Error(t('PubChem could not answer ({reason}).', { reason: answer.data?.Fault?.Message ?? answer.response.status }));
   }
   return { smiles: found.SMILES ?? found.IsomericSMILES, title: found.Title ?? text, cid: found.CID };

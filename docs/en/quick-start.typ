@@ -50,7 +50,7 @@ Keys over an atom change the element (#kl[N], #kl[O], #kl[S], #kl[L] is Cl…), 
   [
     Type into the search bar at the right of the bottom bar (#kl[/] puts the cursor there): a SMILES, an InChI or a name, such as `aspirin`. A SMILES is drawn as you type. Press #kl[Enter] and click where the molecule should go. It also finds templates and olomol's actions (`ring flip`).
 
-    SMILES and InChI are read on your computer. Names are looked up in the PubChem database (this needs the internet); only the typed text is sent, never your drawing. A SMILES copied from elsewhere can simply be pasted onto the canvas with #kl[Ctrl+V].
+    SMILES, InChI and systematic names are read on your computer. Other names (aspirin) are looked up in the PubChem database (this needs the internet); only the typed text is sent, never your drawing. A SMILES copied from elsewhere can simply be pasted onto the canvas with #kl[Ctrl+V].
   ],
   obr("img/nazev-smiles.png"),
 )
@@ -63,7 +63,8 @@ Keys over an atom change the element (#kl[N], #kl[O], #kl[S], #kl[L] is Cl…), 
     #set list(spacing: 0.45em)
     Double-click a molecule to select it. The panel on the right shows what you can do with it:
 
-    - the *formula* and next to it #ui[Info]: masses, HRMS, elemental analysis, SMILES and InChI to copy,
+    - the *formula* and next to it #ui[Info]: masses, HRMS, elemental analysis, InChI to copy,
+    - #ui[Name]: its IUPAC name, to copy or to put under the molecule, and the SMILES,
     - #ui[Carbons]: CH#sub[3] written, just a #ui[line], or #ui[All C],
     - #ui[IUPAC numbering] numbers the main chain and says why,
     - #ui[Aromatize] draws a circle in aromatic rings, #ui[Kekulé] takes it back,
