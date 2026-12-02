@@ -195,7 +195,12 @@ export async function smilesToMolfile(smiles, options = {}) {
   const { mol } = readSmiles(RDKit, smiles.trim(), { removeHs: !options.keepHs });
   let radicals;
   try {
-    radicals = (JSON.parse(mol.get_json()).molecules[0].atoms ?? []).map((atom) => atom.nRad ?? 0);
+    const { molecules: [m], defaults } = JSON.parse(mol.get_json());
+    const degree = (m.atoms ?? []).map(() => 0);
+    for (const bond of m.bonds ?? []) bond.atoms.forEach((i) => { degree[i] += 1; });
+    // (Ge, Sn, Pb with two bonds and no H: RDKit, which gives them four, counts two unpaired electrons; tin(II)
+    // chloride is a singlet, its pair a lone pair, which shapes it, bent: none)
+    radicals = (m.atoms ?? []).map((atom, i) => (TETRYLENES.has(atom.z ?? defaults.atom.z) && degree[i] === 2 && (atom.nRad ?? 0) === 2 && !(atom.impHs ?? 0) ? -1 : atom.nRad ?? 0));
   } catch {
     radicals = [];
   } finally {
@@ -203,6 +208,7 @@ export async function smilesToMolfile(smiles, options = {}) {
   }
   return withRadicals(await laidOutSmiles(RDKit, smiles, options), radicals);
 }
+const TETRYLENES = new Set([32, 50, 82]); // Ge, Sn, Pb
 
 // A molfile with the unpaired electrons RDKit knows (`radicals`, by atom) written as M  RAD where it left them out
 // (a lone atom: [Cl] came without its electron)
@@ -210,9 +216,23 @@ function withRadicals(molfile, radicals) {
   const lines = molfile.split('\n');
   const n = Number(lines[3]?.slice(0, 3));
   if (!(n > 0) || n !== radicals.length) return molfile;
+  // (-1: a radical RDKit wrote that isn't one, see smilesToMolfile: its entry dropped)
+  const none = new Set(radicals.flatMap((r, i) => (r < 0 ? [i + 1] : [])));
+  if (none.size) {
+    for (let k = 0; k < lines.length; k++) {
+      if (!lines[k].startsWith('M  RAD')) continue;
+      const pairs = lines[k].slice(9).trim().split(/\s+/).map(Number);
+      const kept = [];
+      for (let j = 0; j < pairs.length; j += 2) if (!none.has(pairs[j])) kept.push([pairs[j], pairs[j + 1]]);
+      lines[k] = kept.length ? `M  RAD${String(kept.length).padStart(3)}${kept.map(([i, r]) => `${String(i).padStart(4)}${String(r).padStart(4)}`).join('')}` : null;
+    }
+    lines.splice(0, lines.length, ...lines.filter((l) => l !== null));
+  }
   const written = new Set(lines.filter((l) => l.startsWith('M  RAD')).flatMap((l) => l.slice(9).trim().split(/\s+/).filter((_, k) => k % 2 === 0).map(Number)));
-  const missing = radicals.map((r, i) => [i + 1, r]).filter(([i, r]) => r > 0 && !written.has(i));
-  if (!missing.length) return molfile;
+  // (three or four, a lone [N] or [C], have no code: RDKit writes them with no H, valence 15, and olomol's rule draws
+  // its Lewis symbol from that; RAD 3 would say two)
+  const missing = radicals.map((r, i) => [i + 1, r]).filter(([i, r]) => r > 0 && r <= 2 && !written.has(i));
+  if (!missing.length) return lines.join('\n');
   const end = lines.findIndex((l) => l.startsWith('M  END'));
   const pad = (x, w) => String(x).padStart(w);
   const add = [];

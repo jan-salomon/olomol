@@ -143,7 +143,9 @@ function withStandIns(molecule) {
 }
 
 // Returns buildComplex's result ({ points (bond lengths 1, y up), metal, hydrogens: [[atom, point]], angstrom:
-// [{ el, x, y, z }] (every atom, the molecule's own first, then the hydrogens, in Å: for a file), … }), or
+// [{ el, x, y, z }] (every atom, the molecule's own first, then the hydrogens, in Å), model: { points, hydrogens,
+// unit } (UFF's geometry in the drawing's units, the metal's bonds as UFF has them: the 3D model's, and a file's;
+// `points` are the drawing's, its metal bonds longer), … }), or
 // null to build it the old way.
 // A molfile as OpenChemLib reads it: { mol, ocl: Map the molfile's atom index -> OpenChemLib's }, or null.
 // (OpenChemLib moves hydrogens drawn as atoms to the end of its list, so each atom is read back by a map
@@ -181,7 +183,11 @@ export function optimisedComplex({ OCL, molecule: drawn, m, donors, pieces, cost
   // π system (hueckel.js)
   const bonds = links.filter((l) => l.kind !== 'hbond').map((l) => {
     if (l.kind === 'partial') return { a: l.a, b: l.b, order: 0.5, kekule: 0.5 };
-    if (l.a === m || l.b === m) return { a: l.a, b: l.b, order: 1, kekule: 1 };
+    // (a metal's bonds single for UFF; a main-group centre's as drawn, S=O of sulfate as long as a double bond)
+    if (l.a === m || l.b === m) {
+      const own = given ? Math.min(3, Math.max(1, l.order ?? 1)) : 1;
+      return { a: l.a, b: l.b, order: own, kekule: own };
+    }
     const order = Math.min(3, Math.max(1, l.order ?? 1));
     return { a: l.a, b: l.b, order, kekule: order };
   });
@@ -324,6 +330,9 @@ export function optimisedComplex({ OCL, molecule: drawn, m, donors, pieces, cost
   const points = Array.from({ length: heavy }, (_, i) => times(point(i), scale));
   // the hydrogens UFF placed (for a model shown as it is): each on its atom
   const placedHydrogens = best.field.hydrogensOn.map((on, k) => [on, times(point(heavy + k), scale)]);
+  // (the 3D model and a file as UFF has it, before the drawing's metal bonds are made longer below: in the same
+  // units, `unit` Å each)
+  const model = { points: points.map((p) => [...p]), hydrogens: placedHydrogens.map(([on, p]) => [on, [...p]]), unit: 1 / scale };
   // A metal's bonds drawn 1.8 bond lengths long, as before UFF built complexes (UFF's own are about 1.4 to 1.6, and
   // shorter still seen at a slant: the labels round the metal crowd): each ligand moved out along its bonds to the
   // metal, a chelate made as large as its donors' places need (at most 1.6×), the hydrogens with their atoms. Only
@@ -360,6 +369,6 @@ export function optimisedComplex({ OCL, molecule: drawn, m, donors, pieces, cost
     prefer: { 2: [0, 0], 3: [0, 0], 4: square ? [0, 0] : [0, 15], 5: [12, 15], 6: [25, 15], 7: [12, 15], 8: [12, 15] }[donors.length],
     axial: null,
     pieces: pieces.map(({ atoms, donors: d }) => ({ atoms, donors: d, wraps: d.length > 2 && norm(centroid(d.map((i) => points[i]))) < 0.5 * reach })),
-    polyhedron: shape.name, energy: best.energy, hydrogens: placedHydrogens, angstrom,
+    polyhedron: shape.name, energy: best.energy, hydrogens: placedHydrogens, angstrom, model,
   };
 }

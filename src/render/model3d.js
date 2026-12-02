@@ -18,8 +18,9 @@ const turn = (r, v) => r.map((row) => row[0] * v[0] + row[1] * v[1] + row[2] * v
 const round = (v) => Math.round(v * 1000) / 1000;
 
 // The model kept for the canvas, from the stick model Turn in 3D shows (`sticks`: { elements, bonds, groups, drawn,
-// base: its 3D points as the view starts }): its points round their middle, a bond (the median, hydrogens left out)
-// 1 long, rounded to a thousandth (a file's size).
+// base: its 3D points as the view starts, unit: how many Å one of them is, where known }): its points round their
+// middle, a bond (the median, hydrogens left out) 1 long, rounded to a thousandth (a file's size); `angstrom`: that
+// bond in Å (an XYZ file of the model writes it at its size).
 export function keptModel(sticks) {
   const { elements, bonds, groups = [], drawn, base } = sticks;
   const middle = [0, 1, 2].map((k) => base.reduce((s, p) => s + p[k], 0) / base.length);
@@ -32,6 +33,8 @@ export function keptModel(sticks) {
     bonds: bonds.map(([a, b, order = 1, kind = null]) => [a, b, order, kind]),
     groups: groups.map(({ name, atoms }) => ({ name, atoms: [...atoms] })),
     drawn: Math.min(drawn ?? elements.length, elements.length),
+    // (its unit, the median bond, in Å, where the sticks say theirs: `unit` Å each; for an XYZ file of it)
+    ...(sticks.unit > 0 && { angstrom: Math.round(unit * sticks.unit * 10000) / 10000 }),
   };
 }
 

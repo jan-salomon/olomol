@@ -155,7 +155,7 @@
         <li><em>Zarovnat → Uspořádat ručně</em>: molekuly schématu se táhnou a šipky je následují.</li>
         <li><em>Otočit ve 3D</em> a 3D modely berou víc molekul najednou a molekuly držené vodíkovými vazbami zůstanou spolu.</li>
         <li>Zadní část nákresu ze 3D a 3D modelu je bledší (<em>Nastavení → Hloubkové stínování</em>).</li>
-        <li>Nákres z <em>Otočit ve 3D</em> se dá v panelu otáčet dál třemi posuvníky, jako by ho nakreslilo <em>Otočit ve 3D</em>; <em>Skrýt nákres</em> nechá na plátně jen 3D model.</li>
+        <li>Nákres vytvořený v <em>Otočit ve 3D</em> si drží svůj 3D tvar: <em>Otočit ve 3D…</em> v jeho panelu ho znovu otevře tak, jak je nakreslený, i když jde o komplex kovu nebo přechodový stav; <em>Skrýt nákres</em> nechá na plátně jen 3D model.</li>
         <li><strong>Názvy podle IUPAC</strong>: <em>Název</em> (v panelu molekuly nebo v kontextové nabídce) dá název molekuly, ověřený zpětným přečtením, ke zkopírování nebo pod molekulu, kde se při kreslení sám aktualizuje; <em>Pojmenovat vše</em> pojmenuje všechny molekuly.</li>
         <li><em>Číslování IUPAC</em> čísluje kondenzované, přemostěné a spirocykly i steroidy tak jako jejich názvy, a také postranní řetězce (1′, 1″).</li>
         <li>Vyhledávací řádek čte anglické systematické názvy přímo v prohlížeči a ukazuje strukturu už při psaní; PubChem se ptá jen na názvy, které nezná, a <kbd>↑</kbd> vrátí dřívější hledání.</li>
@@ -166,6 +166,9 @@
         <li>Vzorce v textu se po dopsání zapíšou jako vzorce (z H2SO4 je H₂SO₄).</li>
         <li>Vybranou reakční šipku jde <strong>ohnout</strong> do oblouku tažením jejího středu napříč.</li>
         <li>Tažená molekula se <strong>přichytí</strong> do roviny s jinou nebo pod ni a tažená část molekuly tam, kde mají její vazby délku vazby (<kbd>Shift</kbd>: volně).</li>
+        <li><strong>Nepárové elektrony</strong> vyplývají z počtu elektronů: když počet vodíků snížíte o jeden, zůstane na atomu nepárový elektron (·CH₃, ·NH₂), o dva volný pár karbenu (:CH₂); samotný atom s 0 H se nakreslí jako Lewisův symbol (Na·, ·Ċ̣·, ·Ṇ̈·) a vazba nakreslená k radikálu jeho elektron spotřebuje. Nástroj nepárového elektronu a <kbd>.</kbd> vodík uberou a zase vrátí; v řádku <em>Nepárové</em> v panelu je <em>auto</em>, nebo je tam nastavíte jinak.</li>
+        <li>Každý nástroj projekce po kliknutí na prázdné plátno vloží nejjednodušší příklad: butan v Newmanově projekci, v projekci kozlíku nebo jako cik-cak, propan ve Fischerově projekci, cyklohexan v Haworthově projekci; <em>Překlopení židličky</em> vloží cyklohexanovou židličku.</li>
+        <li>Fluoridy halogenů, které RDKit nepřijme (ClF₃, BrF₅, IF₇, BrF₄⁻), dostanou 3D model i <em>Překreslit</em> podle VSEPR: ClF₃ ve tvaru T, BrF₅ jako čtvercová pyramida. SnCl₂ a PbCl₂ vyjdou lomené a SbCl₃ jako pyramida, se započítaným volným párem; soubor XYZ dá SF₄ jako houpačku, ne jako čtyřstěn. Rozmístění ligandů určují velikosti elektronových domén podle Gillespieho (O v XeOF₄ naproti volnému páru, fenyl v PhICl₂ na noze písmene T) a XeF₆ je deformovaný oktaedr.</li>
       </ul>
       <h3>Změněno</h3>
       <ul>
@@ -179,6 +182,7 @@
         <li>Panel molekuly ukazuje SMILES pod vzorcem.</li>
         <li>Barvy atomů, uhlíky, aromatické kruhy, koordinační vazby a hloubkové stínování patří ke kresbě a ukládají se do jejího souboru; <em>Použít pro nové kresby</em> z nich udělá výchozí volbu.</li>
         <li>Židličky a Haworthovy projekce se kreslí, jen když jsou přehledné: skupinu, která překáží, zkusí program nejdřív zrcadlit nebo ohnout, jinak řekne proč.</li>
+        <li>Soubor XYZ je přesně 3D model, který olomol ukazuje (ten v kresbě, nebo ten, s nímž se otevře <em>Otočit ve 3D</em>): nakreslená konformace, molekuly spojené vodíkovými vazbami zůstanou u sebe; 3D model komplexu kovu i jeho soubor mají vazby kov–ligand takové, jaké je postaví UFF, jen nákres z 3D je kreslí delší.</li>
       </ul>
     </div>
     <div lang="en">
@@ -196,7 +200,7 @@
         <li><em>Align → Arrange by hand</em>: drag a scheme's molecules and their arrows follow.</li>
         <li><em>Turn in 3D</em> and 3D models take several molecules at once, and molecules held by hydrogen bonds stay together.</li>
         <li>The back of a drawing from 3D or of a 3D model is paler (<em>Settings → Depth cue</em>).</li>
-        <li>A drawing from <em>Turn in 3D</em> turns further with three sliders in its panel, as <em>Turn in 3D</em> would draw it; <em>Hide the drawing</em> leaves only the 3D model on the canvas.</li>
+        <li>A drawing from <em>Turn in 3D</em> keeps its 3D shape: <em>Turn in 3D…</em> in its panel opens on it again as drawn, a metal complex or a transition state too; <em>Hide the drawing</em> leaves only the 3D model on the canvas.</li>
         <li><strong>IUPAC names</strong>: <em>Name</em> (in the molecule's panel or the context menu) gives a molecule's name, checked by reading it back, to copy or to put under the molecule, where it stays up to date as you draw; <em>Name all</em> names every molecule.</li>
         <li><em>IUPAC numbering</em> numbers fused, bridged and spiro rings and steroids as their names do, and side chains too (1′, 1″).</li>
         <li>The search bar reads systematic names in your browser and shows the structure as you type; PubChem is asked only for names it doesn't know, and <kbd>↑</kbd> brings back earlier searches.</li>
@@ -207,6 +211,9 @@
         <li>Formulas in a text are written as formulas when you finish it (H2SO4 becomes H₂SO₄).</li>
         <li>A selected reaction arrow can be <strong>bent</strong> along an arc by dragging its middle across it.</li>
         <li>A molecule dragged <strong>snaps</strong> level with another or under one, and part of a molecule where its bonds are a bond long (<kbd>Shift</kbd>: freely).</li>
+        <li><strong>Unpaired electrons</strong> follow from the electron count: an H count set one lower leaves its electron unpaired (·CH₃, ·NH₂), two lower a carbene's pair (:CH₂), a lone atom with H 0 is drawn as its Lewis symbol (Na·, ·Ċ̣·, ·Ṇ̈·), and a bond drawn to a radical uses its electron. The radical tool and <kbd>.</kbd> take one H off and put it back; the panel's <em>Unpaired</em> says <em>auto</em> or sets them another way.</li>
+        <li>A projection tool clicked on the empty canvas puts the smallest example there: butane as a Newman or sawhorse projection or a zigzag, propane as a Fischer projection, cyclohexane as a Haworth projection; Ring flip puts a cyclohexane chair.</li>
+        <li>The halogen fluorides RDKit refuses (ClF₃, BrF₅, IF₇, BrF₄⁻) get their 3D model and <em>Redraw</em>, by VSEPR: ClF₃ T-shaped, BrF₅ a square pyramid. SnCl₂ and PbCl₂ come out bent and SbCl₃ a pyramid, their lone pair counted; an XYZ file gives SF₄ as a seesaw, not a tetrahedron. Which ligand goes where follows Gillespie's domain sizes (XeOF₄'s O opposite the lone pair, PhICl₂'s phenyl on the stem of the T), and XeF₆ is a distorted octahedron.</li>
       </ul>
       <h3>Changed</h3>
       <ul>
@@ -220,6 +227,7 @@
         <li>The molecule's panel shows its SMILES under the formula.</li>
         <li>Atom colours, carbons, aromatic rings, coordination bonds and the depth cue belong to the drawing and are kept in its file; <em>Use for new drawings</em> makes them the default.</li>
         <li>Chairs and Haworth projections are drawn only when they are clear: a group in the way is first tried mirrored or bent, otherwise the program says why.</li>
+        <li>An XYZ file is exactly the 3D model olomol shows (the one in the drawing, or the one <em>Turn in 3D</em> opens on): the conformation drawn, molecules held by hydrogen bonds docked; a metal complex's 3D model and file have its metal–ligand bonds as UFF builds them, only the drawing from 3D draws them longer.</li>
       </ul>
     </div>
     <div lang="de">
@@ -237,7 +245,7 @@
         <li><em>Ausrichten → Von Hand anordnen</em>: Die Moleküle eines Schemas lassen sich ziehen, die Pfeile folgen.</li>
         <li><em>In 3D drehen</em> und 3D-Modelle funktionieren mit mehreren Molekülen zugleich; durch Wasserstoffbrücken verbundene Moleküle bleiben dabei beisammen.</li>
         <li>Der hintere Teil eines aus 3D gezeichneten Moleküls und eines 3D-Modells erscheint blasser (<em>Einstellungen → Tiefeneffekt</em>).</li>
-        <li>Eine mit <em>In 3D drehen</em> erstellte Zeichnung lässt sich mit drei Schiebereglern in ihrem Panel weiterdrehen und wird so gezeichnet, wie <em>In 3D drehen</em> es tun würde; mit <em>Zeichnung ausblenden</em> bleibt nur das 3D-Modell auf der Zeichenfläche übrig.</li>
+        <li>Eine mit <em>In 3D drehen</em> erstellte Zeichnung behält ihre 3D-Form: <em>In 3D drehen…</em> in ihrem Panel öffnet sie wieder so, wie sie gezeichnet ist, auch einen Metallkomplex oder einen Übergangszustand; mit <em>Zeichnung ausblenden</em> bleibt nur das 3D-Modell auf der Zeichenfläche übrig.</li>
         <li><strong>IUPAC-Namen</strong>: <em>Name</em> (im Panel des Moleküls oder im Kontextmenü) erzeugt den Namen eines Moleküls und prüft ihn durch Zurücklesen in eine Struktur; der Name lässt sich kopieren oder unter das Molekül setzen, wo er beim Weiterzeichnen aktuell bleibt. <em>Alle benennen</em> benennt alle Moleküle.</li>
         <li><em>IUPAC-Nummerierung</em> nummeriert anellierte, verbrückte und Spiro-Ringsysteme sowie Steroide so wie in ihren Namen, auch die Seitenketten (1′, 1″).</li>
         <li>Die Suchleiste erkennt englische systematische Namen direkt im Browser und zeigt die Struktur schon beim Tippen; PubChem wird nur bei Namen abgefragt, die sie nicht selbst erkennt, und <kbd>↑</kbd> holt frühere Suchen zurück.</li>
@@ -248,6 +256,9 @@
         <li>Formeln in einem Text werden nach Abschluss der Eingabe richtig gesetzt (aus H2SO4 wird H₂SO₄).</li>
         <li>Ein ausgewählter Reaktionspfeil lässt sich zu einem Bogen <strong>biegen</strong>, indem Sie seine Mitte seitlich ziehen.</li>
         <li>Ein gezogenes Molekül <strong>rastet</strong> auf gleicher Höhe neben oder unter einem anderen <strong>ein</strong>; ein gezogener Molekülteil rastet dort ein, wo seine Bindungen die übliche Länge haben (mit <kbd>Umschalt</kbd> frei).</li>
+        <li><strong>Ungepaarte Elektronen</strong> ergeben sich aus der Elektronenzahl: Wird die H-Zahl um eins verringert, bleibt ein Elektron ungepaart (·CH₃, ·NH₂), bei zwei entsteht das freie Elektronenpaar eines Carbens (:CH₂); ein einzelnes Atom mit 0 H wird als Lewis-Formel gezeichnet (Na·, ·Ċ̣·, ·Ṇ̈·), und eine zu einem Radikal gezeichnete Bindung verbraucht sein Elektron. Das Radikal-Werkzeug und <kbd>.</kbd> nehmen ein H weg und geben es wieder zurück; unter <em>Ungepaart</em> im Panel steht <em>auto</em>, oder Sie stellen sie dort anders ein.</li>
+        <li>Klicken Sie mit einem Projektionswerkzeug auf die leere Zeichenfläche, erscheint dort das einfachste Beispiel: Butan als Newman- oder Sägebock-Projektion oder als Zickzack, Propan als Fischer-Projektion, Cyclohexan als Haworth-Projektion; die <em>Ringinversion</em> setzt Cyclohexan in Sesselform.</li>
+        <li>Für die Halogenfluoride, die RDKit ablehnt (ClF₃, BrF₅, IF₇, BrF₄⁻), gibt es jetzt ein 3D-Modell und <em>Neu zeichnen</em> nach VSEPR: ClF₃ T-förmig, BrF₅ eine quadratische Pyramide. SnCl₂ und PbCl₂ werden gewinkelt und SbCl₃ pyramidal, wobei das freie Elektronenpaar mitzählt; eine XYZ-Datei enthält SF₄ als Wippe, nicht als Tetraeder. Welcher Ligand wohin kommt, folgt Gillespies Domänengrößen (das O von XeOF₄ gegenüber dem freien Elektronenpaar, das Phenyl von PhICl₂ am Fuß des T), und XeF₆ ist ein verzerrtes Oktaeder.</li>
       </ul>
       <h3>Geändert</h3>
       <ul>
@@ -261,6 +272,7 @@
         <li>Das Panel eines Moleküls zeigt unter der Formel seinen SMILES-String.</li>
         <li>Die Einstellungen für Atomfarben, C-Atome, aromatische Ringe, Koordinationsbindungen und den Tiefeneffekt gehören zur Zeichnung und werden in ihrer Datei gespeichert; mit <em>Für neue Zeichnungen verwenden</em> werden sie zum Standard.</li>
         <li>Sessel und Haworth-Projektionen werden nur gezeichnet, wenn sie übersichtlich bleiben: Eine störende Gruppe wird zunächst gespiegelt oder abgewinkelt; gelingt das nicht, nennt das Programm den Grund.</li>
+        <li>Eine XYZ-Datei ist genau das 3D-Modell, das olomol zeigt (das in der Zeichnung oder das, mit dem sich <em>In 3D drehen</em> öffnet): die gezeichnete Konformation, durch Wasserstoffbrücken verbundene Moleküle beieinander; das 3D-Modell eines Metallkomplexes und seine Datei enthalten die Metall–Ligand-Bindungen so, wie UFF sie berechnet, nur die Zeichnung aus 3D zeichnet sie länger.</li>
       </ul>
     </div>
   </section>

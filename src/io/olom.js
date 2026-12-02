@@ -26,7 +26,7 @@ const minorOf = (version) => Number(version.split('.')[1]);
 // (and in the style: its look and its depth cue, 1.2; written only where not the default, so a drawing in the default
 // look is as before; a reaction arrow's bend or branches, 1.2; a molecule drawn from a 3D view (its atoms' depth, depth
 // cue off, an end seen shorter), a sawhorse projection, a 3D model shown alone or with hydrogen bonds, 1.2; a text
-// that is its molecule's name, 1.3)
+// that is its molecule's name, a 3D model's size in Å, 1.3)
 const LOOK_KEYS = Object.keys(LOOK_DEFAULTS);
 const versionFor = (file) => [...Object.entries(SINCE).filter(([key]) => file[key] !== undefined).map(([, version]) => version),
   ...(file.style && typeof file.style === 'object' && [...LOOK_KEYS, 'depthCue'].some((key) => file.style[key] !== undefined) ? ['1.2'] : []),
@@ -34,7 +34,7 @@ const versionFor = (file) => [...Object.entries(SINCE).filter(([key]) => file[ke
   ...((file.atoms ?? []).some((a) => a.depth !== undefined || a.depthCue !== undefined || a.seenLength !== undefined) ? ['1.2'] : []),
   ...((file.bonds ?? []).some((b) => b.sawhorse !== undefined) ? ['1.2'] : []),
   ...((file.models3D ?? []).some((m) => m.hideDrawing || (m.model?.bonds ?? []).some((bond) => bond[3] === 'hbond')) ? ['1.2'] : []),
-  ...((file.texts ?? []).some((x) => x.liveName) ? ['1.3'] : [])]
+  ...((file.texts ?? []).some((x) => x.liveName) || (file.models3D ?? []).some((m) => m.model?.angstrom !== undefined) ? ['1.3'] : [])]
   .reduce((lowest, version) => (minorOf(version) > minorOf(lowest) ? version : lowest), `${MAJOR}.0`);
 const STYLE_NAMES = [...Object.keys(STYLES), 'custom'];
 const APP = `olomol ${typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'dev'}`;
@@ -327,7 +327,7 @@ const OUT = {
         rotation: (m.rotation ?? [[1, 0, 0], [0, 1, 0], [0, 0, 1]]).map((row) => row.map((v) => +v.toFixed(6))),
         // (its molecule's atoms, those in the file: without them it is out of date, its picture as it was)
         ...(m.atoms?.length && m.atoms.every(has) && { atoms: [...m.atoms], signature: m.signature }),
-        ...(m.model && { model: { elements: m.model.elements, points: m.model.points.map((p) => p.map((v) => +v.toFixed(3))), bonds: m.model.bonds, ...(m.model.groups?.length && { groups: m.model.groups }), drawn: m.model.drawn } }),
+        ...(m.model && { model: { elements: m.model.elements, points: m.model.points.map((p) => p.map((v) => +v.toFixed(3))), bonds: m.model.bonds, ...(m.model.groups?.length && { groups: m.model.groups }), drawn: m.model.drawn, ...(m.model.angstrom > 0 && { angstrom: m.model.angstrom }) } }),
         ...(Object.keys(look).length && { look }),
         ...(m.color && { color: m.color }),
         ...(m.hideDrawing && m.atoms?.length && m.atoms.every(has) && { hideDrawing: true }),
@@ -591,7 +591,8 @@ function modelIn(value) {
   const groups = listIn(value.groups).filter((g) => g && typeof g.name === 'string')
     .map((g) => ({ name: g.name, atoms: listIn(g.atoms).filter(atom) })).filter((g) => g.atoms.length);
   const drawn = Number.isInteger(value.drawn) && value.drawn >= 0 ? Math.min(value.drawn, n) : n;
-  return { elements: elements.slice(0, n), points, bonds, groups, drawn };
+  const angstrom = Number(value.angstrom) > 0 && Number(value.angstrom) < 10 ? Number(value.angstrom) : null;
+  return { elements: elements.slice(0, n), points, bonds, groups, drawn, ...(angstrom && { angstrom }) };
 }
 const finiteIn = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 const pointIn = (value, fallback) => (Array.isArray(value) && value.length >= 2 ? [finiteIn(value[0]), finiteIn(value[1])] : fallback);

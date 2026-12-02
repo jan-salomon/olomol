@@ -1361,7 +1361,10 @@ test('Lewis symbols: three or four unpaired electrons each on a side of their ow
     const ket = writeKet(doc);
     const ketcherAtom = JSON.parse(ket)[Object.keys(JSON.parse(ket)).find((k) => k.startsWith('mol'))].atoms[0];
     const { doc: back } = readKet(ket);
-    assert.ok(ketcherAtom.radical <= 3 && [...back.atoms.values()][0].radical === radical, `${el}: KET (${ketcherAtom.radical}, read back ${[...back.atoms.values()][0].radical})`);
+    // (drawn as it was: set by hand, or, where the count gives the same, as the count gives it, as a molfile is read)
+    const { radicalCodeOf } = await import('../src/chem/valence.js');
+    const drawnBack = radicalCodeOf([...back.atoms.values()][0], []);
+    assert.ok(ketcherAtom.radical <= 3 && drawnBack === radical, `${el}: KET (${ketcherAtom.radical}, read back drawn as ${drawnBack})`);
   }
   // a singlet's two electrons stay together, in one place; a triplet carbene's apart
   for (const [radical, places, dots] of [[1, 1, 2], [3, 2, 1]]) {

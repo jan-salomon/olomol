@@ -3,7 +3,9 @@
 import { smallerSide, snapBond, turnOver } from '../../arrange/align.js';
 import { chairTurn, ringFlip, seenEndOn } from '../../chem/ringFlip.js';
 import { ringToChair, ringWedges } from '../../chem/toChair.js';
+import { chairDoc } from '../../chem/chair.js';
 import { getRDKit } from '../../io/rdkit.js';
+import { placeExample } from './stamps.js';
 import { t } from '../../i18n/i18n.js';
 import { addArrow, copyObjects, emptyDoc, forEachPoint, freeIds } from '../../model/doc.js';
 import { buildScene, moleculeBox } from '../../render/scene.js';
@@ -235,6 +237,8 @@ export const ringFlipTool = {
   },
   click(ed, g) {
     const ring = chairUnder(ed, g.start, g.hit);
+    // (on the empty canvas: a cyclohexane chair, to flip)
+    if (!ring && !g.hit) placeExample(ed, { make: () => chairDoc(), said: () => t('A chair, as an example: click it to flip it, or click a flat ring of yours to draw it as a chair.') }, g.start);
     if (!ring) return;
     const flip = flipOrFlat(ed.doc, ring);
     if (flip.error === 'shape' && seenEndOn(ed.doc, ring)) {

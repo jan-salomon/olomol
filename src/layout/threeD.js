@@ -25,9 +25,13 @@ import { layoutProblems, permutations, rmsdAfterRotation } from './geometry.js';
 import { parseMolfile } from './molfile.js';
 import { parseMolfile as readMolfileAtoms } from '../io/molfile.js';
 import { optimisedComplex } from './complex3D.js';
+import { metalType, PARAMS } from './uff.js';
 
 const DEG = Math.PI / 180;
 const NONMETALS = new Set(['H', 'He', 'B', 'C', 'N', 'O', 'F', 'Ne', 'Si', 'P', 'S', 'Cl', 'Ar', 'As', 'Se', 'Br', 'Kr', 'Te', 'I', 'Xe', 'At', 'Rn', '*']);
+// the p block's metals: with a lone pair (tin(II), lead(II), antimony(III), bismuth(III)) shaped by it as a non-metal
+// is (VSEPR: SnCl2 bent, SbCl3 a pyramid), not by the polyhedron of their donors alone (SnCl2 came out linear)
+const P_BLOCK_METALS = new Set(['Al', 'Ga', 'In', 'Tl', 'Ge', 'Sn', 'Pb', 'Sb', 'Bi', 'Po']);
 const SQUARE_PLANAR = new Set(['Pt', 'Pd', 'Au', 'Rh', 'Ir']); // d8: four ligands in a square
 const DEPTH = 0.45; // a bond this steeply (sine of the angle) towards (away from) the viewer: a wedge (hashed wedge)
 const BOND_TO_METAL = 1.8; // metal–ligand bonds, longer than the rest: room for the labels
@@ -67,16 +71,19 @@ const NOBLE = new Set(['He', 'Ne', 'Ar', 'Kr', 'Xe', 'Rn']);
 const NONMETALS_ONLY = (elements) => elements.every((el) => NONMETALS.has(el));
 
 // The atom a main-group molecule is built round, or null: the one atom with
-// more than an octet (bond orders over 4: ClO4⁻, SO4²⁻, POCl3), five or
-// more electron pairs (bonds and lone pairs: PCl5, SF4, I3⁻) or a noble gas
-// with bonds (XeF4). Only with nothing but single atoms on it (OpenChemLib
+// more than an octet (bond orders over 4: ClO4⁻, SO4²⁻, POCl3), five or more
+// electron pairs (bonds and lone pairs: PCl5, SF4, I3⁻), an unpaired electron
+// beyond an octet (the radical ClO2) or a noble gas with bonds (XeF4). Only with nothing but single atoms on it (OpenChemLib
 // does sulfones and the like better), unless `anyLigands` (when OpenChemLib
 // can't: it has no MMFF94 types for P with five bonds).
-function mainGroupCentre({ elements, links, lonePairs = [] }, at, anyLigands) {
+function mainGroupCentre({ elements, links, lonePairs = [], unpaired = [] }, at, anyLigands) {
   const order = (i) => links.filter((l) => !l.kind && (l.a === i || l.b === i)).reduce((sum, l) => sum + l.order, 0);
   const centres = elements.flatMap((el, i) => {
     if (el === 'H' || el === '*' || el === 'C' || at(i).length < 2) return [];
-    return order(i) > 4 || at(i).length + (lonePairs[i] ?? 0) >= 5 || NOBLE.has(el) ? [i] : [];
+    // (an unpaired electron counts only where it makes more than an octet: ClO2's Cl; DMSO, SO2, SOCl2 stay
+    // conformers, which MMFF94 does well)
+    const beyond = order(i) > 4 || at(i).length + (lonePairs[i] ?? 0) >= 5 || ((unpaired[i] ?? 0) > 0 && 2 * order(i) + 2 * (lonePairs[i] ?? 0) + unpaired[i] > 8);
+    return beyond || NOBLE.has(el) ? [i] : [];
   });
   if (centres.length !== 1) return null;
   const [c] = centres;
@@ -84,23 +91,59 @@ function mainGroupCentre({ elements, links, lonePairs = [] }, at, anyLigands) {
   return anyLigands || at(c).every((j) => at(j).length === 1 && elements[j] !== '*') ? c : null;
 }
 
-// Where n atoms go round an atom with `pairs` lone pairs (VSEPR): {
-// vertices, prefer (the textbook view, as in buildComplex), flat }. Lone
-// pairs take the equator of a trigonal bipyramid (seesaw SF4, T-shaped
-// ClF3, linear XeF2), opposite places of an octahedron (square pyramidal
-// BrF5, square planar XeF4) and the top of a tetrahedron (pyramidal ClO3⁻).
-// The tetrahedron as textbooks draw it: two bonds in the page (up and to
-// the right), a wedge and a hashed wedge.
-function vseprShape(n, pairs) {
-  const steric = Math.min(n + pairs, 7);
-  if (steric === 5 && n === 2) return { vertices: polyhedron(2), prefer: [0, 0] };
-  if (steric === 6 && n === 4) return { vertices: polyhedron(4, true), prefer: [0, 0], flat: true };
+// Where n atoms go round an atom with `pairs` lone pairs and `single`
+// unpaired electrons (VSEPR, each a domain): { vertices, nonbonding (the
+// places of the lone pairs, then of the unpaired electrons), prefer (the
+// textbook view, as in buildComplex), flat }. Lone pairs take the equator of
+// a trigonal bipyramid (seesaw SF4, T-shaped ClF3, linear XeF2), opposite
+// places of an octahedron (square pyramidal BrF5, square planar XeF4) and
+// the top of a tetrahedron (pyramidal ClO3⁻; bent ClO2). Six atoms and a
+// lone pair (XeF6): an octahedron the pair caps a face of, that face opened
+// (Gillespie's distorted octahedron, C3v), not a pentagonal pyramid. The
+// tetrahedron as textbooks draw it: two bonds in the page (up and to the
+// right), a wedge and a hashed wedge.
+function vseprShape(n, pairs, single = 0) {
+  const steric = Math.min(n + pairs + single, 7);
+  if (n < 2) return null;
+  if (steric === 5 && n === 2) return { vertices: polyhedron(2), nonbonding: ring(3, 0, 1), prefer: [0, 0] };
+  if (steric === 6 && n === 4) return { vertices: polyhedron(4, true), nonbonding: [[0, 0, 1], [0, 0, -1]], prefer: [0, 0], flat: true };
+  if (steric === 7 && n === 6) {
+    // the pair on the C3 axis (up); the face it caps opened, the opposite one closed a little
+    const [near, far] = [Math.cos(68 * DEG), Math.cos(128 * DEG)];
+    const vertices = [...ring(3, near, Math.sqrt(1 - near ** 2)), ...ring(3, far, Math.sqrt(1 - far ** 2), 60 * DEG)];
+    return { vertices, nonbonding: [[0, 1, 0]], prefer: [25, 15] };
+  }
   const all = steric === 4 ? [[0, 1, 0], ...ring(3, -1 / 3, Math.sqrt(8) / 3)] : polyhedron(steric);
-  if (!all || n < 2) return null;
+  if (!all) return null;
   // the places lone pairs take, from the end of each list
   const keep = { 2: [0, 1], 3: [0, 1, 2], 4: [1, 2, 3, 0], 5: [0, 1, 2, 3, 4], 6: [0, 2, 3, 4, 5, 1], 7: [0, 2, 3, 4, 5, 6, 1] }[steric];
   const vertices = keep.slice(0, n).map((k) => all[k]);
-  return { vertices, prefer: { 2: [0, 0], 3: [0, 0], 4: [0, 0], 5: [12, 15], 6: [25, 15], 7: [12, 15] }[steric] };
+  const nonbonding = keep.slice(n).reverse().map((k) => all[k]);
+  return { vertices, nonbonding, prefer: { 2: [0, 0], 3: [0, 0], 4: [0, 0], 5: [12, 15], 6: [25, 15], 7: [12, 15] }[steric] };
+}
+
+// The size of each electron domain round a main-group centre (Gillespie): a lone pair the largest, an unpaired
+// electron half of one; a bond's by its order (a double bond larger than a single one), and a single bond the
+// smaller the more electronegative the atom it goes to (UFF's electronegativities): C–I larger than Cl–I.
+const PAIR_SIZE = 3;
+const DOMAIN_WEIGHT = 2; // (against the drawing's 0.3 a mismatch: the domains decide)
+const SINGLE_SIZE = 1.5;
+const electronegativity = (el) => PARAMS[metalType(el)]?.Xi ?? null;
+function domainSize(centre, ligand, order) {
+  const [a, b] = [electronegativity(centre), electronegativity(ligand)];
+  const base = { 1: 1, 2: 2, 3: 2.5 }[order] ?? 1;
+  return base * Math.max(0.4, Math.min(1.6, 1 + 0.1 * ((a ?? 0) - (b ?? a ?? 0))));
+}
+// How much the larger domains crowd each other on this assignment (corners[order[k]]: donor k's): the sizes of
+// each two at 90° or less multiplied, summed (Gillespie's rule: the larger a domain, the fewer neighbours at 90°
+// it takes; Kepert's repulsion, kept to the nearest neighbours). Lone pairs where the shape put them.
+function crowding(corners, order, sizes, nonbonding, nonbondingSizes) {
+  const places = [...order.map((o, k) => [corners[o], sizes[k]]), ...nonbonding.map((p, k) => [p, nonbondingSizes[k]])];
+  let sum = 0;
+  for (let i = 0; i < places.length; i++) {
+    for (let j = i + 1; j < places.length; j++) if (angle(places[i][0], places[j][0]) < 100 * DEG) sum += places[i][1] * places[j][1];
+  }
+  return sum;
 }
 
 // The rotation (3×3) that best turns the points `from` onto `to`, both
@@ -259,6 +302,26 @@ function wrapLigand(OCL, molecule, piece, m, places, reach) {
 // gives only such a molecule the complex builder)?
 export const hasMetal = ({ elements, links }) => elements.some((el, i) => !NONMETALS.has(el) && links.some((l) => l.kind !== 'hbond' && (l.a === i || l.b === i)));
 
+// Is a molecule built round one main-group atom by its VSEPR shape (mainGroupCentre: SF4, ClF3, XeF4), as Turn in
+// 3D builds it (an XYZ file, the 3D model, too), not as a conformer (MMFF94 makes SF4 a tetrahedron)?
+export function hasMainGroupCentre(molecule) {
+  const bonded = molecule.links.filter((l) => l.kind !== 'hbond');
+  const at = (i) => bonded.filter((l) => l.a === i || l.b === i).map((l) => (l.a === i ? l.b : l.a));
+  return mainGroupCentre(molecule, at, false) !== null;
+}
+
+// What a complex or a transition state is built round, as buildComplex finds it: { metal (the metal, or the
+// transition state's centre), axial (a transition state's bonds forming and breaking, or null) }, or null (none, or
+// more than one metal). A drawing from a 3D view of it is drawn round that atom again (Turn in 3D, its shape kept).
+export function builtRound(molecule) {
+  const bonded = molecule.links.filter((l) => l.kind !== 'hbond');
+  const at = (i) => bonded.filter((l) => l.a === i || l.b === i);
+  const metals = molecule.elements.flatMap((el, i) => (!NONMETALS.has(el) && at(i).length ? [i] : []));
+  if (metals.length) return metals.length === 1 ? { metal: metals[0], axial: null } : null;
+  const found = NONMETALS_ONLY(molecule.elements) ? transitionCentre(molecule) : null;
+  return found ? { metal: found.centre, axial: found.axial } : null;
+}
+
 export function buildComplex(molecule, { anyLigands = false, OCL = null, centre = null, axial = [], defer = false } = {}) {
   const { elements, points, links } = molecule;
   // a transition state with a five-bonded centre (SN2), found here too: the worker gets the molecule alone
@@ -279,19 +342,26 @@ export function buildComplex(molecule, { anyLigands = false, OCL = null, centre 
   let shape;
   let squarePlanar = false;
   const reach = metals.length ? BOND_TO_METAL : 1; // the bonds to the centre
-  if (metals.length) {
-    // (d8, and d9 copper(II): square, an electronic preference no force field knows. Copper's oxidation state
-    // as drawn: its charge, and one for each ordinary bond to it (an anionic ligand: Cu(acac)2, Cu(gly)2 and
-    // Cu(salen) drawn neutral are copper(II)); a coordination arrow gives none. Copper(III), d8, square too)
-    const copper = () => (readMolfileAtoms(molecule.molfile).atoms[m]?.charge ?? 0)
-      + links.filter((l) => (l.a === m || l.b === m) && !l.kind).length;
-    squarePlanar = SQUARE_PLANAR.has(elements[m]) || (elements[m] === 'Ni' && donors.some((d) => elements[d] === 'C'))
+  const pairShaped = metals.length > 0 && P_BLOCK_METALS.has(elements[m]) && (molecule.lonePairs?.[m] ?? 0) > 0;
+  if (metals.length && !pairShaped) {
+    // (d8, and d9 copper(II): square, an electronic preference no force field knows. Copper's oxidation state as
+    // drawn: its charge, and one for each ordinary bond to it (an anionic ligand: Cu(acac)2, Cu(gly)2 and Cu(salen)
+    // drawn neutral are copper(II)); a coordination arrow gives none. Copper(III), d8, square too. Nickel(II) with
+    // carbon donors, square: a carbon on an ordinary bond (cyanide drawn N#C–Ni, a phenyl, a methyl: anionic, so
+    // nickel(II) as such complexes are, trans-NiCl(Ph)(PMe3)2), or carbons on arrows to a nickel drawn 2+
+    // ([Ni+2] with four [C-]#N->); Ni(CO)4, its carbons on arrows to nickel(0), d10, a tetrahedron)
+    const charge = () => (molecule.molfile ? readMolfileAtoms(molecule.molfile).atoms[m]?.charge ?? 0 : 0);
+    const plain = (d) => links.some((l) => !l.kind && ((l.a === m && l.b === d) || (l.b === m && l.a === d)));
+    const copper = () => charge() + links.filter((l) => (l.a === m || l.b === m) && !l.kind).length;
+    const carbons = donors.filter((d) => elements[d] === 'C');
+    squarePlanar = SQUARE_PLANAR.has(elements[m]) || (elements[m] === 'Ni' && carbons.length > 0 && (carbons.some(plain) || charge() === 2))
       || (elements[m] === 'Cu' && copper() >= 2);
     vertices = polyhedron(donors.length, squarePlanar);
     if (!vertices || donors.length < 2) return { reason: t('{n} atoms around the metal', { n: donors.length }) };
   } else {
-    shape = vseprShape(donors.length, centre === null ? (molecule.lonePairs?.[m] ?? 0) : 0);
-    if (!shape) return null;
+    shape = vseprShape(donors.length, centre === null ? (molecule.lonePairs?.[m] ?? 0) : 0, centre === null ? (molecule.unpaired?.[m] ?? 0) : 0);
+    // (a p-block metal with too few donors to shape: said, as for any metal)
+    if (!shape) return pairShaped ? { reason: t('{n} atoms around the metal', { n: donors.length }) } : null;
     vertices = shape.vertices;
   }
 
@@ -364,8 +434,26 @@ export function buildComplex(molecule, { anyLigands = false, OCL = null, centre 
   // (`singlesOnly`: in a flat drawing the angles count only between ligands on one donor each, where they mean
   // cis or trans; between a chelate's donor and another ligand they mean nothing: an imidazole drawn on top of a
   // porphyrin. A drawing in 3D, with wedges to the centre, means its angles between any two)
+  // (a main-group centre whose places aren't alike, by its lone pairs or as a five- or seven-cornered polyhedron,
+  // where the corners interconvert (Berry): which ligand goes where by Gillespie's domain sizes, the drawing only
+  // between arrangements alike in them (XeOF4's O apical, opposite the lone pair; PhICl2's Ph on the T's stem, SOF4's
+  // O equatorial). Six or four alike corners, as in cis- and trans-SF4Cl2, real isomers: the drawing)
+  const nonbonding = centre === null && shape ? shape.nonbonding ?? [] : [];
+  const byDomains = centre === null && shape && (nonbonding.length > 0 || [5, 7].includes(donors.length));
+  const sizes = donors.map((d) => domainSize(elements[m], elements[d], bonded.find((l) => (l.a === m && l.b === d) || (l.b === m && l.a === d))?.order ?? 1));
+  const pairCount = molecule.lonePairs?.[m] ?? 0;
+  const nonbondingSizes = nonbonding.map((_, k) => (k < pairCount ? PAIR_SIZE : SINGLE_SIZE));
+  const domainsCost = (corners, order) => {
+    if (!byDomains) return 0;
+    if (!domainsCost.best) {
+      // (the least crowding any arrangement has: what each is measured from)
+      // (a generator spread first: iterator helpers, .map on it, are missing in browsers before 2024, Safari before 18.4)
+      domainsCost.best = Math.min(...[...permutations(donors.length)].map((o) => crowding(corners, o, sizes, nonbonding, nonbondingSizes)));
+    }
+    return DOMAIN_WEIGHT * (crowding(corners, order, sizes, nonbonding, nonbondingSizes) - domainsCost.best);
+  };
   const costOf = (corners, order, bound = Infinity, singlesOnly = false) => {
-    let cost = donors.reduce((sum, d, k) => sum + (multiple.has(d) ? 0.5 * Math.abs(corners[order[k]][2]) : 0)
+    let cost = domainsCost(corners, order) + donors.reduce((sum, d, k) => sum + (multiple.has(d) ? 0.5 * Math.abs(corners[order[k]][2]) : 0)
       + (axial.includes(d) && Math.abs(corners[order[k]][1]) < 0.9 ? 10 : 0), 0); // a transition state's partial bonds axial
     for (let i = 0; i < donors.length && cost < bound; i++) {
       for (let j = i + 1; j < donors.length; j++) {
@@ -389,7 +477,7 @@ export function buildComplex(molecule, { anyLigands = false, OCL = null, centre 
   if (OCL) {
     if (defer) return { deferred: true };
     const built = optimisedComplex({ OCL, molecule, m, donors, pieces, costOf, squarePlanar, ligandIn3D, bestRotation,
-      ...(!metals.length && { shapes: [{ name: 'vsepr', digit: 3, corners: vertices }], hydrogens: molecule.hydrogens }) });
+      ...(shape && { shapes: [{ name: 'vsepr', digit: 3, corners: vertices }], hydrogens: molecule.hydrogens }) });
     if (built) {
       // (a main-group centre's and a transition state's bonds read full length when seen end on, as textbooks draw them)
       return metals.length ? built : { ...built, outTo: reach, flat: Boolean(shape?.flat), prefer, axial: centre === null ? null : axial };

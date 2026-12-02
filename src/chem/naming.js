@@ -8,7 +8,7 @@
 import { bondsByAtom, emptyDoc, isCovalent } from '../model/doc.js';
 import { fragments } from '../model/graph.js';
 import { cachedNumbering } from './numbering.js';
-import { electronsOf } from './valence.js';
+import { electronsOf, radicalCodeOf } from './valence.js';
 import { stereoLabels } from './stereo.js';
 import { withGroupsDrawnOut } from '../editor/abbreviate.js';
 import { writeMolfile } from '../io/molfile.js';
@@ -90,7 +90,7 @@ function graphWithIds(doc, stereo) {
   const byAtom = bondsByAtom(doc);
   const atoms = [...doc.atoms.values()];
   if (atoms.some((a) => a.el === '*' || a.alias)) return { graph: { why: 'label' } };
-  if (atoms.some((a) => a.radical)) return { graph: { why: 'radical' } };
+  if (atoms.some((a) => radicalCodeOf(a, byAtom.get(a.id) ?? []))) return { graph: { why: 'radical' } };
   for (const bond of doc.bonds.values()) {
     if (bond.kind === 'link' || bond.kind === 'hbond') continue;
     if (!isCovalent(bond) || ![1, 2, 3].includes(bond.order)) return { graph: { why: 'bond' } };

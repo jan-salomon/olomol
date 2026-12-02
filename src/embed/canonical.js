@@ -49,7 +49,7 @@
 import { readMolfile, writeMolfile } from '../io/molfile.js';
 import { fragments } from '../model/graph.js';
 import { bondsByAtom } from '../model/doc.js';
-import { electronsOf } from '../chem/valence.js';
+import { electronsOf, radicalCodeOf } from '../chem/valence.js';
 import { atomicNumber } from '../chem/elements.js';
 import { formulaOf, formulaText } from '../chem/formula.js';
 import { abbreviationOf } from '../chem/abbreviations.js';
@@ -674,10 +674,11 @@ export function groupSmarts(doc, ids) {
 // the bonds (pairKey) written as aromatic
 function graphMolfile(doc, ids, arrows, maps, aromatic = new Set()) {
   const index = new Map(ids.map((id, k) => [id, k + 1]));
+  const byAtom = bondsByAtom(doc);
   const atoms = ids.map((id) => {
     const a = doc.atoms.get(id);
     const label = a.el === '*' || a.alias;
-    return { el: label ? 'R#' : a.el, charge: a.charge ?? 0, isotope: label ? labelMass(a.alias ?? '*') : a.isotope ?? 0, radical: a.radical ?? 0, map: label ? labelMap(a.alias ?? '*') : maps.get(id) ?? 0 };
+    return { el: label ? 'R#' : a.el, charge: a.charge ?? 0, isotope: label ? labelMass(a.alias ?? '*') : a.isotope ?? 0, radical: ((code) => (code > 3 ? 0 : code))(radicalCodeOf(a, byAtom.get(id) ?? [])), map: label ? labelMap(a.alias ?? '*') : maps.get(id) ?? 0 };
   });
   const bonds = [];
   for (const b of doc.bonds.values()) {

@@ -1,6 +1,7 @@
 // What sits on atoms: charges, unpaired electrons, lone pairs.
 // (Part of the drawing tools: src/editor/tools.js puts them together.)
-import { RADICAL_CYCLE } from '../../chem/valence.js';
+import { electronsOf, toggleRadical } from '../../chem/valence.js';
+import { bondsByAtom } from '../../model/doc.js';
 import { t } from '../../i18n/i18n.js';
 import { idsInRect } from '../hit.js';
 import { rectOf } from './shared.js';
@@ -38,12 +39,27 @@ export const radical = {
   cursor: 'pointer',
   click(ed, g) {
     if (g.hit?.kind !== 'atom') return;
-    ed.change((doc) => {
-      const a = doc.atoms.get(g.hit.id);
-      a.radical = RADICAL_CYCLE[a.radical ?? 0];
-    });
+    radicalOnOff(ed, [g.hit.id]);
   },
 };
+
+// The radical tool, the . key: an unpaired electron on or off on each atom (toggleRadical); said if none can be
+export function radicalOnOff(ed, atomIds) {
+  const byAtom = bondsByAtom(ed.doc);
+  // (tried first on a copy of each atom: nothing to undo when none changes)
+  const changes = (id, want) => toggleRadical({ atoms: new Map([[id, { ...ed.doc.atoms.get(id) }]]) }, id, byAtom.get(id) ?? [], want);
+  // (several: on where there is none yet, if any that could have one lacks it; else all off, as lone pairs are. An
+  // atom that can't have one, a quaternary C, counts neither way)
+  const want = atomIds.length < 2 ? null : atomIds.some((id) => changes(id, 'on')) ? 'on' : 'off';
+  if (!atomIds.some(changes)) {
+    ed.say(atomIds.length === 1 ? t('This {el} has no H or lone pair to leave an electron of unpaired.', { el: ed.doc.atoms.get(atomIds[0]).el }) : t('These atoms have no H or lone pair to leave an electron of unpaired.'));
+    return;
+  }
+  ed.change((doc) => {
+    const after = bondsByAtom(doc);
+    atomIds.forEach((id) => toggleRadical(doc, id, after.get(id) ?? [], want));
+  });
+}
 
 // Lone pairs on or off for atoms; atoms without lone pairs are skipped.
 export function toggleLonePairs(ed, atomIds) {

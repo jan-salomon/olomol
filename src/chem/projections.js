@@ -99,6 +99,8 @@ export const RINGS = {
   pyranose: { atoms: [['O', 1.25, -0.45], ['C', 1.95, 0.05], ['C', 1.3, 0.6], ['C', 0.1, 0.6], ['C', -0.55, 0.05], ['C', 0.2, -0.45]] },
   // O at the back, C1 right, C2 and C3 in front, C4 left
   furanose: { atoms: [['O', 0.7, -0.5], ['C', 1.55, -0.05], ['C', 1.2, 0.6], ['C', 0.2, 0.6], ['C', -0.15, -0.05]] },
+  // (cyclohexane drawn as a pyranose is: the projection tools' example)
+  cyclohexane: { atoms: [['C', 1.25, -0.45], ['C', 1.95, 0.05], ['C', 1.3, 0.6], ['C', 0.1, 0.6], ['C', -0.55, 0.05], ['C', 0.2, -0.45]] },
 };
 
 // A Haworth projection: `ring` 'pyranose' or 'furanose'; `up` and `down`

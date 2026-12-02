@@ -14,7 +14,9 @@ import { moleculeAt, toFischer, toZigzag } from '../../chem/chains.js';
 import { toNewman } from '../../chem/toNewman.js';
 import { toHaworth } from '../../chem/toHaworth.js';
 import { sawhorseOf, toSawhorse } from '../../chem/toSawhorse.js';
-import { isEndOn } from '../../chem/newman.js';
+import { isEndOn, newmanDoc } from '../../chem/newman.js';
+import { fischerDoc, haworthDoc } from '../../chem/projections.js';
+import { placeExample } from './stamps.js';
 import { getRDKit } from '../../io/rdkit.js';
 import { t } from '../../i18n/i18n.js';
 import { copyObjects, deleteObjects, dropLooseCurves, emptyDoc } from '../../model/doc.js';
@@ -98,7 +100,8 @@ export function putMade(doc, made) {
 // A tool that draws the molecule clicked anew: `convert` (chem/chains.js), `note` above its see-through preview,
 // `done` said when drawn, `refused` what is said for each error, `first` a click that does something else
 // (the Fischer tool's on a chain of crossings: true if it did)
-function redrawingTool({ convert, note, done, refused, first = null, hovered = null }) {
+// `example`: what a click on the empty canvas puts there (placeExample; convert: then drawn by the tool)
+function redrawingTool({ convert, note, done, refused, first = null, hovered = null, example = null }) {
   return {
     cursor: 'pointer',
     hover(ed, point, hit) {
@@ -118,10 +121,12 @@ function redrawingTool({ convert, note, done, refused, first = null, hovered = n
     },
     click(ed, g) {
       if (first?.(ed, g)) return;
-      const id = atomOf(ed, g.hit);
+      let id = atomOf(ed, g.hit);
       if (id == null || !ed.doc.atoms.has(id)) {
-        ed.say(refused.nothing());
-        return;
+        const placed = !g.hit && example ? placeExample(ed, example, g.start) : null;
+        if (placed === null) ed.say(refused.nothing());
+        if (!placed || !example.convert) return;
+        id = placed.find((x) => ed.doc.atoms.has(x));
       }
       // drawn anew once worked out (RDKit may still be loading); not if the drawing has changed meanwhile
       const version = ed.docVersion;
@@ -144,6 +149,7 @@ const short = () => t('This molecule has no chain to draw.');
 
 export const fischerTool = redrawingTool({
   convert: toFischer,
+  example: { make: () => fischerDoc({ top: 'CH3', rows: [['H', 'H']], bottom: 'CH3' }), said: () => t('An example: click a molecule of yours to draw it this way.') },
   note: () => t('click: drawn as a Fischer projection'),
   done: (made) => t('Drawn as a Fischer projection: {n} centres, the horizontal bonds towards you, the vertical ones away.', { n: made.centres.length }),
   refused: {
@@ -188,6 +194,7 @@ export const fischerTool = redrawingTool({
 
 export const zigzagTool = redrawingTool({
   convert: toZigzag,
+  example: { make: () => newmanDoc(['CH3', 'H', 'H'], ['CH3', 'H', 'H'], 180), convert: true },
   // (a main chain that is a ring: that ring drawn flat with wedges, toZigzag)
   note: (made) => (made?.flat ? t('click: a flat ring with wedges') : t('click: its main chain drawn as a zigzag')),
   done: (made) => (made.flat ? t('Drawn as a flat ring with wedges: what was up a wedge, what was down a hashed wedge.') : t('Its main chain drawn as a zigzag, C1 on the left.')),
@@ -238,7 +245,7 @@ function lookingAlong(ed, point, hit) {
 // Clicked on its own result again (the bond seen along: `own`), a projection tool draws the molecule flat with wedges,
 // its main chain a zigzag (toZigzag), as the Haworth tool draws its own flat again; another bond of it: the projection
 // along that one.
-function alongBondTool({ name, convert: project, own, note, done, refused }) {
+function alongBondTool({ name, convert: project, own, note, done, refused, example = null }) {
   const convert = async (RDKit, doc, bond, front) => {
     if (own(doc, doc.bonds.get(bond))) return Object.assign(await toZigzag(RDKit, doc, front), { flat: true });
     // (another bond of a molecule that is a projection already, along one of its bonds: by way of it drawn flat, as
@@ -288,10 +295,16 @@ function alongBondTool({ name, convert: project, own, note, done, refused }) {
       ed.emit();
     },
     click(ed, g) {
-      const along = lookingAlong(ed, g.start, g.hit);
+      let along = lookingAlong(ed, g.start, g.hit);
       if (!along) {
-        ed.say(refused.nothing());
-        return;
+        const put = !g.hit && example ? placeExample(ed, example, g.start) : null;
+        if (put === null) ed.say(refused.nothing());
+        if (!put || !example.convert) return;
+        const placed = new Set(put);
+        // (the example's bond seen end on: along it)
+        const bond = [...ed.doc.bonds.values()].find((b) => placed.has(b.a) && placed.has(b.b) && isEndOn(ed.doc, b));
+        if (!bond) return;
+        along = { bond: bond.id, front: bond.a };
       }
       const version = ed.docVersion;
       madeOf(ed, along).then((made) => {
@@ -313,6 +326,7 @@ const FLAT_REFUSED = (made) => (made.error === 'ring' ? t('Only a chain or a rin
 
 export const newmanTool = alongBondTool({
   name: 'newman',
+  example: { make: () => newmanDoc(['CH3', 'H', 'H'], ['CH3', 'H', 'H'], 180), said: () => t('An example: click a molecule of yours to draw it this way.') },
   convert: toNewman,
   own: (doc, bond) => Boolean(bond && isEndOn(doc, bond)),
   note: () => t('click: its Newman projection, this end in front'),
@@ -324,6 +338,7 @@ export const newmanTool = alongBondTool({
 // The sawhorse tool: the bond clicked seen from above and to the side, the nearer end in front (chem/toSawhorse.js)
 export const sawhorseTool = alongBondTool({
   name: 'sawhorse',
+  example: { make: () => newmanDoc(['CH3', 'H', 'H'], ['CH3', 'H', 'H'], 180), convert: true },
   convert: toSawhorse,
   own: (doc, bond) => Boolean(sawhorseOf(doc, bond)),
   note: () => t('click: its sawhorse projection, this end in front'),
@@ -344,6 +359,7 @@ export const sawhorseTool = alongBondTool({
 // (chem/toHaworth.js); clicked on a Haworth projection: a flat ring with wedges again. Pointed at, the result see-through.
 export const haworthTool = redrawingTool({
   convert: toHaworth,
+  example: { make: () => haworthDoc({ ring: 'cyclohexane' }), said: () => t('An example: click a molecule of yours to draw it this way.') },
   note: (made) => (made?.flat ? t('click: a flat ring with wedges') : t('click: its Haworth projection')),
   done: (made) => (made.flat ? t('Drawn as a flat ring with wedges: what was up a wedge, what was down a hashed wedge.')
     : t('Drawn as its Haworth projection: each group up or down, the ring O at the back right. Click it again: a flat ring with wedges.')),

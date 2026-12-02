@@ -5,7 +5,7 @@
 import { isElement, SYMBOLS } from '../chem/elements.js';
 import { newmanStereo } from '../chem/newman.js';
 import { projectionStereo } from '../chem/projections.js';
-import { electronsOf } from '../chem/valence.js';
+import { electronsOf, radicalCodeOf, settleRadicals } from '../chem/valence.js';
 import { addAtom, addBond, addRepeatingUnit, bondsByAtom, emptyDoc, isCovalent, repeatingUnits } from '../model/doc.js';
 import { t } from '../i18n/i18n.js';
 
@@ -234,6 +234,8 @@ export function addParsed(parsed, doc = emptyDoc(), centre = null) {
     const bondOrder = byAtom.get(atomIds[k]).filter((b) => isCovalent(b) || (b.kind === 'dative' && b.b === atomIds[k])).reduce((sum, b) => sum + b.order, 0);
     doc.atoms.get(atomIds[k]).hCount = atom.valence === 15 ? 0 : Math.max(0, atom.valence - bondOrder);
   });
+  // a radical that is what the H count gives anyway ([CH3], [Cl]): as the count gives it, so that it goes with it
+  settleRadicals(doc, atomIds);
   return { doc, atomIds };
 }
 
@@ -323,7 +325,9 @@ export function writeMolfile(doc, ids = null, name = '', { partial = false, dati
     if (list) lines.push(`M  ALS ${pad(k + 1, 3)}${pad(list.elements.length, 3)} ${list.not ? 'T' : 'F'} ${list.elements.map((e) => e.padEnd(4)).join('')}`);
     else if (atom.alias) lines.push(`A  ${pad(k + 1, 3)}`, atom.alias);
   });
-  const pairs = (key) => atoms.map((atom, k) => [k, key === 'charge' ? charge.get(atom.id) : key === 'isotope' ? isotope.get(atom.id) : key === 'radical' && atom.radical > 3 ? 0 : atom[key]]).filter(([, v]) => v);
+  // (radicals as drawn: set by hand or as the electron count gives them, ·CH₃ with its H count set)
+  const radical = new Map(atoms.map((atom) => [atom.id, radicalCodeOf(atom, byAtom.get(atom.id))]));
+  const pairs = (key) => atoms.map((atom, k) => [k, key === 'charge' ? charge.get(atom.id) : key === 'isotope' ? isotope.get(atom.id) : key === 'radical' ? (radical.get(atom.id) > 3 ? 0 : radical.get(atom.id)) : atom[key]]).filter(([, v]) => v);
   lines.push(...propertyLines('CHG', pairs('charge')), ...propertyLines('RAD', pairs('radical')), ...propertyLines('ISO', pairs('isotope')));
   if (units) {
     // (a unit all of whose atoms are written: a selection's atoms, its bracket with them or not)

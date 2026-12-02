@@ -7,7 +7,7 @@ import { relaxed } from './scene3d.js';
 import { hydrogenBonded2D } from './hbonds2d.js';
 import { shortenedEnds } from './shape3d.js';
 import { electronsByAtom } from '../chem/valence.js';
-import { readMol } from '../io/readMol.js';
+import { readMol, readMolOrAsWritten } from '../io/readMol.js';
 import { indigoClean, indigoLayout } from '../io/indigo.js';
 import { eitherAsWavy, parseMolfile as readMolfile, writeMolfile } from '../io/molfile.js';
 import { chemistryMolfile, withGroupsDrawnOut } from '../editor/abbreviate.js';
@@ -36,7 +36,7 @@ const SAME_DRAWING = 0.05;
 const STEREO = { 1: 'wedge', 6: 'hash', 4: 'wavy' };
 
 function rdkitLayout(RDKit, molfile, { coordGen = false, straighten = false } = {}) {
-  const mol = readMol(RDKit, molfile);
+  const mol = readMolOrAsWritten(RDKit, molfile);
   try {
     mol.set_new_coords(coordGen);
     mol.normalize_depiction(1); // the long axis horizontal
@@ -93,6 +93,7 @@ export function model3D(job, molecule) {
       let full = null; // the conformer's every atom (its hydrogens and groups drawn out after the molecule's own)
       let angstrom = null; // (its unit in Å, where known: the conformer's mean bond)
       let conformationLost = false; // no conformer with the drawn conformation found: another one
+      let unminimised = false; // (no force field types, no VSEPR centre either: as generated, boron)
       if (!points) {
         try {
           // the lowest energy of a few tries with the drawn R/S and E/Z (S8's crown is found only now and then)
@@ -165,6 +166,7 @@ export function model3D(job, molecule) {
           if (found[0].energy === Infinity) {
             const centred = buildComplex(molecule, { anyLigands: true, OCL });
             if (centred?.points) [complex, points, full] = [centred, centred.points, null];
+            else unminimised = true;
           }
         } catch (error) {
           // no force field types (P with five bonds): built round that atom by VSEPR, if there is one
@@ -182,7 +184,15 @@ export function model3D(job, molecule) {
         points = drawn;
       }
       if (drawnOut) full = drawnOut.map(([x, y, z]) => [x, y, mirrored ? -z : z]);
-      const atoms = modelAtoms(molecule, points, full, complex?.points === undefined ? null : complex.hydrogens, mirrored);
+      // the 3D model (and an XYZ file, which is it) as UFF built a complex, its metal's bonds their own length; the
+      // drawing (points) with them longer, so that the labels round the metal don't crowd (complex3D.js)
+      const truth = complex?.model ?? null;
+      const flip = ([x, y, z]) => [x, y, mirrored ? -z : z];
+      const atoms = truth
+        ? modelAtoms(molecule, truth.points.slice(0, molecule.elements.length).map(flip), drawnOut ? truth.points.map(flip) : null, truth.hydrogens, mirrored)
+        : modelAtoms(molecule, points, full, complex?.points === undefined ? null : complex.hydrogens, mirrored);
+      // (a complex's points are in its own unit, also where it took over from a conformer MMFF94 had no types for)
+      if (truth) angstrom = truth.unit;
       const labels3D = readMolfile(molecule.molfile).atoms; // (each atom's charge, for the force field)
       // (a hydrogen bond's hydrogen the model added, on an OH or NH: turned to point at its acceptor)
       if (hbonds.length) towardAcceptors(atoms, molecule.elements.length, hbonds.map((l) => [l.a, l.b]));
@@ -203,7 +213,7 @@ export function model3D(job, molecule) {
         setTorsions(molecule.conformation, atoms.points, atoms.bonds);
         points = atoms.points.slice(0, molecule.elements.length);
       }
-      return { points, pairs: molecule.links.map((l) => [l.a, l.b]), complex, metal: complex?.metal ?? null, axial: complex?.axial ?? null, atoms, conformationLost, angstrom };
+      return { points, pairs: molecule.links.map((l) => [l.a, l.b]), complex, metal: complex?.metal ?? null, axial: complex?.axial ?? null, atoms, conformationLost, angstrom, unminimised };
     })());
   }
   return job.model3D.get(molecule);
@@ -745,6 +755,8 @@ export function describeMolecule(doc, members, electrons = electronsByAtom(doc))
     bondIds: bonds.map((b) => b.id),
     elements: atomIds.map((id) => doc.atoms.get(id).el),
     lonePairs: atomIds.map((id) => electrons.get(id).lonePairs), // for VSEPR shapes
+    // (unpaired electrons, each a domain of VSEPR's too: ClO2's Cl; a carbene's two together, ••, are a pair)
+    unpaired: atomIds.map((id) => ((doc.atoms.get(id).radical || electrons.get(id).radicalCode) === 1 ? 0 : electrons.get(id).unpaired ?? 0)),
     // (each atom's hydrogens by our rules, a partial bond counted as a bond: a transition state's for UFF)
     hydrogens: atomIds.map((id) => electrons.get(id).hydrogens),
     // every bond, also those a molfile has no place for (dative, partial, hydrogen bonds); wedges narrow end first (a)
@@ -830,7 +842,7 @@ export async function prepare(ed, targets) {
 }
 
 function readSmiles(RDKit, molfile) {
-  const mol = readMol(RDKit, molfile);
+  const mol = readMolOrAsWritten(RDKit, molfile);
   try {
     return mol.get_smiles();
   } finally {
@@ -840,7 +852,7 @@ function readSmiles(RDKit, molfile) {
 
 // RDKit's R or S of each atom of a molfile that has one: index -> label.
 function stereoTags(RDKit, molfile) {
-  const mol = readMol(RDKit, molfile);
+  const mol = readMolOrAsWritten(RDKit, molfile);
   try {
     return new Map(JSON.parse(mol.get_stereo_tags()).CIP_atoms.filter(([, label]) => /^\([RSrs]\)$/.test(label)));
   } catch {

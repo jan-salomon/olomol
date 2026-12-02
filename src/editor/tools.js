@@ -7,7 +7,6 @@
 // stamps, turning, electrons, orbitals, curves, arrows, colour, objects);
 // this file puts them together (TOOLS) and is where the rest of the app
 // finds them and the helpers they share with it.
-import { RADICAL_CYCLE } from '../chem/valence.js';
 import { isEndOn } from '../chem/newman.js';
 import { t } from '../i18n/i18n.js';
 import { fragments } from '../model/graph.js';
@@ -18,7 +17,7 @@ import { ring } from './tools/rings.js';
 import { group, place } from './tools/stamps.js';
 import { flipOver, ringFlipTool, snapTool } from './tools/turning.js';
 import { fischerTool, haworthTool, newmanTool, sawhorseTool, zigzagTool } from './tools/fischer.js';
-import { changeCharge, charge, pairs, radical, togglePartial, toggleLonePairs } from './tools/electrons.js';
+import { changeCharge, charge, pairs, radical, radicalOnOff, togglePartial, toggleLonePairs } from './tools/electrons.js';
 import { orbitalTool } from './tools/orbitals.js';
 import { curve } from './tools/curves.js';
 import { plus, rxn, text } from './tools/arrows.js';
@@ -28,7 +27,7 @@ import { graph as handTool } from './tools/graph.js';
 export { arrowHandles, atomOfHit, growSelection, putTypedText, rotationHandle, selectionBox, selectMolecule, groupBoxes, groupOfSelection, groupUnder, selectedGroup, selectGroup } from './tools/select.js';
 export { placeCopy } from './tools/stamps.js';
 export { editText } from './tools/arrows.js';
-export { changeCharge, togglePartial, toggleLonePairs } from './tools/electrons.js';
+export { changeCharge, radicalOnOff, togglePartial, toggleLonePairs } from './tools/electrons.js';
 export { addOrbitalTo } from './tools/orbitals.js';
 export { describe } from './tools/curves.js';
 export { fillRing, highlightObjects, paintObjects } from './tools/colour.js';
@@ -72,7 +71,7 @@ export function toolOnSelection(ed, tool) {
     return true;
   }
   if (tool.name === 'radical' && atoms.length) {
-    ed.change((doc) => atoms.forEach((id) => { doc.atoms.get(id).radical = RADICAL_CYCLE[doc.atoms.get(id).radical ?? 0]; }));
+    radicalOnOff(ed, atoms);
     return true;
   }
   if (tool.name === 'bond' && bonds.length) {

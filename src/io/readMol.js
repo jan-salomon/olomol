@@ -48,6 +48,21 @@ export function readSmiles(RDKit, smiles, details = {}) {
   return { mol: readMol(RDKit, smiles, details), asWritten: false };
 }
 
+// readMol, but a structure RDKit refuses only for a halogen with more than one bond (ClF3, BrF5, IF7, ClO2: RDKit
+// allows Cl and Br one bond, I up to five) read without its checks, as written, as readSmiles reads one: so that
+// these molecules too get their 3D model (VSEPR, layout/threeD.js) and are redrawn. Any other structure as readMol
+// reads it (a molecule RDKit reads is read as before), and any other error thrown as readMol throws it.
+export function readMolOrAsWritten(RDKit, input, details = {}) {
+  try {
+    return readMol(RDKit, input, details);
+  } catch (error) {
+    const raw = RDKit.get_mol(input, JSON.stringify({ removeHs: false, ...details, sanitize: false }));
+    if (raw && crowdedHalogen(raw)) return raw;
+    raw?.delete();
+    throw error;
+  }
+}
+
 // What RDKit says about a text it can't read (its error lines, without
 // times), or null if it reads it (a SMILES as readSmiles reads it).
 export function rdkitProblem(RDKit, input) {

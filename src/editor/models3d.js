@@ -4,6 +4,8 @@ import { handedLike, model3D, pointHydrogenBonds, prepare, towardAcceptors } fro
 import { arrange, covalentPieces, hydrogenBondsBetween, inSceneUnits, relaxed, sceneSticks } from '../layout/scene3d.js';
 import { bestRotation } from '../layout/threeD.js';
 import { addModel, bondsByAtom } from '../model/doc.js';
+
+const SCENE_UNIT = 1.54; // (scene3d.js's unit, a C–C bond, in Å)
 import { fragments } from '../model/graph.js';
 import { keptModel, modelBox, moleculeSignature, turnedPoints } from '../render/model3d.js';
 import { t } from '../i18n/i18n.js';
@@ -77,7 +79,7 @@ export async function updateModel(editor, id) {
     const was = turnedPoints({ ...current, size: 1 });
     const before = new Map(current.atoms.map((a, k) => [a, was[k]]));
     const model = handedLike(job, molecule, built, molecule.atomIds.map((a, k) => [k, before.get(a)]).filter(([, p]) => p));
-    const kept = keptModel({ ...model.atoms, drawn: molecule.atomIds.length, base: model.atoms.points });
+    const kept = keptModel({ ...model.atoms, drawn: molecule.atomIds.length, base: model.atoms.points, unit: model.angstrom });
     const common = molecule.atomIds.map((a, k) => [before.get(a), kept.points[k]]).filter(([p]) => p);
     const rotation = common.length >= 3 ? bestRotation(centred(common.map(([, q]) => q)), centred(common.map(([p]) => p))) : current.rotation;
     editor.change((doc) => {
@@ -146,7 +148,7 @@ async function updateScene(editor, id, pieces, members, signature) {
       if (points) together.base = points;
     }
     pointHydrogenBonds({ points: together.base, bonds: together.bonds, elements: together.elements });
-    const kept = keptModel(together);
+    const kept = keptModel({ ...together, unit: SCENE_UNIT });
     const atoms = job.molecules.flatMap((m) => m.atomIds);
     if (moleculeSignature(editor.doc, members) !== signature) return false;
     editor.change((doc) => {

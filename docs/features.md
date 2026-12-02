@@ -75,10 +75,13 @@ ChemSketch):
   recent files, and opens an olomol link or its #part pasted in. A SMILES,
   InChI or CID comes first; a word finds what olomol has before PubChem.
 - Charges and **δ+ / δ−** (beside a bare corner where there is room),
-  **unpaired electrons** (radical tool: one dot, again two side by side,
-  again none; three or four, each on a side of its own, in the panel's
-  Unpaired row, and on an atom without bonds its lone pairs show with them,
-  a **Lewis symbol**: ·N̈·, ·Ċ·, in dots or bars), **lone pairs** (click an atom, or drag a box; with atoms selected,
+  **unpaired electrons** as the electron count gives them (an H count set one
+  lower leaves its electron unpaired, ·CH₃, ·NH₂, two lower a carbene's pair, :CH₂;
+  a lone atom with H 0 is its
+  **Lewis symbol**, Na·, ·Ċ̣·, ·Ṇ̈·, in dots or bars; a bond drawn to a radical
+  uses its electron); the radical tool and . take one H off and put it back;
+  the panel's Unpaired row says auto, or sets them: a singlet ••, a triplet,
+  three or four, a setting that no longer fits ringed red), **lone pairs** (click an atom, or drag a box; with atoms selected,
   the button does it for them).
 - **Curved arrows** (electron pair) and **fishhooks** (one electron): drag
   from the electrons (a bond, a lone pair, an unpaired electron) to where
@@ -285,12 +288,18 @@ views) are added after them, so no card moves. The **3D** drawings build the
 molecule in 3D, turn it to a clear view and project it, with wedges and
 hashed wedges for depth: a **metal complex** optimised as a whole by the
 universal force field (UFF, ported from RDKit), the polyhedron chosen by
-energy among those that fit (square planar for d8 metals, Ni with carbon
-donors and copper(II); porphyrins flat, chelates where they sit), cis and
+energy among those that fit (square planar for d8 metals, nickel with a carbon
+on an ordinary bond or drawn 2+ ([Ni(CN)4]2-, trans-NiCl(Ph)(PMe3)2; Ni(CO)4 a
+tetrahedron), and copper(II), its charge and ordinary bonds counted; porphyrins flat, chelates where they sit), cis and
 trans as drawn, in the textbook view (an octahedron with its axis up, the front
 ligand wedged, the back one hashed; dative arrows can't show depth);
 a main-group molecule with more than an octet or five electron pairs
-(PCl5, SF6, ClO4⁻, SF4, ClF3, XeF4) by VSEPR, lone pairs taking places of
+(PCl5, SF6, ClO4⁻, SF4, ClF3, XeF4; the halogen fluorides RDKit refuses,
+ClF3, BrF5, IF7, read as written; SnCl2, PbCl2 bent, SbCl3 a pyramid, a p-block
+metal's lone pair counted; in XYZ files too, by UFF; which ligand goes where by
+Gillespie's domain sizes: XeOF4's O apical, PhICl2's Ph on the T's stem, the
+drawing deciding only between real isomers; an unpaired electron a domain, ClO2
+bent; XeF6 a distorted octahedron) by VSEPR, lone pairs taking places of
 the polyhedron, a tetrahedron as textbooks draw it (sulfate's S=O in the
 page, wedge and hash to the O⁻); other molecules from RDKit's 3D structure,
 or OpenChemLib's where RDKit has no MMFF94 types (cages such as cubane and
@@ -317,7 +326,10 @@ close to their atoms) or none, in turn. **Save picture** saves the stick model a
 PNG or SVG. The window remembers G and H until the tab is closed. How
 much paler the back is: Settings → **Depth cue**, and on or off for one
 molecule in the panel. A molecule drawn from Turn in 3D keeps its 3D shape:
-the panel's three sliders turn the drawing further.
+Turn in 3D… in its panel opens on it again as drawn, a complex or a
+transition state too. An XYZ file is exactly the 3D model shown (the one in
+the drawing, or the one Turn in 3D opens on); a complex's 3D model and file
+have UFF's metal–ligand bonds, only the drawing from 3D draws them longer.
 
 **3D models on the canvas** (**Put on canvas** in Turn in 3D's stick
 model): the model beside its molecule, in its colours and highlights; in the
@@ -368,7 +380,9 @@ projection**, **Sawhorse projection**, **Haworth projection** and Ring flip are
 under one projections button in the top bar (Shift+F); each draws the molecule
 anew, every atom keeping its arrows, charges and texts; the Fischer, Newman,
 sawhorse and Haworth tools clicked on their own result draw it flat with
-wedges again, Ring flip flips the chair back. **Fischer projection**: a
+wedges again, Ring flip flips the chair back; clicked on the empty canvas,
+each puts its smallest example there (butane; propane as a Fischer projection;
+cyclohexane as a Haworth projection; with Ring flip a cyclohexane chair). **Fischer projection**: a
 molecule drawn with wedges clicked is drawn as its Fischer projection (the
 IUPAC main chain upright, C1 at the top, each stereocentre a crossing, the
 end groups written CHO, CH2OH, CO2H, CO2Me, CN, CH3); a chain of crossings

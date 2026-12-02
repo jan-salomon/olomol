@@ -4,8 +4,7 @@
 // again: wedge, hashed wedge, plain, as in Ketcher); anywhere else the same
 // keys choose a tool, and an element's letter the bond tool drawing that
 // element (N: the next atoms are N). The table is also what the shortcut sheet (?) shows.
-import { bracketAtoms, changeCharge, editText, growSelection, partSelected, selectMolecule, setBondOrder, setElement, toggleLonePairs, toolOnSelection } from '../editor/tools.js';
-import { RADICAL_CYCLE } from '../chem/valence.js';
+import { bracketAtoms, changeCharge, editText, growSelection, partSelected, radicalOnOff, selectMolecule, setBondOrder, setElement, toggleLonePairs, toolOnSelection } from '../editor/tools.js';
 import { branchOfHit, deleteBranch, deleteObjects } from '../model/doc.js';
 import { otherKekule } from '../editor/aromatic.js';
 import { ringsOf } from '../render/scene.js';
@@ -116,7 +115,7 @@ export const SHORTCUTS = [
     ['L, B', 'Cl, Br'],
     ['+ −', t('charge')],
     [t('Q, Shift+Q'), t('charge +1, −1 (again: +2, −2…)')],
-    [t('., Shift+G'), t('unpaired electron (again: two together ••, then none; with a selection: on all of it)')],
+    [t('., Shift+G'), t('unpaired electron: one H fewer, its electron left unpaired (again: the H back; with a selection: on all of it)')],
     [t(':, G'), t('lone pairs on/off')],
     [t('Del'), t('delete it')],
   ]],
@@ -315,7 +314,7 @@ export function handleKey(editor, e, { fit, help, fromName, templates, redraw = 
     editor.change((doc) => changeCharge(doc, ids, signed === '+' ? 1 : -1));
     return true;
   }
-  // . with atoms selected, as the rail's unpaired electron with them: each one's next (one, two together, none)
+  // . with atoms selected, as the rail's unpaired electron with them: on or off on each (one H fewer, or back)
   if (!outside && key === '.' && partSelected(editor, 'atoms').length) return toolOnSelection(editor, { name: 'radical' });
   // (one bond selected, the pointer on it or on nothing: as that bond under the pointer, below: 1 again a wedge)
   const oneBond = editor.selected('bonds').length === 1 && editor.selected('atoms').length <= 2 && (bond === null || editor.selection.has(bond)) ? editor.selected('bonds')[0] : null;
@@ -350,10 +349,7 @@ export function handleKey(editor, e, { fit, help, fromName, templates, redraw = 
     else if (sign === '+' || sign === '-') {
       editor.change((doc) => changeCharge(doc, [atom], sign === '+' ? 1 : -1));
     } else if (key === '.') {
-      editor.change((doc) => {
-        const a = doc.atoms.get(atom);
-        a.radical = RADICAL_CYCLE[a.radical ?? 0];
-      });
+      radicalOnOff(editor, [atom]);
     } else if (key === ':') toggleLonePairs(editor, [atom]);
     // (any other key: through the atom, as over nothing: A the curved arrow tool, X the reaction arrow)
     if (ELEMENT_KEYS[key] || sign === '+' || sign === '-' || key === '.' || key === ':') return true;
@@ -527,7 +523,7 @@ export function toolHint(tool) {
     case 'charge':
       return t('Click an atom: charge {charge}', { charge: tool.partial ? (tool.partial > 0 ? 'δ+' : 'δ−') : tool.delta > 0 ? '+1' : '−1' });
     case 'radical':
-      return t('Click an atom: one unpaired electron, again two together (••), again none · two apart, three or four: Unpaired in the panel');
+      return t('Click an atom: one H fewer, its electron left unpaired; again: the H back · without an H, a lone pair as two unpaired electrons · two together (••), three or four: Unpaired in the panel');
     case 'pairs':
       return t('Click an atom (or drag a box): lone pairs on/off');
     case 'orbital':

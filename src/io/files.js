@@ -22,9 +22,11 @@ import { isOlom, readOlom } from './olom.js';
 import { cleanColours } from '../model/colour.js';
 import { parseMolfile, readMolfile, writeMolfile } from './molfile.js';
 import { getRDKit, kekulize, layoutOf, smilesToMolfile } from './rdkit.js';
-import { readMol } from './readMol.js';
+import { readMol, readMolOrAsWritten } from './readMol.js';
+import { xyzText } from './xyz.js';
 import { explainSmiles, looksLikeSmiles } from './smiles.js';
 import { electronsOf } from '../chem/valence.js';
+import { abbreviationOf } from '../chem/abbreviations.js';
 import { stereoLabels, wantsStereo } from '../chem/stereo.js';
 import { namedNumbersOf } from '../chem/naming.js';
 import { oneReaction, REACTION_ARROWS } from './lost.js';
@@ -450,7 +452,7 @@ async function flatOf(molfile, { whole = false } = {}) {
   const flats = [];
   try {
     for (const part of parts) {
-      const mol = readMol(RDKit, part.molfile, { removeHs: true });
+      const mol = readMolOrAsWritten(RDKit, part.molfile, { removeHs: true });
       try {
         flats.push(await layoutOf(RDKit, mol));
       } finally {
@@ -464,7 +466,7 @@ async function flatOf(molfile, { whole = false } = {}) {
   if (kept.every(Boolean)) return { molfile: flats.length === 1 ? flats[0] : joinedFlat(flats, kept), kept: kept.flat().sort((a, b) => a - b) };
   if (!whole) return null;
   try {
-    const mol = readMol(RDKit, molfile, { removeHs: true });
+    const mol = readMolOrAsWritten(RDKit, molfile, { removeHs: true });
     try {
       return { molfile: await layoutOf(RDKit, mol) };
     } finally {
@@ -600,7 +602,7 @@ function fileModel(doc, molfile, atomIds, kept) {
   const order = [...heavy, ...atoms.map((_, i) => i).filter((i) => !inDrawing.has(i))];
   const at = new Map(order.map((i, k) => [i, k]));
   const sticks = {
-    elements: order.map((i) => atoms[i].el), base: order.map((i) => atoms[i].p), groups: [], drawn: heavy.length,
+    elements: order.map((i) => atoms[i].el), base: order.map((i) => atoms[i].p), groups: [], drawn: heavy.length, unit: 1, // (the file's Å)
     bonds: bonds.filter(([a, b]) => at.has(a) && at.has(b)).map(([a, b, kind]) => [at.get(a), at.get(b), kind >= 1 && kind <= 3 ? kind : 1, null]),
   };
   const item = addModel(doc, 0, 0, { rotation: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], atoms: [...atomIds], model: keptModel(sticks), signature: moleculeSignature(doc, atomIds), look: {} });
@@ -660,6 +662,18 @@ async function placeReaction(doc, { reactants, agents, products }) {
 
 // The document (or selected objects) in a format: 'ket', 'mol', 'sdf',
 // 'smiles', 'rxn', 'cdxml', 'inchi', 'xyz' (3D). Returns text.
+// How an XYZ file's 3D model was built (xyzModel.js), for its comment line
+const XYZ_HOW = {
+  canvas: 'its 3D model in the drawing, as shown',
+  kept: 'as drawn from a 3D view',
+  scene: 'the molecules as Turn in 3D puts them together (each built on its own, docked along their hydrogen bonds)',
+  conformer: 'an RDKit ETKDG or OpenChemLib conformer, MMFF94s minimised',
+  generated: 'an OpenChemLib conformer, as generated (MMFF94 has no atom types for it)',
+  complex: 'a metal complex optimised by UFF (universal force field) on its coordination polyhedron',
+  vsepr: 'a molecule optimised by UFF (universal force field) on its VSEPR shape',
+  transition: 'a transition state optimised by UFF (universal force field) on its trigonal bipyramid',
+};
+
 export async function writeAs(doc, format, ids = null, settings, watch = {}) {
   if (format === 'ket') {
     const [shown, extra] = await forKetcher(doc, ids);
@@ -668,26 +682,28 @@ export async function writeAs(doc, format, ids = null, settings, watch = {}) {
   // other programs get abbreviations (Ph, Boc) as the atoms they stand for (in a repeating unit's brackets those a
   // label in it stands for, wherever they are drawn)
   const units = repeatingUnits(doc);
+  const given = { doc, ids }; // (an XYZ file: the drawing as it is, as Turn in 3D builds it)
   let drawnAs;
   ({ doc, ids, drawnAs } = await withGroupsDrawnOut(doc, ids));
   if (drawnAs.size) for (const { bracket, atoms } of units) doc.brackets.get(bracket.id).unitAtoms = atoms.flatMap((id) => drawnAs.get(id) ?? [id]);
   if (format === 'xyz') {
-    const keep = new Set(ids ? ids.filter((id) => doc.atoms.has(id)) : doc.atoms.keys());
-    if ([...keep].some((id) => doc.atoms.get(id).el === '*')) throw new Error(t('Labels such as R or X have no 3D structure: replace them with atoms first.'));
-    // each molecule on its own, side by side
-    const molecules = fragments(doc).map((members) => members.filter((id) => keep.has(id))).filter((members) => members.length);
-    // (each as Turn in 3D reads it, so that a metal complex is built the same way: by UFF)
-    const [{ writeXyz }, { describeMolecule }] = await Promise.all([import('./threeD.js'), import('../layout/relayout.js')]);
-    const entries = molecules.map((members) => ({ molfile: writeMolfile(doc, members).molfile, molecule: describeMolecule(doc, members) }));
+    // the molecules written whole, as the 3D view shows them (part of one selected: all of it; a 3D model selected:
+    // its molecule), the drawing as it is (its labels drawn out by the model, as in Turn in 3D)
+    const g = given.doc;
+    const chosen = given.ids
+      ? [...given.ids.filter((id) => g.atoms.has(id)), ...given.ids.flatMap((id) => g.models?.get(id)?.atoms.filter((a) => g.atoms.has(a)) ?? [])]
+      : [...g.atoms.keys()];
+    const picked = new Set(chosen);
+    const whole = fragments(g).filter((members) => members.some((id) => picked.has(id)));
+    if (whole.flat().some((id) => g.atoms.get(id).el === '*' && !abbreviationOf(g.atoms.get(id)))) throw new Error(t('Labels such as R or X have no 3D structure: replace them with atoms first.'));
+    const { modelAtoms3D } = await import('./xyzModel.js');
+    // (a lone abbreviation, EtOH on its own, is no molecule Turn in 3D builds: the drawing with it drawn out then)
+    const lone = whole.some((members) => members.length === 1 && g.atoms.get(members[0]).el === '*');
+    const atoms3D = lone
+      ? await modelAtoms3D(doc, ids ? ids.filter((id) => doc.atoms.has(id)) : [...doc.atoms.keys()], settings, watch)
+      : await modelAtoms3D(g, chosen, settings, watch);
     // (the comment line in plain English: some programs read only ASCII there)
-    const comment = ({ uff, conformers }) => {
-      const complexes = 'optimised by UFF (universal force field) on the coordination polyhedron';
-      const others = 'an RDKit ETKDG or OpenChemLib conformer, MMFF94s minimised';
-      if (!uff) return `3D coordinates from olomol: ${others}`;
-      if (!conformers) return `3D coordinates from olomol: ${uff > 1 ? 'metal complexes' : 'a metal complex'} ${complexes}`;
-      return `3D coordinates from olomol: metal complexes ${complexes}, other molecules ${others}`;
-    };
-    return writeXyz(entries, comment, watch);
+    return xyzText(atoms3D.atoms, `3D coordinates from olomol: ${XYZ_HOW[atoms3D.how]}`);
   }
   // Newman projections: other programs get the molecules drawn plainly, with wedges for their R/S
   if (!['smiles', 'inchi'].includes(format) && endOnBonds(doc).length) {

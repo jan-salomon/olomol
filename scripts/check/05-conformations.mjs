@@ -6,6 +6,7 @@ import {
   screen, state, tool, projectionTool, clickAt } from './harness.mjs';
 // (its parts, in the order run:)
 //   ring flip of a chair
+//   a projection tool (or Ring flip) clicked on the empty canvas: its smallest example there, drawn its way
 //   turning a chair (a third of a turn, and back)
 //   a flat ring becomes a chair (the ring flip tool on it): lit, the same molecule, the templates' chair, wavy where unsaid;
 //   not put in once the drawing has changed meanwhile
@@ -1027,4 +1028,27 @@ export default async function run() {
     check(tapered.length === 2 && tapered.every(Boolean), `Haworth tool on a glycoside, pointed at one ring and the other clicked: the one clicked drawn (${tapered.length} tapered sides, in it: ${tapered.filter(Boolean).length})`);
     await page.keyboard.press('Escape');
   }
+
+  // --- a projection tool clicked on the empty canvas: its example ---
+  const examples = [];
+  for (const [id, wanted] of [['newman', 'end on'], ['sawhorse', 'sawhorse'], ['zigzag', 4], ['haworth', 'perspective'], ['fischer', 'fischer'], ['ring-flip', 6]]) {
+    await clear();
+    await projectionTool(id);
+    await page.mouse.move(690, 440);
+    await page.mouse.click(700, 450);
+    await page.waitForTimeout(2500);
+    examples.push(await state(async ([id, wanted]) => {
+      const { isEndOn } = await import('/src/chem/newman.js');
+      const { sawhorseOf } = await import('/src/chem/toSawhorse.js');
+      const bonds = [...olomol.doc.bonds.values()];
+      const labels = [...olomol.doc.atoms.values()].map((a) => a.alias ?? a.el);
+      const ok = wanted === 'end on' ? bonds.some((b) => isEndOn(olomol.doc, b)) : wanted === 'sawhorse' ? bonds.some((b) => sawhorseOf(olomol.doc, b))
+        : wanted === 'perspective' ? bonds.filter((b) => b.stereo === 'perspective').length === 2 && labels.every((l) => l === 'C')
+        : wanted === 'fischer' ? [...olomol.doc.atoms.values()].some((a) => a.projection === 'fischer') && olomol.doc.atoms.size === 5
+        : olomol.doc.atoms.size === wanted && labels.every((l) => l === 'C');
+      return `${id}: ${olomol.doc.atoms.size} atoms${ok ? '' : ' (not drawn its way)'}`;
+    }, [id, wanted]));
+  }
+  check(examples.every((e) => !/not drawn|: 0 atoms/.test(e)), `each projection tool on the empty canvas puts its example there (${examples.join('; ')})`);
+  await page.keyboard.press('Escape');
 }

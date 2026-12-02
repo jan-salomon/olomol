@@ -603,5 +603,30 @@ H 1.2405 -2.1486 0.0000`]);
     check(!read.amidine.error && read.amidine.models === 1 && !read.benzene.error && read.benzene.atoms === 'CCCCCC' && read.benzene.models === 1,
       `XYZ files: acetamidine (its N–H kept) with methane opened, with its 3D model (${JSON.stringify(read.amidine)}); benzene in the xy plane laid out without its H, with its 3D model (${JSON.stringify(read.benzene)})`);
   }
-}
 
+  // --- XYZ of main-group molecules by VSEPR (Gillespie): XeOF4's O apical, PhICl2 T-shaped with its Ph on the stem;
+  // ClF3's file opened again with its 3D model ---
+  {
+    const exported = {};
+    for (const [smiles, centre] of [['O=[Xe](F)(F)(F)F', 'Xe'], ['ClI(Cl)c1ccccc1', 'I'], ['FCl(F)F', 'Cl']]) {
+      await clear();
+      await paste(smiles);
+      exported[smiles] = await state(async ([centre]) => {
+        const { writeAs, readAny } = await import('/src/io/files.js');
+        const xyz = await writeAs(olomol.doc, 'xyz');
+        const atoms = xyz.trim().split('\n').slice(2).map((l) => { const [el, x, y, z] = l.trim().split(/\s+/); return { el, p: [+x, +y, +z] }; });
+        const c = atoms.findIndex((a) => a.el === centre);
+        const near = atoms.map((_, i) => i).filter((i) => i !== c && atoms[i].el !== 'H' && Math.hypot(...atoms[i].p.map((x, n) => x - atoms[c].p[n])) < 2.6);
+        const angle = (i, j) => { const [u, w] = [i, j].map((k) => atoms[k].p.map((x, n) => x - atoms[c].p[n])); return Math.round((Math.acos(u.reduce((s, x, n) => s + x * w[n], 0) / Math.hypot(...u) / Math.hypot(...w)) * 180) / Math.PI); };
+        const byPair = {};
+        near.forEach((i, k) => near.slice(k + 1).forEach((j) => { (byPair[[atoms[i].el, atoms[j].el].sort().join('-')] ??= []).push(angle(i, j)); }));
+        const back = (await readAny(xyz, { name: 'back.xyz' })).doc;
+        return { byPair, models: back.models.size };
+      }, [centre]);
+    }
+    const xeof4 = exported['O=[Xe](F)(F)(F)F'];
+    const phicl2 = exported['ClI(Cl)c1ccccc1'];
+    check(xeof4.byPair['F-O'].every((a) => a > 85 && a < 95) && phicl2.byPair['Cl-Cl'][0] > 170 && exported['FCl(F)F'].models === 1,
+      `XYZ by VSEPR: XeOF4's O apical (O–Xe–F ${xeof4.byPair['F-O']}), PhICl2's Cl–I–Cl ${phicl2.byPair['Cl-Cl']}; ClF3 opened again with its 3D model (${exported['FCl(F)F'].models})`);
+  }
+}

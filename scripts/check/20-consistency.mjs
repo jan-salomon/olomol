@@ -201,10 +201,12 @@ export default async function run() {
   await page.locator('.dock button.el', { hasText: /^O$/ }).click();
   await page.mouse.move(5, 300);
   await state(() => { olomol.setTool({ name: 'select' }); olomol.select([...olomol.doc.atoms.keys()].slice(0, 2)); });
+  // (those with an H or a lone pair to leave an electron of: an N⁺ with four bonds has neither)
+  const able = await state(() => [...olomol.doc.atoms.keys()].slice(0, 2).filter((id) => olomol.scene.atoms.get(id).chem.hydrogens || olomol.scene.atoms.get(id).chem.lonePairs).length);
   await page.keyboard.press('.');
-  const after = await state(() => ({ o: [...olomol.doc.atoms.values()].filter((a) => a.el === 'O').length, radicals: [...olomol.doc.atoms.values()].filter((a) => a.radical).length }));
-  check(nitrogens === 3 && after.o === 1 && after.radicals === 2,
-    `N over one of three selected atoms: all three N (${nitrogens}); the bottom bar's O with an atom selected: that atom O (${after.o}); . over two selected atoms: both unpaired (${after.radicals})`);
+  const after = await state(() => ({ o: [...olomol.doc.atoms.values()].filter((a) => a.el === 'O').length, radicals: [...olomol.doc.atoms.values()].filter((a) => olomol.scene.atoms.get(a.id)?.chem.unpaired).length }));
+  check(nitrogens === 3 && after.o === 1 && able >= 1 && after.radicals === able,
+    `N over one of three selected atoms: all three N (${nitrogens}); the bottom bar's O with an atom selected: that atom O (${after.o}); . over two selected atoms: each that can, unpaired (${after.radicals} of ${able})`);
   await state(() => olomol.setTool({ name: 'bond', order: 1, stereo: '' }));
   await page.locator('.dock button.el', { hasText: /^N$/ }).click();
   await state(() => olomol.clearSelection());

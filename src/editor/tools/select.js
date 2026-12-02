@@ -736,7 +736,7 @@ function linkedIds(ed, atomIds) {
 }
 
 // Ctrl+A, step by step, as the clicks take more: part of a molecule selected, its whole molecule (a double click's,
-// every molecule the selection has atoms of); these whole already, the molecules curved arrows join them to (a
+// every molecule the selection has atoms of) and its 3D model, or a 3D model selected, with its molecule; these whole already, the molecules curved arrows join them to (a
 // mechanism); those too, their reaction rows (a triple click's); those too, everything. Nothing selected: everything
 // at once.
 export function growSelection(ed) {
@@ -749,8 +749,14 @@ export function growSelection(ed) {
   // (a text on a molecule's anchor, its name or number, counts as its molecule: Ctrl+A on a name takes the molecule
   // first, then on as from the molecule)
   const anchors = [...before].map((id) => ed.doc.texts.get(id)?.anchor).filter((id) => id != null && ed.doc.atoms.has(id));
-  const touched = new Set([...ed.selectedAtoms(), ...anchors]);
-  const whole = fragments(ed.doc).filter((members) => members.some((id) => touched.has(id))).flatMap((members) => moleculeIds(ed, members));
+  // (a 3D model on the canvas and its molecule go together: the model selected, its molecule first; the molecule
+  // selected, its model with it)
+  const models = [...(ed.doc.models?.values() ?? [])];
+  const ofModels = [...before].filter((id) => ed.doc.models?.has(id)).flatMap((id) => ed.doc.models.get(id).atoms.filter((a) => ed.doc.atoms.has(a)));
+  const touched = new Set([...ed.selectedAtoms(), ...anchors, ...ofModels]);
+  const molecules = fragments(ed.doc).filter((members) => members.some((id) => touched.has(id)));
+  const inThem = new Set(molecules.flat());
+  const whole = [...molecules.flatMap((members) => moleculeIds(ed, members)), ...models.filter((m) => m.atoms.some((a) => inThem.has(a))).map((m) => m.id)];
   if (grown(whole)) {
     ed.select([...before, ...whole]);
     return;

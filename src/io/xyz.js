@@ -237,7 +237,7 @@ export function molfile3D(atoms, { bonds, charges, radicals }) {
 }
 
 // An XYZ text of atoms [{ el, x, y, z }].
-function xyzText(atoms, comment) {
+export function xyzText(atoms, comment) {
   const lines = [String(atoms.length), comment.replace(/\n/g, ' ')];
   for (const a of atoms) lines.push(`${a.el.padEnd(2)} ${f(a.x, 12, 6)} ${f(a.y, 12, 6)} ${f(a.z, 12, 6)}`);
   return `${lines.join('\n')}\n`;

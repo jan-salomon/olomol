@@ -15,7 +15,7 @@
 // or saved again by Ketcher). KET has y up; the drawing has y down.
 import { isElement } from '../chem/elements.js';
 import { addArrow, addAtom, addBond, addBracket, addCurve, addFill, addOrbital, addOverlap, addPlus, addRepeatingUnit, addText, bondsByAtom, emptyDoc, isCovalent, orbitalAngle, repeatingUnits } from '../model/doc.js';
-import { electronsOf } from '../chem/valence.js';
+import { electronsOf, radicalCodeOf, settleRadicals } from '../chem/valence.js';
 import { addNewmanMolecule } from '../chem/newman.js';
 import { fragments } from '../model/graph.js';
 import { eitherAsWavy } from './molfile.js';
@@ -83,7 +83,9 @@ export function toKet(doc, { ids = null, settings = DEFAULT_SETTINGS, pictures =
         ...(atom.isotope && { isotope: atom.isotope }),
         // (three or four unpaired electrons: no KET code for them; ours in the olomol section. Their hydrogens said, as
         // in a molfile: else Indigo would give KET's radical 3 hydrogens of its own, ·N̈· as [NH])
-        ...(atom.radical && { radical: Math.min(atom.radical, 3) }),
+        // (as drawn: set by hand or as the electron count gives it; three or four unpaired as the count gives them, a
+        // lone atom's Lewis symbol, as none: its H count, 0, says it, and read back it is the same)
+        ...(((code) => code && (code <= 3 || atom.radical) && { radical: Math.min(code, 3) })(radicalCodeOf(atom, byAtom.get(atom.id) ?? []))),
         // (on a partial bond too: Ketcher, taking it for a hydrogen bond, would give the atom hydrogens of its own,
         // a transition state's HO as H2O)
         ...(atom.hCount !== null && atom.hCount !== undefined ? { implicitHCount: atom.hCount } : (atom.radical > 3 || onPartial(atom)) && { implicitHCount: electronsOf(atom, byAtom.get(atom.id) ?? []).hydrogens }),
@@ -519,6 +521,9 @@ export function readKet(input, doc = emptyDoc(), [dx, dy] = [0, 0], { valences =
   if (extra?.style && STYLE_NAMES.includes(extra.style.style)) {
     doc.style = styleOf({ style: extra.style.style, customStyle: extra.style.style === 'custom' ? clampPoints(extra.style.customStyle) : undefined, charges: extra.style.charges, lonePairs: extra.style.lonePairs });
   }
+  // (a radical with the H count that gives it anyway, as a molfile's is read: kept as that count, so that a bond
+  // drawn to it uses its electron; three or four unpaired, a Lewis symbol's, as written)
+  settleRadicals(doc, ids.filter((id) => doc.atoms.get(id)?.radical > 0 && doc.atoms.get(id).radical <= 3));
   // (abbreviations drawn out: Ketcher's and Indigo's, and ours, written so for Ketcher: labels again, files.js)
   return { doc, ids, title: extra?.title ?? null, superatoms, scale: Number(extra?.scale) > 0 ? Number(extra.scale) : 1 };
 }

@@ -9,11 +9,11 @@
 // (render/model3d.js). Opened with one 3D model of the canvas selected, it
 // turns that model: "Apply" keeps the turn and the look.
 import { useEffect, useRef, useState } from 'react';
-import { applyCandidate, drawing3D, handedLike, model3D, pointHydrogenBonds, towardAcceptors, placed, prepare, putDrawing, relayoutTargets, sameMolecule, withCandidate } from '../layout/relayout.js';
-import { shapeOf, shapeSticks } from '../layout/shape3d.js';
-import { arrange, covalentPieces, hydrogenBondsBetween, inSceneUnits, relaxed, sceneSticks } from '../layout/scene3d.js';
-import { bestRotation, hardToRead, multiply, projected, rotationAbout, views } from '../layout/threeD.js';
+import { applyCandidate, drawing3D, model3D, placed, putDrawing, relayoutTargets, sameMolecule } from '../layout/relayout.js';
+import { covalentPieces } from '../layout/scene3d.js';
+import { hardToRead, multiply, projected, rotationAbout, views } from '../layout/threeD.js';
 import { labelColours, stickMarkup, stickPicture } from '../render/sticks.js';
+import { keptUnit, marksOf, moleculeView, sceneView, sticksOnShape } from '../layout/viewModel.js';
 import { savePicture } from './actions.js';
 import { elementColor } from '../chem/elements.js';
 import { emptyDoc, orbitalAngle } from '../model/doc.js';
@@ -75,110 +75,14 @@ const sub = (a, b) => a.map((v, i) => v - b[i]);
 const centroid = (points) => [0, 1, 2].map((k) => points.reduce((s, p) => s + p[k], 0) / points.length);
 const turn = (r, v) => r.map((row) => row[0] * v[0] + row[1] * v[1] + row[2] * v[2]);
 
-// The model's every atom (model.atoms) placed as the view starts (`start`: the molecule's own atoms as the
-// view has them), so that the stick model turns with the drawing: the same rigid move as from the model's points.
-// With the drawing's colours and highlights of the molecule's atoms and bonds (`doc`: the drawing).
-function sticksAt(model, start, molecule, doc) {
-  if (!model.atoms) return null;
-  const [cf, ct] = [centroid(model.points), centroid(start)];
-  const r = bestRotation(model.points.map((p) => sub(p, cf)), start.map((p) => sub(p, ct)));
-  return { elements: model.atoms.elements, bonds: model.atoms.bonds, groups: model.atoms.groups, marks: marksOf(molecule, doc), drawn: molecule.atomIds.length, base: model.atoms.points.map((p) => turn(r, sub(p, cf)).map((v, k) => v + ct[k])) };
-}
-
-// The drawing's colours and highlights of a molecule's atoms and bonds, as a stick model takes them
-function marksOf(molecule, doc) {
-  const marks = { atomColour: new Map(), atomHighlight: new Map(), bondColour: new Map(), bondHighlight: new Map() };
-  molecule.atomIds.forEach((id, k) => {
-    const atom = doc.atoms.get(id);
-    if (atom?.color) marks.atomColour.set(k, atom.color);
-    if (atom?.highlight) marks.atomHighlight.set(k, atom.highlight);
-  });
-  molecule.bondIds.forEach((id, k) => {
-    const bond = doc.bonds.get(id);
-    const { a, b } = molecule.links[k];
-    const key = `${Math.min(a, b)}-${Math.max(a, b)}`;
-    if (bond?.color) marks.bondColour.set(key, bond.color);
-    if (bond?.highlight) marks.bondHighlight.set(key, bond.highlight);
-  });
-  return marks;
-}
-
-// The shape a drawing from a 3D view kept (shape3d.js), as a model to turn (Turn in 3D's model: points, pairs), or
-// null: none, its drawing moved away from it, or neither it nor its mirror image this molecule (a drawing flipped
-// as its enantiomer: the mirror image)
-async function keptShape(job, molecule, doc) {
-  const fitted = shapeOf(doc, molecule.atomIds);
-  if (!fitted) return null;
-  const model = { pairs: molecule.links.map((l) => [l.a, l.b]), complex: null, metal: null, axial: null, atoms: null };
-  for (const points of [fitted.points3, fitted.points3.map(([x, y, z]) => [x, y, -z])]) {
-    const drawing = placed(molecule, drawing3D(job, molecule, { ...model, points }, projected(points, IDENTITY), { seen: true }));
-    if (await sameMolecule(job, molecule, withCandidate(doc, job, { drawings: [drawing] }))) return { ...model, points, sticks: shapeSticks(job.RDKit, molecule, points) };
-  }
-  return null;
-}
-
-// Several molecules turned together (scene3d.js): each built in 3D on its own (or, all drawn from a 3D view before,
-// as drawn), put together (docked along their hydrogen bonds, the rest where they are drawn), one stick model of
-// them all. { job, scene: [{ molecule, model, base }], doc, own, centre, scale, sticks } or { reason }.
+// Several molecules turned together (scene3d.js, built by viewModel.js as a file gets them too), with what the
+// panel needs: { job, scene: [{ molecule, model, base }], doc, own, centre, scale, sticks } or { reason }.
 async function openScene(editor, pieces, cancelled) {
-  const job = await prepare(editor, { molecules: pieces, partial: false });
-  job.cancelled = cancelled;
-  const hbonds = hydrogenBondsBetween(editor.doc, job.molecules.map((m) => m.atomIds));
-  const all = job.molecules.flatMap((m) => m.atomIds);
-  const kept = shapeOf(editor.doc, all);
-  let bases;
-  let sticks;
-  if (kept) {
-    // as drawn: each molecule's part of the shape kept (and its stick model: the shape, its hydrogens placed on it)
-    let start = 0;
-    bases = job.molecules.map((m) => kept.points3.slice(start, (start += m.atomIds.length)));
-    sticks = job.molecules.map((m, p) => shapeSticks(job.RDKit, m, bases[p]));
-    for (const [p, m] of job.molecules.entries()) {
-      if (sticks[p]) continue;
-      const built = await model3D(job, m);
-      if (built.reason) return built;
-      sticks[p] = sticksAt(built, bases[p], m, editor.doc);
-    }
-  } else {
-    const models = [];
-    for (const m of job.molecules) {
-      const built = await model3D(job, m);
-      if (cancelled()) return { reason: 'cancelled' };
-      if (built.reason) return built;
-      models.push(inSceneUnits(built));
-    }
-    const placed = arrange(job.molecules.map((m, p) => ({
-      elements: models[p].atoms?.elements ?? m.elements, points: models[p].atoms?.points ?? models[p].points,
-      bonds: models[p].atoms?.bonds ?? m.links.map((l) => [l.a, l.b, l.order ?? 1, l.kind ?? null]), own: m.atomIds.length,
-      page: m.atomIds.map((id) => [editor.doc.atoms.get(id).x, editor.doc.atoms.get(id).y]),
-    })), hbonds);
-    // (seen from its clearest side, as one molecule is: the scene turned as views() would see it)
-    const own = placed.flatMap((points, p) => points.slice(0, job.molecules[p].atomIds.length));
-    const offsets = job.molecules.map((m, p) => job.molecules.slice(0, p).reduce((sum, x) => sum + x.atomIds.length, 0));
-    const pairs = [...job.molecules.flatMap((m, p) => m.links.map((l) => [l.a + offsets[p], l.b + offsets[p]])), ...hbonds.map(({ p, i, q, j }) => [i + offsets[p], j + offsets[q]])];
-    const [clearest] = views(own, pairs, { count: 1, labelled: job.molecules.flatMap((m) => m.elements.map((el) => el !== 'C')) });
-    const from = centroid(own);
-    const turned = bestRotation(own.map((q) => sub(q, from)), clearest.points3);
-    const seen = placed.map((points) => points.map((q) => turn(turned, sub(q, from))));
-    bases = seen.map((points, p) => points.slice(0, job.molecules[p].atomIds.length));
-    sticks = job.molecules.map((m, p) => ({ elements: models[p].atoms?.elements ?? m.elements, bonds: models[p].atoms?.bonds ?? [], groups: models[p].atoms?.groups ?? [], drawn: m.atomIds.length, base: seen[p] }));
-  }
-  const together = sceneSticks(sticks, hbonds);
-  // (a hydrogen bond's hydrogen the models added, turned to its acceptor in the other molecule)
-  towardAcceptors({ points: together.base, bonds: together.bonds, elements: together.elements }, together.drawn, together.bonds.filter(([, , , kind]) => kind === 'hbond').map(([a, b]) => [a, b]));
-  // built anew (not as drawn): the docked scene minimised as one by the force field, its hydrogen bonds its own
-  if (!kept && hbonds.length) {
-    const charges = [...job.molecules.flatMap((m) => m.atomIds.map((id) => editor.doc.atoms.get(id).charge ?? 0)), ...new Array(together.elements.length - together.drawn).fill(0)];
-    const points = await relaxed(together, charges);
-    if (cancelled()) return { reason: 'cancelled' };
-    if (points) {
-      together.base = points;
-      let from = 0;
-      bases = job.molecules.map((m) => points.slice(from, (from += m.atomIds.length)));
-    }
-  }
-  // (the hydrogen bonds' sticks from the hydrogens the force field gave them)
-  pointHydrogenBonds({ points: together.base, bonds: together.bonds, elements: together.elements });
+  const built = await sceneView(editor, pieces, cancelled);
+  if (built.reason) return built;
+  const { job, all, bases, together } = built;
+  // (kept as drawn: its size in Å from its first molecule's 3D model, built meanwhile)
+  const unitReady = built.unit || !built.kept ? null : model3D(job, job.molecules[0]).then((m) => (m.reason ? null : keptUnit(m, bases[0], job.molecules[0])), () => null);
   // the colours and highlights, each molecule's at its atoms' places in the scene
   const marks = { atomColour: new Map(), atomHighlight: new Map(), bondColour: new Map(), bondHighlight: new Map() };
   let offset = 0;
@@ -209,7 +113,7 @@ async function openScene(editor, pieces, cancelled) {
     const base = bases[p].map((q) => sub(q, middle));
     return { molecule: m, base, model: { points: base, pairs: m.links.map((l) => [l.a, l.b]), complex: null, metal: null, axial: null } };
   });
-  return { job, scene, doc, own, centre, scale: Math.min(LARGEST, Math.min(WIDTH, HEIGHT) / (2 * radius)), sticks: { ...together, base: together.base.map((q) => sub(q, middle)), marks } };
+  return { job, scene, doc, own, centre, scale: Math.min(LARGEST, Math.min(WIDTH, HEIGHT) / (2 * radius)), sticks: { ...together, base: together.base.map((q) => sub(q, middle)), marks, unit: built.unit }, unitReady };
 }
 
 // Has the stick model hydrogens of its own (not the drawing's atoms: its first `drawn`)?
@@ -230,6 +134,12 @@ export default function Turn3D({ editor, dark, onClose }) {
   const [clear, setClear] = useState(true); // no bond seen too nearly end on to read
   const [sticks, setSticks] = useState(false); // the stick model shown instead of the drawing
   const showSticks = useRef(false);
+  // (Put on canvas waiting for a kept shape's size: put once, and not after the window is closed meanwhile)
+  const putting = useRef(false);
+  const open = useRef(true);
+  useEffect(() => () => {
+    open.current = false;
+  }, []);
   // a 3D model of the canvas to turn (one selected, nothing else): its own model and look, Apply to keep them
   const [item] = useState(() => {
     const ids = editor.selected('models');
@@ -339,6 +249,10 @@ export default function Turn3D({ editor, dark, onClose }) {
             return;
           }
           live.current = { ...scene, rotation: IDENTITY, faces: new Map(), spatial: new Map() };
+          // (kept as drawn: its size in Å on its stick model once worked out, before it is put on the canvas)
+          live.current.unitReady = scene.unitReady?.then((unit) => {
+            if (unit && live.current?.job === scene.job) live.current.sticks = { ...live.current.sticks, unit };
+          });
           setState({ status: 'ready' });
         } catch (error) {
           console.error('[3D]', error);
@@ -347,24 +261,16 @@ export default function Turn3D({ editor, dark, onClose }) {
         return;
       }
       try {
-        const job = await prepare(editor, targets);
-        job.cancelled = () => cancelled; // (closed: its 3D tries stop)
-        const [molecule] = job.molecules;
-        // a drawing from a 3D view whose shape it kept (shape3d.js): opened on it as drawn, the 3D model (for the stick
-        // model) built meanwhile and laid onto it; else a 3D model built and its clearest view
-        const kept = molecule.links.some((l) => l.kind) ? null : await keptShape(job, molecule, editor.doc);
+        // (built by viewModel.js, as a file gets it too)
+        const view = await moleculeView(editor, targets, () => cancelled);
         if (cancelled) return;
-        // (built anew for a drawing with depth, an atom added since, say: a helix the way round it is drawn)
-        const depth = molecule.atomIds.map((id, k) => [k, editor.doc.atoms.get(id)]).filter(([, a]) => typeof a?.z === 'number').map(([k, a]) => [k, [a.x, -a.y, a.z]]);
-        const model = kept ?? handedLike(job, molecule, await model3D(job, molecule), depth);
-        if (cancelled) return;
-        if (model.reason) {
-          setState({ status: 'error', message: t('No 3D model of this molecule: {reason}.', { reason: model.reason }) });
+        if (view.reason) {
+          setState({ status: 'error', message: t('No 3D model of this molecule: {reason}.', { reason: view.reason }) });
           return;
         }
-        // starting from the clearest view; the model's own copy of the molecule to draw
-        const { complex } = model;
-        const [clearest] = kept ? [{ points3: kept.points }] : views(model.points, model.pairs, { axes: !complex, flat: complex?.flat, prefer: complex?.prefer, complex, count: 1, labelled: molecule.elements.map((el) => el !== 'C') });
+        const { job, molecule, model, kept, clearest } = view;
+        const sticks = view.sticks && { ...view.sticks, unit: view.unit };
+        // the model's own copy of the molecule to draw
         const doc = emptyDoc();
         for (const id of molecule.atomIds) doc.atoms.set(id, structuredClone(editor.doc.atoms.get(id)));
         for (const id of molecule.bondIds) doc.bonds.set(id, structuredClone(editor.doc.bonds.get(id)));
@@ -386,8 +292,6 @@ export default function Turn3D({ editor, dark, onClose }) {
           }
           doc.orbitals.set(copy.id, copy);
         }
-        // (a kept shape's stick model: the shape with its hydrogens placed on it, at once)
-        const sticks = kept?.sticks ? { ...kept.sticks, marks: marksOf(molecule, editor.doc) } : sticksAt(model, clearest.points3, molecule, editor.doc);
         // one size for the drawing and the stick model (they lie on each other), with room for the drawing's labels
         // and for the stick model's groups drawn out (a benzoate's whole benzoyl, not just its label), turned any way, its
         // balls as large as space-filling ones (switching the style moves nothing)
@@ -398,12 +302,16 @@ export default function Turn3D({ editor, dark, onClose }) {
           bonds: new Map(molecule.bondIds.map((id) => [id, editor.doc.bonds.get(id).color ?? null]).filter(([, c]) => c)) };
         live.current = { job, molecule, model, base: clearest.points3, doc, own, faces, spatial, scale: Math.min(LARGEST, Math.min(WIDTH, HEIGHT) / (2 * radius)), rotation: IDENTITY, sticks };
         setState({ status: 'ready', lost: Boolean(model.conformationLost) });
-        if (kept && !sticks) {
-          // (a molecule with labels: its groups drawn out are the 3D model's, built meanwhile and laid onto the shape)
-          model3D(job, molecule).then((built) => {
+        if (kept) {
+          // its 3D model built meanwhile: for a molecule with labels its stick model (its groups drawn out are the 3D
+          // model's, laid onto the shape), and for any its size in Å (a model put on the canvas keeps it, for a file)
+          live.current.unitReady = model3D(job, molecule).then((built) => {
             if (cancelled || built.reason || live.current?.job !== job) return;
-            live.current.sticks = sticksAt(built, clearest.points3, molecule, editor.doc);
-            setState((s) => ({ ...s, sticks: true }));
+            const unit = keptUnit(built, kept.points, molecule);
+            if (!live.current.sticks) {
+              live.current.sticks = { ...sticksOnShape(built, clearest.points3, molecule, editor.doc), unit };
+              setState((s) => ({ ...s, sticks: true }));
+            } else live.current.sticks = { ...live.current.sticks, unit };
           }, () => {});
         }
       } catch (error) {
@@ -525,8 +433,13 @@ export default function Turn3D({ editor, dark, onClose }) {
     savePicture(editor, stickPicture({ ...now.sticks, points }, now.scale, stickLook(shown.current, false, true, depthNow())), format, '-3d');
   };
   // the stick model as it is turned and shown, onto the canvas beside its molecule (a 3D model)
-  const putOnCanvas = () => {
+  const putOnCanvas = async () => {
+    if (putting.current) return;
+    putting.current = true;
+    // (a shape kept: its size in Å worked out first, a moment at most)
+    await live.current?.unitReady?.catch(() => {});
     const now = live.current;
+    if (!now || !open.current) return;
     putModel(editor, { sticks: now.sticks, rotation: now.rotation, atomIds: now.scene ? now.scene.flatMap((piece) => piece.molecule.atomIds) : now.molecule.atomIds, look: shown.current });
     editor.say(t('3D model put on the canvas: the panel on the right shows it another way. Ctrl+Z undoes it.'));
     onClose();

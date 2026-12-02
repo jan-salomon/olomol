@@ -1,12 +1,13 @@
-// 3D in the browser: XYZ files written with RDKit's ETKDG (megane-rdkit, BSD)
-// and OpenChemLib (BSD; loaded the first time, with its 1.3 MB of torsion and
-// force field data) and read through RDKit. The work itself is in xyz.js.
+// 3D in the browser: the workers that build 3D models (RDKit's ETKDG by
+// megane-rdkit, BSD; OpenChemLib, BSD, loaded the first time, with its 1.3 MB
+// of torsion and force field data; UFF for complexes), and XYZ files read
+// through RDKit. An XYZ file written is the 3D model olomol shows (xyzModel.js).
 import { countedBody, progress } from './download.js';
 import { getRDKit, layoutOf } from './rdkit.js';
 import { readMol } from './readMol.js';
-import { conformersXyz, sameStereo, xyzMolfile } from './xyz.js';
-import { conformerAtoms, minimised, moleculeIn3D } from '../layout/conformer.js';
-import { asDrawn, buildComplex, hasMetal } from '../layout/threeD.js';
+import { xyzMolfile } from './xyz.js';
+import { minimised, moleculeIn3D } from '../layout/conformer.js';
+import { buildComplex } from '../layout/threeD.js';
 import { t } from '../i18n/i18n.js';
 
 // its data counted for the progress bar (the code, 1 MB, comes alongside)
@@ -32,18 +33,6 @@ export function openChemLib() {
       throw error;
     });
   return loading;
-}
-
-// RDKit's 3D embedding on the page (only where no worker can start), or null if it can't start; asked again next time.
-let embedding = null;
-function rdkit3D() {
-  embedding ??= Promise.all([import('megane-rdkit'), import('megane-rdkit/dist/megane-rdkit.wasm?url')])
-    .then(([{ loadRDKit }, { default: wasm }]) => loadRDKit({ locateFile: () => wasm }))
-    .catch(() => {
-      embedding = null;
-      return null;
-    });
-  return embedding;
 }
 
 // 3D tries (layout/conformerWorker.js) in workers, so the page doesn't freeze, several tries at once: at most
@@ -155,8 +144,8 @@ export const conformerIn3D = (molfile, seed, group = null) => inWorker({ molfile
 
 // A metal complex, a transition state or a main-group centre beyond the octet optimised by UFF in a worker (it
 // takes a few seconds for a large one: a porphyrin with phenyls): buildComplex's result. Only what it reads is sent.
-export const complexIn3D = ({ elements, points, links, molfile, lonePairs, hydrogens }, group = null) => {
-  const molecule = { elements, points, links, molfile, lonePairs, hydrogens };
+export const complexIn3D = ({ elements, points, links, molfile, lonePairs, unpaired, hydrogens }, group = null) => {
+  const molecule = { elements, points, links, molfile, lonePairs, unpaired, hydrogens };
   return inWorker({ complex: molecule }, () => openChemLib().then((OCL) => buildComplex(molecule, { OCL })), group);
 };
 
@@ -165,9 +154,6 @@ export const complexIn3D = ({ elements, points, links, molfile, lonePairs, hydro
 export const minimisedIn3D = (molfile, group = null) => inWorker({ minimise: molfile },
   () => openChemLib().then((OCL) => minimised(OCL, molfile)), group);
 
-// A try for a file in a worker (see conformerAtoms): the atoms with their hydrogens, or null.
-const atomsIn3D = (input, seed, group = null) => inWorker({ input, seed },
-  () => Promise.all([openChemLib(), rdkit3D()]).then(([OCL, RDKit3D]) => conformerAtoms(RDKit3D, OCL, input, seed)), group);
 
 // The tries of `group` nobody wants any more (enough found, the window closed): those waiting dropped,
 // the workers making one stopped (a fresh one starts for the next try)
@@ -188,51 +174,6 @@ export function stopConformers(group) {
 
 // Tries started together (as many as there are workers), to be taken in order.
 export const conformerBatch = () => WORKERS;
-
-// A metal complex for a file, built as Turn in 3D builds it (buildComplex's quick checks, then UFF in a
-// worker): { atoms: [{ el, x, y, z }] in Å with every hydrogen, as drawn, not its mirror image (Λ stays Λ) },
-// or null where `molecule` (describeMolecule's) is no metal complex: a conformer then, as for any molecule.
-// Throws, in the page's language, what Turn in 3D says where it can't build one (ferrocene's η-ligands).
-async function complexAtoms(molecule, group) {
-  const OCL = await openChemLib();
-  // (refused: an answer for the user, not a fault: not logged as one)
-  const refuse = (reason) => Object.assign(new Error(t('No 3D model of this molecule: {reason}.', { reason })), { refused: true });
-  const quick = buildComplex(molecule, { OCL, defer: true });
-  if (quick?.reason) throw refuse(quick.reason);
-  if (!quick?.deferred) return null;
-  const built = await complexIn3D(molecule, group);
-  if (built?.reason) throw refuse(built.reason);
-  if (!built?.angstrom) throw refuse(t('the universal force field (UFF) could not be set up for it'));
-  const mirrored = asDrawn(molecule, built.metal, built.points) !== built.points;
-  return { atoms: built.angstrom.map((a) => ({ ...a, z: mirrored ? -a.z : a.z })), uff: true };
-}
-
-// An XYZ text for these molecules ([{ molfile (V2000), molecule (describeMolecule's) }]): a metal complex
-// optimised by UFF as in Turn in 3D (complexAtoms); any other molecule a conformer, RDKit's 3D embedding and
-// OpenChemLib getting RDKit's isomeric SMILES of it (OpenChemLib misreads wedges at some crowded centres),
-// each conformer checked against the drawing. The work is done in the workers, so the page goes on working:
-// `watch` as in conformersXyz, for the progress and to stop it. `comment({ uff, conformers })`: the comment
-// line, by how many molecules were built which way.
-export async function writeXyz(entries, comment, watch = {}) {
-  const RDKit = await getRDKit();
-  const molfiles = entries.map((e) => e.molfile);
-  const inputs = entries.map(({ molfile, molecule }) => {
-    let input = molfile; // (RDKit can't read it: OpenChemLib takes the molfile)
-    try {
-      const mol = readMol(RDKit, molfile, { removeHs: true });
-      try {
-        input = mol.get_smiles();
-      } finally {
-        mol.delete();
-      }
-    } catch {
-      // as it is
-    }
-    // (only a molecule with a metal goes to the complex builder: OpenChemLib isn't loaded on the page for the rest)
-    return molecule && hasMetal(molecule) ? { input, build: (group) => complexAtoms(molecule, group) } : input;
-  });
-  return conformersXyz(null, inputs, comment, (k, xyz) => sameStereo(RDKit, molfiles[k], xyz), null, { attempt: atomsIn3D, batch: WORKERS, stop: stopConformers, ...watch });
-}
 
 // An XYZ text as a 2D molfile: the bonds from the distances, R/S and E/Z
 // from the geometry, then RDKit's 2D drawing, hydrogens implicit.

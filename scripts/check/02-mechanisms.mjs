@@ -7,6 +7,9 @@ import {
 } from './harness.mjs';
 // (its parts, in the order run:)
 //   electron pushing
+//   unpaired electrons as the electron count gives them: a lone Cl with H 0 (the . key), ·Cl again HCl; a lone O
+//   with H 0 its Lewis symbol, the panel's auto saying so; written as M  RAD; one set by hand that leaves an odd
+//   electron ringed
 //   a curved arrow saved in its second way opens in it from its curve alone, and keeps it after a change
 //   orbitals: a Diels–Alder's p orbitals put on with the orbital tool, a lobe turned and clicked, a dashed
 export default async function run() {
@@ -154,7 +157,7 @@ export default async function run() {
     `keys with a selection: + charges every atom (${charged.join()}), 2 makes every bond double (${doubled.join()}), the tool kept (${toolAfter}); over an atom outside it, that one (O ${one[0]}, CH3 ${one[1]}); undone (${restored})`);
   }
   await hoverAndPress(await atomXY(methyl), '.');
-  check((await state((id) => olomol.doc.atoms.get(id).radical, methyl)) === 2, 'key "." over an atom: an unpaired electron');
+  check((await state((id) => [olomol.scene.atoms.get(id).electrons.unpaired.length, olomol.doc.atoms.get(id).hCount].join(), methyl)) === '1,2', 'key "." over an atom: one H fewer, its electron unpaired');
   await page.keyboard.press('Control+z');
   // + over an atom, also as a Czech keyboard types it: the 1 key (Digit1), its character +
   await hoverAndPress(await atomXY(methyl), '+');
@@ -230,7 +233,7 @@ export default async function run() {
     const [n] = await atomsByEl('N');
     const [cl] = await atomsByEl('Cl');
     await state((id) => olomol.select([id]), n);
-    await page.getByTitle('three unpaired electrons, each on its own side (·N̈· in a Lewis symbol)').click();
+    await page.getByTitle('three unpaired electrons, each on its own side (·Ṇ̈· in a Lewis symbol)').click();
     const lewis = await state((id) => {
       const info = olomol.scene.atoms.get(id);
       return { label: info.label?.runs.map((r) => r.text).join(''), dots: info.electrons.unpaired.map((u) => u.count).join(''), pairs: info.electrons.pairs.length };
@@ -458,4 +461,48 @@ export default async function run() {
   });
   check(kept.read.variant === 1 && kept.read.p1.join() === kept.read.saved.join() && kept.variant === 1 && !kept.hint && kept.p1.join() === kept.read.p1.join(),
     `a curved arrow saved its second way opens so from its curve alone, and keeps it after a change (${JSON.stringify(kept)})`);
+
+  // --- unpaired electrons as the count gives them ---
+  await clear();
+  await paste('Cl');
+  const [lonely] = await atomsByEl('Cl');
+  await hoverAndPress(await atomXY(lonely), '.');
+  const chlorine = await state((id) => [olomol.doc.atoms.get(id).hCount, olomol.scene.atoms.get(id).electrons.unpaired.length, olomol.doc.atoms.get(id).radical].join(), lonely);
+  await hoverAndPress(await atomXY(lonely), '.');
+  const back = await state((id) => [olomol.doc.atoms.get(id).hCount, olomol.scene.atoms.get(id).chem.hydrogens, olomol.scene.atoms.get(id).electrons.unpaired.length].join(), lonely);
+  check(chlorine === '0,1,0' && back === ',1,0', `. over HCl: ·Cl, one H fewer, its electron unpaired, nothing set by hand (${chlorine}); again: HCl (${back})`);
+  await clear();
+  await paste('O');
+  const [oxygen] = await atomsByEl('O');
+  await state((id) => { olomol.change((doc) => { doc.atoms.get(id).hCount = 0; }); olomol.select([id]); }, oxygen);
+  const lewisO = await state((id) => olomol.scene.atoms.get(id).electrons.unpaired.map((u) => u.count).join(''), oxygen);
+  const autoLabel = await page.locator('.inspector .row', { hasText: 'Unpaired' }).locator('button').first().textContent().catch(() => '');
+  const written = await state(() => window.olomolTest.molfile());
+  check(lewisO === '11' && /auto \(2\)/.test(autoLabel) && /M {2}RAD {2}1 {3}1 {3}3/.test(written),
+    `a lone O with H 0: its Lewis symbol, two unpaired apart (${lewisO}); the panel's Unpaired: ${autoLabel}; the molfile says so (${/M {2}RAD.*/.exec(written)?.[0]})`);
+  await state((id) => olomol.change((doc) => { Object.assign(doc.atoms.get(id), { hCount: 1, radical: 3 }); }), oxygen);
+  const odd = await state((id) => olomol.scene.atoms.get(id).chem.error ?? '', oxygen);
+  check(/odd electron/.test(odd) && (await page.locator('.error-ring').count()) >= 1, `a radical set by hand that leaves an odd electron: ringed, said (${odd})`);
+  await state(() => olomol.clearSelection());
+  // the panel: H 2 on a lone C, a carbene's pair (••) and "auto (••)"; Unpaired 1 on CH₄ kept as H 3 (a bond then
+  // uses it); H 0 on a lone Cl, its Lewis symbol with its lone pairs
+  {
+    await clear();
+    await paste('C.C.Cl');
+    const [first, second] = await atomsByEl('C');
+    const [cl] = await atomsByEl('Cl');
+    const row = (name) => page.locator('.inspector .row', { has: page.locator('.name', { hasText: new RegExp(`^${name}$`) }) }).last();
+    await state((id) => olomol.select([id]), first);
+    await row('Hydrogens').locator('button', { hasText: /^2$/ }).click();
+    const carbene = await state((id) => olomol.scene.atoms.get(id).electrons.unpaired.map((u) => u.count).join(), first);
+    const carbeneLabel = await row('Unpaired').locator('button').first().textContent();
+    await state((id) => olomol.select([id]), second);
+    await row('Unpaired').locator('button', { hasText: /^1$/ }).click();
+    const pinned = await state((id) => [olomol.doc.atoms.get(id).hCount, olomol.doc.atoms.get(id).radical].join(), second);
+    await state((id) => olomol.select([id]), cl);
+    await row('Hydrogens').locator('button', { hasText: /^0$/ }).click();
+    const chlorine = await state((id) => [olomol.doc.atoms.get(id).lonePairs, olomol.scene.atoms.get(id).electrons.pairs.length, olomol.scene.atoms.get(id).electrons.unpaired.length].join(), cl);
+    check(carbene === '2' && /auto \(••\)/.test(carbeneLabel) && pinned === '3,0' && chlorine === 'auto,3,1',
+      `the panel: CH₂ a carbene's pair (${carbene}, ${carbeneLabel}); Unpaired 1 on CH₄ kept as H 3 (${pinned}); H 0 on Cl, ·Cl with its pairs (${chlorine})`);
+  }
 }

@@ -250,7 +250,7 @@ export function buildScene(doc, settingsGiven = DEFAULT_SETTINGS, { debug = fals
     if (hSide && lobeAngles.has(atom.id)) shown = { ...shown, hSide }; // (the label writes them there too)
     const want = atom.lonePairs;
     const pairs = want === null || want === undefined ? 0 : want === 'auto' ? e.lonePairs : Math.min(want, 4);
-    const dots = RADICAL_PLACES[atom.radical ?? 0] ?? [];
+    const dots = RADICAL_PLACES[atom.radical || e.radicalCode || 0] ?? [];
     const angles = electronAngles({ bondAngles, hSide, labelled }, Math.max(e.lonePairs, pairs), dots.length, facing.get(atom.id) ?? null, (aims.get(atom.id) ?? []).map((aim) => aim.angle));
     const avoid = [...shownPairs(angles.pairs, pairs), ...angles.radicals, ...(dashes.get(atom.id) ?? [])];
     // (double and triple bonds: their lines lie either side of the angle, where a charge mustn't go)

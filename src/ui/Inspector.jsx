@@ -11,7 +11,8 @@ import { ABBREVIATIONS } from '../chem/abbreviations.js';
 import { isElement, readIsotope, writtenSymbol } from '../chem/elements.js';
 import { writeMolfile } from '../io/molfile.js';
 import { identifiers } from '../io/rdkit.js';
-import { flipArrowSides, reverseArrow } from '../model/doc.js';
+import { bondsByAtom, flipArrowSides, reverseArrow } from '../model/doc.js';
+import { settleRadical, showLewisPairs } from '../chem/valence.js';
 import { fragments } from '../model/graph.js';
 import { moleculeBox } from '../render/scene.js';
 import { turnHalf } from '../arrange/align.js';
@@ -35,10 +36,7 @@ import { HIGHLIGHTS, Swatches } from './Menus.jsx';
 import { SHADE } from '../render/orbitals.js';
 import { MODEL_LOOK, outOfDate } from '../render/model3d.js';
 import { updateModel } from '../editor/models3d.js';
-import { multiply, projected, rotationAbout } from '../layout/threeD.js';
-import { drawing3D, placed, prepare, putDrawing, sameMolecule, withCandidate } from '../layout/relayout.js';
-import { shapeOf } from '../layout/shape3d.js';
-import { covalentPieces } from '../layout/scene3d.js';
+import { multiply, rotationAbout } from '../layout/threeD.js';
 
 import { nextDoubleSide as nextSide } from './keys.js';
 import { copyText, nameSelected, noNameText, putUnder } from './naming.js';
@@ -554,116 +552,6 @@ function ModelSection({ editor, models, onTurn3D }) {
   );
 }
 
-// A molecule drawn from a 3D view, its shape kept (Turn in 3D; layout/shape3d.js): turned on from here as a 3D model
-// is, about the page's vertical and horizontal axes and in it, each step drawn as Turn in 3D draws it (wedges by depth,
-// labels kept clear); a slide one undo step. The 3D engine is got ready on the first touch. Let go: checked to be the
-// same molecule still (its R/S and E/Z, as its wedges say), as Turn in 3D checks.
-const IDENTITY = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
-function ShapeTurns({ editor, members }) {
-  const key = members.join();
-  const [angles, setAngles] = useState({ key, version: -1, x: 0, y: 0, z: 0 });
-  const [warning, setWarning] = useState(null); // (the molecules' key: their last slide gave other molecules)
-  const run = useRef(null); // { key, version, ready, job, pieces: [{ molecule, base, model }], centre }
-  const { doc } = editor;
-  if (doc.orbitals && [...doc.orbitals.values()].some((o) => members.includes(o.atom))) return null; // (orbitals: Turn in 3D)
-  if (!shapeOf(doc, members)) return null;
-  // (a complex, a transition state: built round its metal or centre, which the shape kept doesn't say; Turn in 3D.
-  // Hydrogen bonds are no such bond: molecules held by them turn together)
-  const inside = new Set(members);
-  if ([...doc.bonds.values()].some((b) => (b.kind === 'dative' || b.kind === 'partial') && inside.has(b.a))) return null;
-  const going = run.current?.key === key && run.current.version === editor.docVersion;
-  const shown = going && angles.key === key ? angles : { key, x: 0, y: 0, z: 0 };
-  const start = () => {
-    if (going) {
-      editor.checkpoint();
-      run.current.version = editor.docVersion;
-      return;
-    }
-    editor.checkpoint();
-    const now = { key, version: editor.docVersion, job: null, pieces: null, pending: null };
-    run.current = now;
-    setAngles({ key, version: now.version, x: 0, y: 0, z: 0 });
-    // (each molecule on its own, those held by hydrogen bonds too; all turned about their common middle)
-    const pieces = covalentPieces(editor.doc, members);
-    const ed = { doc: editor.doc, settings: editor.settings, selectedAtoms: () => members };
-    const xs = members.map((id) => editor.doc.atoms.get(id).x);
-    const ys = members.map((id) => editor.doc.atoms.get(id).y);
-    now.centre = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
-    now.ready = (async () => {
-      const job = await prepare(ed, { molecules: pieces, partial: false });
-      const fitted = shapeOf(editor.doc, job.molecules.flatMap((m) => m.atomIds));
-      if (!fitted) return;
-      let from = 0;
-      const turned = [];
-      for (const molecule of job.molecules) {
-        const own = fitted.points3.slice(from, (from += molecule.atomIds.length));
-        // its part of the shape, or that mirrored about its middle (a drawing flipped as its enantiomer): the one
-        // that is this molecule
-        const middle = own.reduce((sum, p) => sum + p[2], 0) / own.length;
-        const model = { pairs: molecule.links.map((l) => [l.a, l.b]), complex: null, metal: null, axial: null };
-        let found = null;
-        for (const base of [own, own.map(([x, y, z]) => [x, y, 2 * middle - z])]) {
-          const drawing = placed(molecule, drawing3D(job, molecule, { ...model, points: base }, projected(base, IDENTITY), { seen: true }));
-          if (await sameMolecule(job, molecule, withCandidate(editor.doc, job, { drawings: job.molecules.map((m) => (m === molecule ? drawing : { points: m.points, stereo: [] })) }))) {
-            found = { molecule, base, model: { ...model, points: base } };
-            break;
-          }
-        }
-        if (!found) return;
-        turned.push(found);
-      }
-      Object.assign(now, { job, pieces: turned });
-    })();
-  };
-  const draw = (now, turn) => {
-    if (!now.pieces || run.current !== now) return;
-    const rotation = multiply(rotationAbout([0, 0, 1], turn.z * DEG), multiply(rotationAbout([1, 0, 0], -turn.x * DEG), multiply(rotationAbout([0, 1, 0], turn.y * DEG), IDENTITY)));
-    const drawings = now.pieces.map(({ molecule, base, model }) => drawing3D(now.job, molecule, model, projected(base, rotation), { seen: true }));
-    // (all where they were: the middle of what they cover where it was)
-    const all = drawings.flatMap((d) => d.points);
-    const [xs, ys] = [all.map((p) => p[0]), all.map((p) => p[1])];
-    const shift = [now.centre[0] - (Math.min(...xs) + Math.max(...xs)) / 2, now.centre[1] - (Math.min(...ys) + Math.max(...ys)) / 2];
-    drawings.forEach((d, k) => putDrawing(editor.doc, now.pieces[k].molecule, { ...d, points: d.points.map(([x, y]) => [x + shift[0], y + shift[1]]) }));
-    editor.touched();
-    now.version = editor.docVersion;
-    setAngles({ ...turn, key: now.key, version: now.version });
-  };
-  const slide = (axis, value) => {
-    const now = run.current;
-    if (!now || now.key !== key) return;
-    const turn = { ...shown, [axis]: value };
-    setAngles({ ...turn, key, version: now.version });
-    now.pending = turn;
-    now.ready.then(() => now.pending === turn && draw(now, turn));
-  };
-  const done = (e) => {
-    e.currentTarget.blur();
-    const now = run.current;
-    if (!now) return;
-    now.ready.then(async () => {
-      if (!now.pieces) {
-        editor.say(t('This drawing no longer fits the 3D shape it was turned from: Turn in 3D builds it anew.'), 'error', 6000);
-        return;
-      }
-      const same = await Promise.all(now.pieces.map(({ molecule }) => sameMolecule(now.job, molecule, editor.doc)));
-      setWarning(same.every(Boolean) ? null : now.key);
-    });
-  };
-  return (
-    <div className="turns" data-testid="shape-turn" title={t('Turned in 3D as it was drawn from its 3D view; Turn in 3D for more')}>
-      {TURNS.map(([axis, label]) => (
-        <label key={axis} className="row slider">
-          <span className="name">{label()}</span>
-          <input type="range" min={-180} max={180} step={1} value={shown[axis]} data-testid={`shape-turn-${axis}`}
-            onPointerDown={start} onKeyDown={start} onChange={(e) => slide(axis, Number(e.target.value))} onPointerUp={done} onKeyUp={done} />
-          <span className="small value">{shown[axis]}°</span>
-        </label>
-      ))}
-      {warning === key && <p className="small warn" data-testid="shape-turn-warning">{t('Check its R/S and E/Z: seen this way, its wedges may not say them. Ctrl+Z undoes it.')}</p>}
-    </div>
-  );
-}
-
 // One shape for every projection's panel section (chair, Haworth, Newman, sawhorse), its rows always in this order:
 // its own turns · turned over · flat with wedges again · the related projection (Newman ⇄ sawhorse, chair ⇄ Haworth).
 // Each row: buttons [{ icon, label (shown, or only the title: an icon alone), title, testId, onClick, mirror }].
@@ -827,7 +715,12 @@ function InspectorPanel({ editor, short, onTurn3D = null }) {
               </div>
             );
           })()}
-          <ShapeTurns editor={editor} members={molecules.flat()} />
+          {allowed('turn-in-3d') && onTurn3D && (
+            // (a molecule drawn from a 3D view opens on its shape kept, as drawn; any other is built in 3D)
+            <div className="row">
+              <button type="button" className="btn" onClick={onTurn3D} data-testid="molecule-turn3d" title={t('Turn in 3D (Shift+3): turn the selected molecule as you like, see it as it will be drawn, then use that view')}>{icons.turn3d}<span className="label">{t('Turn in 3D…')}</span></button>
+            </div>
+          )}
           {allowed('text') && (() => {
             // IUPAC numbers, worked out again after each change; or numbers set by hand
             const auto = molecules.map((members) => members.some((id) => doc.atoms.get(id).autoNumber));
@@ -964,15 +857,21 @@ function InspectorPanel({ editor, short, onTurn3D = null }) {
               </div>
               <div className="row">
                 <span className="name">{t('Unpaired')}</span>
-                {/* (each unpaired electron on a place of its own; the singlet's two together. On an atom without
-                    bonds its lone pairs come on too: a Lewis symbol shows all its electrons, ·N̈·) */}
-                <Seg value={common(atoms, 'radical')} options={[[0, t('none')], [2, '1', t('one unpaired electron (a radical)')], [3, '2', t('two unpaired electrons, each on its own side (triplet; ·Ö: in a Lewis symbol)')],
-                  [4, '3', t('three unpaired electrons, each on its own side (·N̈· in a Lewis symbol)')], [5, '4', t('four unpaired electrons, each on its own side (·Ċ· in a Lewis symbol)')],
+                {/* (auto: as the electron count gives them, the H count set one lower ·CH₃, a lone atom with H 0 its
+                    Lewis symbol; or set: each unpaired electron on a place of its own, the singlet's two together. On
+                    an atom without bonds its lone pairs come on too: a Lewis symbol shows all its electrons, ·Ṇ̈·.
+                    A value that is what auto gives is kept as auto) */}
+                <Seg value={common(atoms.map((a) => ({ v: a.radical || 0 })), 'v')} options={[[0, atoms.length === 1 && scene.atoms.get(atoms[0].id)?.chem.implied ? `${t('auto')} (${scene.atoms.get(atoms[0].id).chem.radicalCode === 1 ? '••' : scene.atoms.get(atoms[0].id).chem.implied})` : t('auto'), t('as the electron count gives: an odd electron left by the H count unpaired (·CH₃), a lone atom with H 0 as its Lewis symbol')], [2, '1', t('one unpaired electron (a radical)')], [3, '2', t('two unpaired electrons, each on its own side (triplet; ·Ö̤· in a Lewis symbol)')],
+                  [4, '3', t('three unpaired electrons, each on its own side (·Ṇ̈· in a Lewis symbol)')], [5, '4', t('four unpaired electrons, each on its own side (·Ċ̣· in a Lewis symbol)')],
                   [1, '••', t('two electrons together (a singlet carbene)')]]}
-                  onChange={(radical) => editor.change(() => atoms.forEach((a) => {
-                    a.radical = radical;
-                    if (radical && a.lonePairs === null && ![...editor.doc.bonds.values()].some((b) => b.a === a.id || b.b === a.id)) a.lonePairs = 'auto';
-                  }))} />
+                  onChange={(radical) => editor.change((doc) => {
+                    const byAtom = bondsByAtom(doc);
+                    atoms.forEach((a) => {
+                      a.radical = radical;
+                      settleRadical(a, byAtom.get(a.id) ?? []);
+                      if (radical && a.lonePairs === null && !(byAtom.get(a.id) ?? []).length) a.lonePairs = 'auto';
+                    });
+                  })} />
               </div>
             </>
           )}
@@ -1010,8 +909,15 @@ function InspectorPanel({ editor, short, onTurn3D = null }) {
             <div className="row">
               <span className="name">{t('Hydrogens')}</span>
               <Seg value={common(atoms, 'hCount') ?? (atoms.every((a) => a.hCount === null) ? 'auto' : undefined)}
-                options={[['auto', t('auto')], [0, '0'], [1, '1'], [2, '2'], [3, '3']]}
-                onChange={(v) => set(atoms, { hCount: v === 'auto' ? null : v })} />
+                options={[['auto', atoms.length === 1 && atoms[0].hCount === null && scene.atoms.get(atoms[0].id) ? `${t('auto')} (${scene.atoms.get(atoms[0].id).chem.hydrogens})` : t('auto')], [0, '0'], [1, '1'], [2, '2'], [3, '3']]}
+                onChange={(v) => editor.change((doc) => {
+                  const byAtom = bondsByAtom(doc);
+                  // (a lone atom with no H left: a Lewis symbol, its lone pairs shown with its dots)
+                  atoms.forEach((a) => {
+                    a.hCount = v === 'auto' ? null : v;
+                    showLewisPairs(a, byAtom.get(a.id) ?? []);
+                  });
+                })} />
             </div>
           )}
           {(() => {

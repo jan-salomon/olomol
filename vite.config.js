@@ -82,7 +82,9 @@ export default defineConfig({
   },
   // Indigo finds its .wasm next to its own script (new URL(..., import.meta.url));
   // Vite's dependency pre-bundling would move the script away from it.
-  optimizeDeps: { exclude: ['indigo-ketcher'] },
+  // (megane-rdkit is imported only in the 3D worker, which the start's scan doesn't follow: found there late, the
+  // dev server would bundle it then and reload every page open on it)
+  optimizeDeps: { exclude: ['indigo-ketcher'], include: ['megane-rdkit'] },
   worker: { format: 'es' },
   // the app, the page a "PubChem page" button opens, and the app to embed in other pages (src/features.js)
   build: { rolldownOptions: { input: { main: 'index.html', pubchem: 'pubchem.html', embed: 'embed.html' } } },

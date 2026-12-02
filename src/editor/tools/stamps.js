@@ -89,6 +89,21 @@ export function middleOf(template) {
   return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
 }
 
+// A projection tool (or Ring flip) clicked on the empty canvas: its example, the smallest molecule it draws its way
+// (`example.make()`: a drawing), put there; `example.said` said, if it isn't drawn on by the tool (`convert`).
+// The ids of what was put there, or null.
+// Only on space the drawing leaves free: not inside a ring the hit test passes through, nor beside a molecule (null:
+// no room, for the tool to say what it does instead; false: refused, and said why).
+export function placeExample(ed, example, point) {
+  if ([...ed.doc.atoms.values()].some((a) => Math.hypot(a.x - point[0], a.y - point[1]) < EXAMPLE_ROOM)) return null;
+  const ids = ed.change((doc) => placeCopy(example.make(), doc, point));
+  // (refused, a part switched off or the drawing locked: that said, not this)
+  if (!ids?.length || ed.lastRefused) return false;
+  if (!example.convert && example.said) ed.say(example.said());
+  return ids;
+}
+const EXAMPLE_ROOM = 2; // bond lengths from the nearest atom
+
 // Copies everything of `template` into `doc`, its middle at `point`.
 // Returns the new ids.
 export function placeCopy(template, doc, [x, y]) {

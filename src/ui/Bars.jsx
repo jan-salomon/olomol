@@ -347,7 +347,7 @@ const GROUPS = [
     [{ name: 'charge', partial: -1 }, icons.deltaMinus, t('δ− (partial charge): click an atom (again: off)')]] },
   // (the single electron and its fishhook arrow as variants of the pairs': used much less)
   { id: 'pairs', variants: [[{ name: 'pairs' }, icons.pairs, t('Lone pairs: click an atom, or drag a box (with a selection: press for all of it)')],
-    [{ name: 'radical' }, icons.radical, t('Unpaired electron (radical): click an atom (again: two together ••, then none)')]] },
+    [{ name: 'radical' }, icons.radical, t('Unpaired electron (radical): click an atom: one H fewer, its electron left unpaired (again: the H back)')]] },
   { id: 'orbital', variants: [[{ name: 'orbital', kind: 'p' }, icons.orbitalP, t('p orbital: click an atom; drag a lobe to turn it (Shift: freely), onto another orbital for a dashed line; click a lobe for the other phase')],
     [{ name: 'orbital', kind: 'hybrid' }, icons.orbitalHybrid, t('Hybrid orbital (a lone pair, σ*): click an atom; drag a lobe to turn it, onto another orbital for a dashed line')],
     [{ name: 'orbital', kind: 's' }, icons.orbitalS, t('s orbital: click an atom')],
