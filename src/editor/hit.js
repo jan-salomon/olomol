@@ -18,7 +18,8 @@ const inBox = ([x, y], b, pad = 0) => x >= b.x1 - pad && x <= b.x2 + pad && y >=
 // 'orbital' (lobe: which of its lobes) | 'overlap' | 'fill', id, distance, pair?, radical?, arc and arcId? (a reaction arrow's side arc: its key and id) } or null. `only`: kinds to consider.
 // Inside a filled ring, with nothing else there, the fill: it stands for its
 // ring (a click selects the ring, a double click the molecule, a drag moves it).
-export function hitTest(scene, point, { only = null, skip = new Set(), curvesFirst = false } = {}) {
+// `reach`: how far a fingertip covers (model units; editor.js: fingerReach), the nearest thing that far found too.
+export function hitTest(scene, point, { only = null, skip = new Set(), curvesFirst = false, reach = 0 } = {}) {
   const wants = (kind) => !only || only.includes(kind);
   const [x, y] = point;
   // a curved arrow right under the pointer, drawn over everything: it, before the atoms and bonds under it (one into
@@ -117,6 +118,11 @@ export function hitTest(scene, point, { only = null, skip = new Set(), curvesFir
   }
   const near = within(other, 0.18);
   if (near) return near;
+  // a finger: the nearest atom, bond or other thing as far as it covers (an arrow, a curved arrow, a + are thin)
+  if (reach > 0.18) {
+    const nearest = [within(atom, reach), within(bond, reach), within(other, reach)].filter(Boolean).sort((a, b) => a.distance - b.distance)[0];
+    if (nearest) return nearest;
+  }
   // the dashed line between two orbitals
   if (wants('orbital')) {
     let line = null;

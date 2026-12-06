@@ -21,16 +21,18 @@ import { startBridge } from '../embed/bridge.js';
 import { keepOnLeaving, keepSoon, restoreTabs, shownTitle, watchOtherWindows } from './tabs.js';
 import { Tabs } from './Tabs.jsx';
 import { Dock, EmbedMark, HelpButton, Rail, TopBar, TopRight, VersionMark } from './Bars.jsx';
+import { COARSE } from './pointer.js';
 import Canvas from './Canvas.jsx';
 import DebugPanel from './DebugPanel.jsx';
 import { ContextMenu } from './ContextMenu.jsx';
+import { SelectionBar } from './SelectionBar.jsx';
 import { ShowBar, useShow } from './Show.jsx';
 import { EmbedHelp, NameDialog, PeriodicTable, QuestionDialog, Report, Shortcuts, StyleDialog, VersionsDialog } from './Dialogs.jsx';
 import { EmbedDialog } from './EmbedDialog.jsx';
 import { loadRecent } from './history.js';
 import Inspector from './Inspector.jsx';
 import { ObjectsPanel } from './ObjectsPanel.jsx';
-import { handleKey, mainHint, toolHint } from './keys.js';
+import { handleKey, mainHint, toolHint, touchHint } from './keys.js';
 import LayoutDialog from './LayoutDialog.jsx';
 import Turn3D from './Turn3D.jsx';
 import XyzJob from './XyzJob.jsx';
@@ -119,6 +121,18 @@ if (import.meta.env.DEV || new URLSearchParams(location.search).has('test')) {
 
 const THEME_KEY = 'olomol-theme';
 
+// A phone's width, or a tablet upright in the touch layout (pointer.js): the panel folded to a button, as embedded,
+// not over half the drawing at every selection (a tablet upright: a third of its width and all its height; the
+// selection's own bar, SelectionBar.jsx, has what is done most). app.css: its place and width there
+const COMPACT = '(max-width: 600px)';
+const PORTRAIT = '(orientation: portrait)';
+const onCompact = (notify) => {
+  const queries = [COMPACT, PORTRAIT].map((q) => matchMedia(q));
+  for (const query of queries) query.addEventListener('change', notify);
+  return () => queries.forEach((query) => query.removeEventListener('change', notify));
+};
+const useCompact = () => useSyncExternalStore(onCompact, () => matchMedia(COMPACT).matches || (COARSE && matchMedia(PORTRAIT).matches));
+
 function useTheme() {
   const [theme, setThemeState] = useState(() => {
     // (an embedded editor: as its page asks, ?theme=dark or auto (the system's); light without)
@@ -189,7 +203,19 @@ export default function App() {
     if (name === null || dialogAllowed(name)) showDialog(name);
   }, []);
   const [contextMenu, setContextMenu] = useState(null); // { at, point, hit } while the right-click menu is open
-  const [panelOpen, setPanelOpen] = useState(false); // (embedded: the panel opened from its button)
+  const [panelOpen, setPanelOpen] = useState(false); // (embedded, or a phone: the panel opened from its button)
+  const compact = useCompact();
+  const folded = EMBEDDED || compact;
+  // (folded: the panel, once opened, under its button, not over it: app.css)
+  useEffect(() => {
+    document.documentElement.classList.toggle('panel-folded', folded && !EMBEDDED);
+  }, [folded]);
+  // (a phone: folded again once nothing is selected, not open over the next thing tapped)
+  const anything = editor.selection.size > 0;
+  useEffect(() => {
+    if (compact && !anything) setPanelOpen(false);
+    if (!anything) editor.selectMore = false; // (Select more ends with the selection, SelectionBar.jsx)
+  }, [compact, anything]);
   const show = useShow(editor); // Show: the drawings alone, full screen (Show.jsx)
   const showRef = useRef(show);
   showRef.current = show;
@@ -433,17 +459,22 @@ export default function App() {
       <Canvas editor={editor} dark={dark} onContextMenu={setContextMenu} />
       {show.showing && <ShowBar editor={editor} show={show} />}
       {contextMenu && <ContextMenu editor={editor} ui={{ fit, show: setDialog, present: show.start }} {...contextMenu} onClose={() => setContextMenu(null)} />}
+      {/* (the touch layout: what is done most with the selection, beside it; ⋯ the long-press menu) */}
+      {COARSE && !isReadOnly() && editor.selection.size > 0 && !editor.gesture && !editor.editing && !editor.showing && !contextMenu && !dialog && (
+        <SelectionBar editor={editor} ui={{ fit, show: setDialog, present: show.start }}
+          onMore={(at) => setContextMenu({ at, point: editor.toModel(at.x, at.y, document.querySelector('[data-testid=canvas]').getBoundingClientRect()), hit: null })} />
+      )}
       <TopBar editor={editor} fit={fit} onRelayout={() => setDialog('layout')} onTurn3D={() => setDialog('turn3d')} onVersions={() => setDialog('versions')} onShow={show.start} onEmbed={() => setDialog('embed')} />
       {!EMBEDDED && <Tabs editor={editor} blocked={Boolean(dialog)} />}
       {!EMBEDDED && <TopRight editor={editor} theme={theme} setTheme={setTheme} onReport={() => setDialog('report')} onCustomStyle={() => setDialog('style')} />}
       {!isReadOnly() && <Rail editor={editor} />}
       <Dock editor={editor} dark={dark} onPeriodicTable={() => setDialog('periodic')} onTemplates={() => setDialog('templates')} ui={{ fit, show: setDialog, present: show.start }} searchField={searchField} />
-      {/* (embedded, in a frame a few hundred pixels high: the panel folded to a button until asked for, not over what the
-          student clicks next) */}
-      {!isReadOnly() && EMBEDDED && editor.selection.size > 0 && !editor.gesture && (
+      {/* (embedded, in a frame a few hundred pixels high, or on a phone: the panel folded to a button until asked for, not
+          over what is tapped next) */}
+      {!isReadOnly() && folded && editor.selection.size > 0 && !editor.gesture && (
         <button type="button" className="glass inspector-fold" onClick={() => setPanelOpen(!panelOpen)} data-testid="panel-fold">{t('Panel')} {panelOpen ? '▴' : '▾'}</button>
       )}
-      {!isReadOnly() && (!EMBEDDED || panelOpen) && <Inspector editor={editor} short={editor.debug} onTurn3D={() => setDialog('turn3d')} />}
+      {!isReadOnly() && (!folded || panelOpen) && <Inspector editor={editor} short={editor.debug} onTurn3D={() => setDialog('turn3d')} />}
       {!isReadOnly() && <ObjectsPanel editor={editor} />}
       {!EMBEDDED && <HelpButton onHelp={() => setDialog('examples')} />}
       {EMBEDDED ? <EmbedMark onHelp={isReadOnly() ? null : () => setDialog('help')} /> : <VersionMark />}
@@ -474,7 +505,7 @@ export default function App() {
         }} />
       )}
       {dialog === 'keys' && <Shortcuts onClose={() => setDialog(null)} />}
-      {dialog === 'help' && <EmbedHelp onClose={() => setDialog(null)} onKeys={() => setDialog('keys')} />}
+      {dialog === 'help' && <EmbedHelp editor={editor} onClose={() => setDialog(null)} onKeys={() => setDialog('keys')} />}
       {dialog === 'versions' && <VersionsDialog editor={editor} onClose={() => setDialog(null)} />}
       {dialog === 'style' && <StyleDialog editor={editor} onClose={() => setDialog(null)} />}
       {dialog === 'report' && <Report editor={editor} onClose={() => setDialog(null)} />}
@@ -487,7 +518,8 @@ export default function App() {
         <div className="tool-hint" aria-live="polite">
           {/* (one line: what the tool mostly does; all of it, and the kinds behind the button's corner, in the
               button's tooltip; the keys on the sheet, ?) */}
-          {mainHint(toolHint(editor.tool))}{!isReadOnly() && <> · <kbd>?</kbd> {t('all keys')}</>}
+          {/* (the touch layout: in taps, no keys, pointer.js) */}
+          {COARSE ? touchHint(editor.tool) ?? mainHint(toolHint(editor.tool)) : <>{mainHint(toolHint(editor.tool))}{!isReadOnly() && <> · <kbd>?</kbd> {t('all keys')}</>}</>}
         </div>
       )}
     </>

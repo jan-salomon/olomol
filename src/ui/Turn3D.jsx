@@ -332,18 +332,44 @@ export default function Turn3D({ editor, dark, onClose }) {
     stage.current?.parentElement.focus();
   }, [state.status, dark]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const drag = useRef(null);
+  // One pointer turns the model as it drags (Shift: in the plane); two fingers turn it in the plane as they twist
+  // (a touch screen has no Shift), and a third is left out
+  const drag = useRef(null); // { id, x, y }, or with two fingers { twist: the angle between them }
+  const fingers = useRef(new Map()); // pointerId → [x, y]
+  const twistAngle = () => {
+    const [[ax, ay], [bx, by]] = [...fingers.current.values()];
+    return Math.atan2(by - ay, bx - ax);
+  };
   const onPointerDown = (e) => {
     e.currentTarget.setPointerCapture(e.pointerId);
-    drag.current = { x: e.clientX, y: e.clientY };
+    fingers.current.set(e.pointerId, [e.clientX, e.clientY]);
+    if (fingers.current.size === 1) drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    else if (fingers.current.size === 2) drag.current = { twist: twistAngle() };
   };
   const onPointerMove = (e) => {
+    if (fingers.current.has(e.pointerId)) fingers.current.set(e.pointerId, [e.clientX, e.clientY]);
     if (!drag.current || !live.current) return;
+    if (drag.current.twist !== undefined) {
+      if (fingers.current.size !== 2) return;
+      const angle = twistAngle();
+      // (the screen's y goes down, the model's up: a twist clockwise on the screen is a negative angle about z)
+      const turn = Math.atan2(Math.sin(angle - drag.current.twist), Math.cos(angle - drag.current.twist));
+      drag.current.twist = angle;
+      redraw(multiply(rotationAbout([0, 0, 1], -turn), live.current.rotation));
+      return;
+    }
+    if (e.pointerId !== drag.current.id) return;
     const [dx, dy] = [e.clientX - drag.current.x, e.clientY - drag.current.y];
-    drag.current = { x: e.clientX, y: e.clientY };
+    drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
     redraw(multiply(dragTurn(dx, dy, e.shiftKey), live.current.rotation));
   };
-  const onPointerUp = () => {
+  const onPointerUp = (e) => {
+    fingers.current.delete(e.pointerId);
+    // (one of two fingers lifted: nothing more till all are, not a jump to the other one's drag)
+    if (fingers.current.size) {
+      if (drag.current) drag.current = { held: true };
+      return;
+    }
     if (!drag.current) return;
     drag.current = null;
     cancelAnimationFrame(frame.current);

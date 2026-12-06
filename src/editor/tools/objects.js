@@ -4,7 +4,7 @@ import { t } from '../../i18n/i18n.js';
 import { addBond, addBracket } from '../../model/doc.js';
 import { fragments } from '../../model/graph.js';
 import { bracketBox } from '../../render/scene.js';
-import { rectOf } from './shared.js';
+import { byFinger, rectOf } from './shared.js';
 import { atomOfHit } from './select.js';
 import { idsInRect } from '../hit.js';
 
@@ -55,7 +55,7 @@ export const bracket = {
   click(ed, g) {
     const start = atomOfHit(ed.doc, g.hit);
     if (start === null) {
-      ed.say(t('Drag a box for brackets, or click a molecule to put it in brackets.'));
+      ed.say(byFinger(ed) ? t('Drag a box for brackets, or tap a molecule to put it in brackets.') : t('Drag a box for brackets, or click a molecule to put it in brackets.'));
       return;
     }
     bracketAtoms(ed, fragments(ed.doc).find((members) => members.includes(start)));

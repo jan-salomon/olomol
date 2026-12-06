@@ -8,10 +8,11 @@ import { canGroup, canUngroup, groupChain } from '../editor/grouping.js';
 import { selectedGroup, selectGroup } from '../editor/tools.js';
 import { t } from '../i18n/i18n.js';
 import { allowed } from '../features.js';
-import { copyPicture, pasteText } from './actions.js';
+import { copyPicture, duplicateSelection, pasteText } from './actions.js';
 import { commands } from './commands.jsx';
 import { icons } from './icons.jsx';
 import { Popover } from './Menus.jsx';
+import { COARSE } from './pointer.js';
 
 // `at`: { x, y } in the window and `point` in the drawing, where the right click was; `hit` what was under it
 export function ContextMenu({ editor, ui, at, point, hit, onClose }) {
@@ -45,6 +46,8 @@ export function ContextMenu({ editor, ui, at, point, hit, onClose }) {
   const groups = selected ? [
     [item('cut', t('Cut'), icons.cut, clip('cut'), 'Ctrl+X'), item('copy', t('Copy'), icons.copy, clip('copy'), 'Ctrl+C'),
       allowed('export') && item('picture', t('Copy as picture'), icons.copy, () => copyPicture(editor), 'Ctrl+Shift+C'), item('paste', t('Paste'), icons.paste, paste, 'Ctrl+V'),
+      // (a copy to put down where tapped or clicked next, the clipboard left alone: on a touch screen, where Ctrl+D isn't)
+      item('duplicate', t('Duplicate'), icons.duplicate, () => duplicateSelection(editor), 'Ctrl+D'),
       item('delete', t('Delete'), icons.trash, () => editor.deleteSelection(), 'Del')],
     atoms.length ? [from('Redraw'), from('Turn in 3D')] : [],
     atoms.length ? [from('Name')] : [],
@@ -80,7 +83,8 @@ export function ContextMenu({ editor, ui, at, point, hit, onClose }) {
             onClose();
             run();
           }}>
-            <span className="icon">{icon}</span>{label}{hint && <span className="hint">{hint}</span>}
+            {/* (the touch layout: no keys beside the items, pointer.js) */}
+            <span className="icon">{icon}</span>{label}{hint && !COARSE && <span className="hint">{hint}</span>}
           </button>
         )),
       ])}

@@ -88,15 +88,19 @@ function offsetOf(root, node, offset) {
   return piecesOf(piece).length;
 }
 
-// The selection inside `root` as model offsets { start, end }, or null.
-export function selectionIn(root) {
-  const selection = window.getSelection();
-  if (!selection?.rangeCount) return null;
-  const range = selection.getRangeAt(0);
-  if (!root.contains(range.startContainer) || !root.contains(range.endContainer)) return null;
+// A range (a Range, or a StaticRange as beforeinput's getTargetRanges gives) inside `root` as model offsets
+// { start, end }, or null.
+export function offsetsIn(root, range) {
+  if (!range || !root.contains(range.startContainer) || !root.contains(range.endContainer)) return null;
   const length = readModel(root).length;
   const at = (node, offset) => Math.min(offsetOf(root, node, offset), length);
   return { start: at(range.startContainer, range.startOffset), end: at(range.endContainer, range.endOffset) };
+}
+
+// The selection inside `root` as model offsets { start, end }, or null.
+export function selectionIn(root) {
+  const selection = window.getSelection();
+  return selection?.rangeCount ? offsetsIn(root, selection.getRangeAt(0)) : null;
 }
 
 // Selects the model offsets start…end in `root` (as drawn by writeModel).

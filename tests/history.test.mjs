@@ -53,7 +53,10 @@ test('the print page: the drawing alone, no room for the browser\'s header and f
   assert.ok(/@page \{ size: portrait; margin: 0; \}/.test(printPage(tall, 'x')), 'tall: portrait');
   assert.ok(/@page \{ size: portrait; margin: 0; \}/.test(printPage(small, 'x')), 'small and wide (it fits upright): portrait');
   assert.ok(/@page \{ size: portrait; margin: 0; \}/.test(printPage('<svg width="1100" height="1400"></svg>', 'x')), 'too wide upright but taller than wide: portrait (shrunk)');
-  assert.ok(/padding: 15mm/.test(page) && /print-color-adjust: exact/.test(page) && /max-width: 100%/.test(page) && /max-height: 100%/.test(page), 'the margin inside, colours kept, no bigger than the paper');
+  assert.ok(/padding: 15mm/.test(page) && /print-color-adjust: exact/.test(page) && /max-width: min\(100%, 245mm\)/.test(page) && /max-height: 176mm/.test(page), 'the margin inside, colours kept, no bigger than the paper (landscape)');
+  assert.ok(/max-width: min\(100%, 180mm\)/.test(printPage(tall, 'x')) && /max-height: 245mm/.test(printPage(tall, 'x')), 'upright: no bigger than the paper');
+  assert.ok(!/vh/.test(page), 'no height from the screen (a tablet printed a second, empty page)');
+  assert.ok(/color-scheme: only light/.test(page), 'never darkened by a browser\'s dark mode');
   assert.equal((page.match(/<svg/g) ?? []).length, 1, 'only the drawing');
   assert.ok(!/olomol/i.test(page.replace(wide, '')), 'nothing of olomol\'s on it');
 });

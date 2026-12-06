@@ -28,6 +28,8 @@ import { pubchemLink } from './actions.js';
 import { allowed, refusal } from '../features.js';
 import { icons } from './icons.jsx';
 
+import { COARSE } from './pointer.js';
+
 const DUPLICATES = new Set(Object.values(ABBREVIATED).flat());
 // (an abbreviation a functional group's card offers is not shown again on its own)
 const shown = (entry) => !(entry[2] === 'label' && DUPLICATES.has(entry[0]));
@@ -122,7 +124,10 @@ export async function pickTemplate(editor, entry) {
     if (kind !== 'label') for (const atom of doc.atoms.values()) if (atom.el === '*') atom.alias = null;
     editor.setTool({ name: 'group', label: name, group: doc });
     const inText = language === 'de' ? name : name.toLowerCase(); // German nouns keep their capital
-    editor.say(t('Click an atom to attach {name} there, or drag from it to aim (Shift: the atom becomes its first atom; the canvas: {name} on R). Esc when done.', { name: inText }), 'info', 6000);
+    // (the touch layout: in taps, and Done for Esc, pointer.js)
+    if (COARSE) editor.say(t('Tap an atom to attach {name} there, or drag from it to aim (the canvas: {name} on R).', { name: inText }), 'info', 6000,
+      [{ label: t('Done'), run: () => editor.tool.name === 'group' && editor.setTool({ name: 'select' }) }]);
+    else editor.say(t('Click an atom to attach {name} there, or drag from it to aim (Shift: the atom becomes its first atom; the canvas: {name} on R). Esc when done.', { name: inText }), 'info', 6000);
     return;
   }
   placeFound(editor, doc, name);
@@ -387,7 +392,8 @@ function Elsewhere({ lookup, note = true, keep = false }) {
 // A structure from what was typed, placed like a template.
 export function placeFound(editor, doc, title) {
   editor.setTool({ name: 'place', label: title, doc });
-  editor.say(t('Click where {name} should go (again for more). Esc when done.', { name: title }), 'info', 5000);
+  if (COARSE) editor.say(t('Tap where {name} should go (again for more).', { name: title }), 'info', 5000, [{ label: t('Done'), run: () => editor.tool.name === 'place' && editor.setTool(editor.tool.back ?? { name: 'select' }) }]);
+  else editor.say(t('Click where {name} should go (again for more). Esc when done.', { name: title }), 'info', 5000);
 }
 
 export default function Templates({ editor, onClose }) {
@@ -519,7 +525,7 @@ export default function Templates({ editor, onClose }) {
         </header>
         <div className="body templates-layout">
           <nav className="template-list" aria-label={t('Categories')}>
-            <input className="field search" type="search" placeholder={t('Search…')} value={query} autoFocus
+            <input className="field search" type="search" placeholder={t('Search…')} value={query} autoFocus={!COARSE} autoCapitalize="none" autoCorrect="off"
               onChange={(e) => setQuery(e.target.value)} data-testid="template-search"
               onKeyDown={(e) => {
                 e.stopPropagation();

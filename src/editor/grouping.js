@@ -12,6 +12,7 @@ import { fragments } from '../model/graph.js';
 import { t } from '../i18n/i18n.js';
 // (the select tool's: what selecting a group selects; used when called, so the two may import each other)
 import { idsOfGroup } from './tools/select.js';
+import { byFinger } from './tools/shared.js';
 
 const groupsOf = (doc) => (doc.groups ??= new Map());
 
@@ -247,7 +248,7 @@ export function groupSelection(ed) {
   // the group made selected, all of it (whole molecules, what is on its arrows), and so outlined (Canvas.jsx)
   ed.select(idsOfGroup(ed, made));
   ed.groupPick = made;
-  ed.say(t('Grouped. Ctrl+click picks the group (again: the one round it); Ctrl+Shift+G takes it apart.'));
+  ed.say(byFinger(ed) ? t('Grouped. Its long-press menu selects the group or takes it apart.') : t('Grouped. Ctrl+click picks the group (again: the one round it); Ctrl+Shift+G takes it apart.'));
   return true;
 }
 
@@ -256,7 +257,7 @@ export function groupSelection(ed) {
 export function ungroupSelection(ed) {
   const chosen = selectedItems(ed).filter((item) => item.group !== undefined);
   if (!chosen.length) {
-    ed.say(t('Select a group to take apart first (Ctrl+click picks one).'));
+    ed.say(byFinger(ed) ? t('Select a group to take apart first (its long-press menu selects one).') : t('Select a group to take apart first (Ctrl+click picks one).'));
     return false;
   }
   ed.change((doc) => {

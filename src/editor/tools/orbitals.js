@@ -3,6 +3,7 @@
 import { t } from '../../i18n/i18n.js';
 import { addOrbital, addOverlap, firstNeighbour, orbitalAngle, otherEnd, setOrbitalAngle } from '../../model/doc.js';
 import { overlapLine } from '../../render/orbitals.js';
+import { byFinger, dragAngle } from './shared.js';
 
 // --- orbitals ---
 
@@ -87,7 +88,7 @@ export function turnOrbital(ed, g, id, lobe = 0) {
   const atom = ed.doc.atoms.get(orbital.atom);
   const pointer = Math.atan2(g.point[1] - atom.y, g.point[0] - atom.x);
   if (Math.hypot(g.point[1] - atom.y, g.point[0] - atom.x) < 0.1) return;
-  setOrbitalAngle(ed.doc, orbital, snapOrbital(ed.doc, orbital.atom, pointer, g.shift) - g.lobeOffset);
+  setOrbitalAngle(ed.doc, orbital, dragAngle(ed, g, pointer, 15, snapOrbital(ed.doc, orbital.atom, pointer, false)) - g.lobeOffset);
   ed.touched();
 }
 
@@ -235,7 +236,7 @@ export const orbitalTool = {
     } else if (g.hit?.kind === 'atom') {
       ed.change((doc) => addOrbitalTo(doc, g.hit.id, ed.tool.kind ?? 'p'));
     } else if (g.hit?.kind === 'bond') {
-      ed.say(t('Click an atom to put an orbital on it.'));
+      ed.say(byFinger(ed) ? t('Tap an atom to put an orbital on it.') : t('Click an atom to put an orbital on it.'));
     }
   },
 };

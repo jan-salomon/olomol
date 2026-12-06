@@ -4,7 +4,7 @@
 // molecules made them too small at one scale), ← ↑ Page Up the one before, Home and End the first and the
 // last; Esc (or leaving full screen) goes back, every drawing seen as it was before. Nothing can be drawn
 // meanwhile (Canvas.jsx: editor.showing); the wheel still zooms. A small bar at the bottom, while the mouse
-// moves: the drawing's number and name, back, next, and leaving.
+// moves: the drawing's number and name, back, next, and leaving. A finger swipes from one drawing to the next.
 import { useEffect, useRef, useState } from 'react';
 import { t } from '../i18n/i18n.js';
 import { icons } from './icons.jsx';
@@ -15,6 +15,9 @@ const MOST = 110; // the largest scale (a small molecule not blown up past 260 %
 const IDLE = 2500; // ms without moving the mouse: the small bar goes
 
 // What App.jsx needs: { start, stop, step, key } and whether it is showing
+// A swipe while showing (a finger): this far across, in screen px, and this quick, ms
+const SWIPE = { px: 80, ms: 700 };
+
 export function useShow(editor) {
   const [showing, setShowing] = useState(false);
   const views = useRef(new Map()); // drawing id -> its view before showing
@@ -93,18 +96,42 @@ export function useShow(editor) {
       if (!document.fullscreenElement && full.current) stop();
       else resized();
     };
+    // a finger swiped across the screen: the next drawing (to the left) or the one before (to the right), as slides
+    // in PowerPoint and Keynote; not one that began on a 3D model (it turns, Canvas.jsx), nor two fingers (a pinch)
+    const fingers = new Map(); // pointerId → { x, y, time, model }
+    const down = (e) => {
+      if (e.pointerType !== 'touch') return;
+      const canvas = document.querySelector('[data-testid=canvas]')?.getBoundingClientRect();
+      const model = canvas ? Boolean(editor.hitAt(editor.toModel(e.clientX, e.clientY, canvas), { only: ['model'] })) : false;
+      fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, time: performance.now(), model, crowd: fingers.size > 0 });
+      if (fingers.size > 1) for (const f of fingers.values()) f.crowd = true;
+    };
+    const up = (e) => {
+      const f = fingers.get(e.pointerId);
+      fingers.delete(e.pointerId);
+      if (!f || f.model || f.crowd || e.target.closest?.('.show-bar')) return;
+      const [dx, dy] = [e.clientX - f.x, e.clientY - f.y];
+      if (Math.abs(dx) > SWIPE.px && Math.abs(dx) > 2 * Math.abs(dy) && performance.now() - f.time < SWIPE.ms) step(dx < 0 ? 1 : -1);
+    };
+    const gone = (e) => fingers.delete(e.pointerId);
     window.addEventListener('resize', resized);
     document.addEventListener('fullscreenchange', screen);
+    window.addEventListener('pointerdown', down, true);
+    window.addEventListener('pointerup', up, true);
+    window.addEventListener('pointercancel', gone, true);
     return () => {
       document.body.classList.remove('showing');
       window.removeEventListener('resize', resized);
       document.removeEventListener('fullscreenchange', screen);
+      window.removeEventListener('pointerdown', down, true);
+      window.removeEventListener('pointerup', up, true);
+      window.removeEventListener('pointercancel', gone, true);
     };
   }, [showing]);
   return { showing, start, stop, step, key, asDrawn };
 }
 
-// The small bar at the bottom while showing: there at first and while the mouse moves
+// The small bar at the bottom while showing: there at first and while the mouse moves (or a finger taps)
 export function ShowBar({ editor, show }) {
   const [seen, setSeen] = useState(true);
   const timer = useRef(null);
@@ -115,10 +142,13 @@ export function ShowBar({ editor, show }) {
       timer.current = setTimeout(() => setSeen(false), IDLE);
     };
     moved();
+    // (a tap too: a finger moves nothing before it touches)
     window.addEventListener('pointermove', moved);
+    window.addEventListener('pointerdown', moved);
     return () => {
       clearTimeout(timer.current);
       window.removeEventListener('pointermove', moved);
+      window.removeEventListener('pointerdown', moved);
     };
   }, []);
   const at = editor.tabs.findIndex((tab) => tab.id === editor.drawingId);

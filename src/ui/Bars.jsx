@@ -15,6 +15,7 @@ import { ABOUT_PAGE, RELEASED, VERSION, WHATS_NEW } from './report.js';
 import { icons, RingIcon } from './icons.jsx';
 import { install, installOffer, onInstallOffer } from './install.js';
 import { AlignMenu, ColorPicker, ExportMenu, HIGHLIGHTS, OpenMenu, PALETTE, Popover, recentExtras, SettingsMenu } from './Menus.jsx';
+import { COARSE } from './pointer.js';
 
 function Btn({ title, onClick, on, toggled, disabled, children, label, labelClass = '', testId }) {
   return (
@@ -106,7 +107,7 @@ function More({ bar, side = 'below', list = false }) {
   );
 }
 // (the groups that go first when the bars are short of room)
-const TOP_OVERFLOW = ['view', 'chairs', 'arrange', 'anew'];
+const TOP_OVERFLOW = ['view', 'chairs', 'arrange', 'anew', 'file-new'];
 const DOCK_OVERFLOW = ['rings', 'elements'];
 
 // The top bar in groups, | between them: the drawing's file (New, Open, Save, Export) | Undo, Redo | drawing it
@@ -229,7 +230,8 @@ export function TopBar({ editor, fit, onRelayout, onTurn3D, onVersions, onShow, 
       {/* (an embedded editor: no files, nothing kept; its drawing is the page's) */}
       {!EMBEDDED && (<>
       <KeptMark editor={editor} onVersions={onVersions} />
-      <Btn title={t('New drawing')} onClick={() => newDrawing(editor)} testId="new-drawing">{icons.newDoc}</Btn>
+      {/* (into ⋯ last of all: a phone's bar keeps Open, Save, Export and Undo) */}
+      <span className="bar-group" data-group="file-new"><Btn title={t('New drawing')} onClick={() => newDrawing(editor)} testId="new-drawing">{icons.newDoc}</Btn></span>
       {/* (with recent files: a small menu, them and the computer's files; without: the computer's at once) */}
       <span ref={openRef}><Btn title={t('Open a file (Ctrl+O): olomol drawings (.olom), KET, molfile, SDF, RXN, CDXML, CDX, SMILES, XYZ, PDB')} testId="open"
         onClick={() => (editor.recent?.length ? setMenu(menu === 'open' ? null : 'open') : openFile(editor, fit))}>{icons.open}</Btn></span>
@@ -552,7 +554,8 @@ export function Rail({ editor }) {
           <div className="callout-name">
             {/* (its name: the tooltip's words before what to do, "Select", not all the ways of selecting) */}
             {callout.group.variants[callout.index][2].split(': ')[0]}
-            {keyOf(callout.group.variants[callout.index][0]) && <kbd>{keyOf(callout.group.variants[callout.index][0])}</kbd>}
+            {/* (its key: not in the touch layout, which has no keys, pointer.js) */}
+            {!COARSE && keyOf(callout.group.variants[callout.index][0]) && <kbd>{keyOf(callout.group.variants[callout.index][0])}</kbd>}
           </div>
         </div>
       )}

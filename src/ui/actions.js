@@ -1,6 +1,7 @@
 // What the buttons and shortcuts do with files and the clipboard: new,
 // open, save, export, copy and paste. Kept out of the components so the
 // same action works from a button, a menu and a key.
+import { COARSE } from './pointer.js';
 import { lostIn } from '../io/lost.js';
 import { canPick, download, FORMATS, holdsMolecules, openPicked, opens, pictureLabels, pngOf, readAny, readGiven, svgOf, writeAs } from '../io/files.js';
 import { formatOf, keepFile, lastModified, mayWrite, OLOM, saveTarget, writeFile } from '../io/saving.js';
@@ -103,7 +104,10 @@ export async function openFiles(ed, files, fit, { at = null, asDrawing = false }
           TOOLS.place.hover(ed, at);
           TOOLS.place.click(ed, { start: at });
           ed.say(t('{name} put where it was dropped.', { name: file.name }));
-        } else ed.say(t('Click where {name} should go (again for more). Esc when done.', { name: file.name }), 'info', 5000);
+        } else {
+          ed.say(COARSE ? t('Tap where {name} should go (again for more).', { name: file.name }) : t('Click where {name} should go (again for more). Esc when done.', { name: file.name }), 'info', 5000,
+            [{ label: t('Done'), run: () => ed.tool.name === 'place' && ed.setTool(ed.tool.back ?? { name: 'select' }) }]); // (no Esc on a touch screen)
+        }
         return;
       }
       const own = { name: file.name, format: formatOf(file.name), handle: file.handle ?? null, modified: file.modified ?? null };
@@ -306,6 +310,30 @@ export async function savePicture(ed, svg, format, suffix = '') {
   }
 }
 
+// The picture (PNG, the drawing inside it as Export's) handed to another app through the system's share sheet (a
+// phone, a tablet: mail, a chat, Drive), where a download would only land in Downloads. True if the browser can.
+export const canShareFiles = () => typeof navigator !== 'undefined' && typeof navigator.canShare === 'function'
+  && navigator.canShare({ files: [new File([''], 'x.png', { type: 'image/png' })] });
+export async function sharePicture(ed, { background = ed.settings.whiteBackground ? '#ffffff' : null, selectionOnly = false } = {}) {
+  if (!allowed('export')) return refused(ed, 'export');
+  if (isEmpty(ed.doc)) {
+    ed.say(t('Nothing to export yet.'));
+    return;
+  }
+  const ids = selectionOnly && ed.selection.size ? [...new Set([...ed.selection, ...ed.selectedAtoms()])] : null;
+  try {
+    const svg = svgOf(ed.doc, ed.settings, { ids, background, ...(await pictureLabels(ed.doc)) });
+    const ket = ids ? partText(ed, ids) : drawingNow(ed);
+    const png = pngWithDrawing(new Uint8Array(await (await pngOf(svg, 4, background)).arrayBuffer()), ket);
+    const file = new File([png], `${ed.title.replace(/[\\/:*?"<>|]+/g, '-') || 'olomol'}.png`, { type: 'image/png' });
+    await navigator.share({ files: [file], title: ed.title });
+  } catch (error) {
+    if (error.name === 'AbortError') return; // (the share sheet closed)
+    console.error('[share]', error);
+    ed.say(t('Export failed: {reason}', { reason: error.message }), 'error', 8000);
+  }
+}
+
 // Exports the selection (if any) or everything.
 // (the background as set in the Export menu, from the search bar too: White background)
 export async function exportAs(ed, format, { background = ed.settings.whiteBackground ? '#ffffff' : null, selectionOnly = false } = {}) {
@@ -366,6 +394,24 @@ export async function printDrawing(ed, { selectionOnly = false } = {}) {
   const page = printPage(svgOf(ed.doc, ed.settings, { ids, background: null, ...(await pictureLabels(ed.doc)), scale: STYLES.acs.exportScale }), ed.title);
   if (window.olomolTestPrint) {
     window.olomolTestPrint(page);
+    return;
+  }
+  // (a phone, a tablet: printing a hidden frame there may print the page round it, or nothing; the page in a tab of
+  // its own instead, printed from there, the tab left to close; a blocked tab: the frame after all)
+  const tab = COARSE ? window.open('', '_blank') : null;
+  if (tab) {
+    tab.document.open();
+    tab.document.write(page);
+    tab.document.close();
+    tab.focus();
+    let printed = false; // (once: its load may come, or have come already)
+    const print = () => {
+      if (printed) return;
+      printed = true;
+      tab.print();
+    };
+    tab.addEventListener('load', print, { once: true });
+    if (tab.document.readyState === 'complete') setTimeout(print, 100);
     return;
   }
   const frame = document.createElement('iframe');

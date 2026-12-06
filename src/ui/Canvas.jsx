@@ -5,6 +5,10 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { arrowHandles, editText, groupBoxes, groupUnder, putTypedText, selectedGroup, selectMolecule, TOOLS, rotationHandle, selectionBox } from '../editor/tools.js';
 import { buildScene, DEFAULT_SETTINGS } from '../render/scene.js';
 import { nodeKey, toolGraph } from '../editor/tools/graph.js';
+import { arrowTargets } from '../editor/tools/arrows.js';
+import { curveTargets } from '../editor/tools/curves.js';
+import { COARSE } from './pointer.js';
+import { imeLog } from './imeLog.js';
 import { lobePath } from '../render/orbitals.js';
 import { FONTS, STYLE } from '../render/style.js';
 import { bondsByAtom, freeIds, moveObjects, otherEnd } from '../model/doc.js';
@@ -17,7 +21,7 @@ import { sceneLayers, sceneMarkup } from '../render/svg.js';
 import { dragTurn } from './Turn3D.jsx';
 import { multiply } from '../layout/threeD.js';
 import { t } from '../i18n/i18n.js';
-import { formatPart, markupOf, modelOf, readModel, select, selectionIn, togglePart, writeModel } from './richText.js';
+import { formatPart, markupOf, modelOf, offsetsIn, readModel, select, selectionIn, togglePart, writeModel } from './richText.js';
 import DebugLayer from './DebugLayer.jsx';
 import { icons } from './icons.jsx';
 
@@ -371,6 +375,36 @@ function GraphOverlay({ editor, scale }) {
   );
 }
 
+// The touch layout (pointer.js): what a mouse finds by hovering, shown while the tool is on, faint (a finger has no
+// hover): where a curved arrow can start, or end once its start is tapped; a reaction arrow's tail and middle
+// A finger's double tap (Canvas: onPointerUp): two taps this soon and this near, in screen px; a third as near soon
+// after: the reaction row (select.js)
+const DOUBLE_TAP = { ms: 400, px: 32 };
+// Two fingers tapped twice (undo): each tap down this short, ms, the second this soon after the first
+const TWO_TAP = { hold: 300, between: 450 };
+
+function Targets({ editor, scale }) {
+  const px = 1 / scale;
+  if (editor.tool.name === 'curve') {
+    const { atoms, bonds, gaps } = curveTargets(editor);
+    return (
+      <g className="touch-targets" data-testid="touch-targets">
+        {atoms.map((p, k) => <circle key={`a${k}`} cx={p[0]} cy={p[1]} r={13 * px} />)}
+        {bonds.map((p, k) => <circle key={`b${k}`} cx={p[0]} cy={p[1]} r={7 * px} />)}
+        {gaps.map((p, k) => <circle key={`g${k}`} className="gap" cx={p[0]} cy={p[1]} r={5 * px} />)}
+      </g>
+    );
+  }
+  if (editor.tool.name === 'rxn') {
+    return (
+      <g className="touch-targets" data-testid="touch-targets">
+        {arrowTargets(editor).map((p, k) => <circle key={k} cx={p[0]} cy={p[1]} r={7 * px} />)}
+      </g>
+    );
+  }
+  return null;
+}
+
 function Preview({ preview, scale }) {
   if (!preview) return null;
   const px = 1 / scale;
@@ -604,19 +638,99 @@ function TextEditor({ editor }) {
     setSize(editing.size > 0 ? editing.size : 1);
     setFamily(editing.family ?? null);
   }, [editing]);
+  // The on-screen keyboard come up (the page made shorter: index.html, interactive-widget): the text typed kept in
+  // sight above it and the bottom bar, the drawing moved up as far as needed
+  useEffect(() => {
+    if (!editing) return undefined;
+    const keepInSight = () => {
+      const box = ref.current?.getBoundingClientRect();
+      const dock = document.querySelector('.dock')?.getBoundingClientRect();
+      if (!box) return;
+      const limit = (dock && dock.height ? dock.top : window.innerHeight) - 12;
+      if (box.bottom > limit) editor.setView({ ty: editor.view.ty - (box.bottom - limit) });
+    };
+    window.addEventListener('resize', keepInSight);
+    return () => window.removeEventListener('resize', keepInSight);
+  }, [editing]);
   // typing: plain characters, put in by the model (not into a neighbouring <sub>);
   // the browser's own beforeinput (React's onBeforeInput is another event)
   const insertRef = useRef(null);
+  const commitRef = useRef(null);
+  const typingRef = useRef(typing);
+  typingRef.current = typing;
+  const composing = useRef(null); // a word an on-screen keyboard is composing: { start, before, marks: [{ at, typing }] }
+  const putComposedRef = useRef(null);
+  const typeHereRef = useRef(null);
+  const afterWord = useRef(null); // what x₂, x², B, I said halfway through a composed word: typed so once it ends
   useEffect(() => {
     const element = ref.current;
     if (!element) return undefined;
     const typed = (e) => {
+      // (an on-screen keyboard's Enter, sent as an input, not as a key: as Enter, the text finished; its line break,
+      // as Shift+Enter, a new line)
+      if (e.inputType === 'insertParagraph') {
+        e.preventDefault();
+        commitRef.current?.();
+        return;
+      }
+      if (e.inputType === 'insertLineBreak') {
+        e.preventDefault();
+        insertRef.current?.('\n');
+        return;
+      }
       if (e.inputType !== 'insertText' || !e.data) return;
       e.preventDefault();
       insertRef.current?.(e.data, true);
     };
+    // An on-screen keyboard (Gboard) types a word by composing it: the browser writes it in itself, its beforeinput
+    // can't be taken, and the field mustn't be written while it lasts (the keyboard loses the word). It may take up
+    // the word before the caret again (typing on after it without a space), and write all of it in anew. So: where
+    // the word it composes starts and what was there, with its formatting (the first beforeinput's target range);
+    // once it is put in (compositionend, or the text finished first), what was there keeps its formatting and what
+    // was typed gets what x₂, x², B, I said as it was typed (composing.marks: a button tapped halfway through the
+    // word, x then x² then 2, formats from there on), not what the browser gave it (the format beside it).
+    const started = () => {
+      afterWord.current = null;
+      composing.current = { start: null, before: [], marks: [{ at: 0, typing: typingRef.current }] };
+    };
+    const composed = (e) => {
+      if (e.inputType !== 'insertCompositionText') return;
+      if (!composing.current) started();
+      const word = composing.current;
+      if (word.start !== null) return;
+      const range = offsetsIn(element, e.getTargetRanges?.()[0]) ?? selectionIn(element) ?? { start: readModel(element).length, end: readModel(element).length };
+      word.start = range.start;
+      word.before = readModel(element).slice(range.start, range.end);
+    };
+    const ended = () => {
+      const word = composing.current;
+      composing.current = null;
+      const how = afterWord.current;
+      afterWord.current = null;
+      const finish = () => {
+        if (!element.isConnected) return; // (the text finished meanwhile: commit put the word in)
+        if (word) putComposedRef.current?.(word);
+        if (word?.later) {
+          writeModel(element, readModel(element));
+          select(element, word.end);
+        }
+        if (how) typeHereRef.current?.(how);
+        imeLog(`word put in${how ? ', typing on formatted' : ''}`);
+      };
+      // (a format tapped mid-word, toggle: the caret left elsewhere a moment, so that the keyboard sees it moved)
+      if (word?.later) setTimeout(finish, 60);
+      else finish();
+    };
+    element.addEventListener('beforeinput', composed);
     element.addEventListener('beforeinput', typed);
-    return () => element.removeEventListener('beforeinput', typed);
+    element.addEventListener('compositionstart', started);
+    element.addEventListener('compositionend', ended);
+    return () => {
+      element.removeEventListener('beforeinput', composed);
+      element.removeEventListener('beforeinput', typed);
+      element.removeEventListener('compositionstart', started);
+      element.removeEventListener('compositionend', ended);
+    };
   }, [editing]);
   if (!editing) return null;
   const { scale, tx, ty } = editor.view;
@@ -626,11 +740,32 @@ function TextEditor({ editor }) {
     writeModel(ref.current, next);
     select(ref.current, start, end);
   };
+  // a word the keyboard composed, put in: formatted (see composing above)
+  const putComposed = (word) => {
+    if (word.start === null) return;
+    const model = readModel(ref.current);
+    const end = word.end ?? selectionIn(ref.current)?.end ?? model.length;
+    if (end <= word.start) return;
+    const toggled = word.marks.filter((mark) => mark.at > 0);
+    const formatOf = (k) => word.marks.reduce((now, mark) => (k >= mark.at ? mark.typing : now), word.marks[0].typing);
+    let changed = false;
+    const next = model.map((c, i) => {
+      const k = i - word.start;
+      if (k < 0 || i >= end || c.ch === '\n') return c;
+      // (what was there and is again, no button tapped before it: as it was)
+      const old = word.before[k];
+      const want = old && old.ch === c.ch && toggled.every((mark) => k < mark.at) ? old : { ch: c.ch, ...formatOf(k) };
+      if (Object.keys(plainTyping).some((key) => (c[key] || false) !== (want[key] || false))) changed = true;
+      return { ...c, ...plainTyping, ...want, ch: c.ch };
+    });
+    if (changed) redraw(next, end);
+  };
+  putComposedRef.current = putComposed;
   // typed text (formatted as the buttons say) and pasted text (plain)
   const insert = (text, typed = false) => {
     const current = readModel(ref.current); // (deleting is the browser's own: read what is there)
     const range = selectionIn(ref.current) ?? { start: current.length, end: current.length };
-    const added = [...text.replace(/\r/g, '')].map((ch) => ({ ch, ...(typed && ch !== '\n' ? typing : plainTyping) }));
+    const added = [...text.replace(/\r/g, '')].map((ch) => ({ ch, ...(typed && ch !== '\n' ? typingRef.current : plainTyping) }));
     redraw([...current.slice(0, range.start), ...added, ...current.slice(range.end)], range.start + added.length);
   };
   insertRef.current = insert;
@@ -646,12 +781,64 @@ function TextEditor({ editor }) {
     const range = selectionIn(ref.current);
     if (range && range.end > range.start) {
       redraw(togglePart(readModel(ref.current), range.start, range.end, kind), range.start, range.end);
-    } else if (kind === 'sub' || kind === 'sup') {
-      setTyping((now) => ({ ...now, shift: now.shift === kind ? 0 : kind }));
     } else {
-      setTyping((now) => ({ ...now, [kind]: !now[kind] }));
+      const now = typingRef.current;
+      const next = kind === 'sub' || kind === 'sup' ? { ...now, shift: now.shift === kind ? 0 : kind } : { ...now, [kind]: !now[kind] };
+      typingRef.current = next;
+      setTyping(next);
+      if (!COARSE || !range) {
+        if (composing.current && range && composing.current.start !== null) composing.current.marks.push({ at: Math.max(0, range.start - composing.current.start), typing: next });
+        return;
+      }
+      // The touch layout: what is typed next drawn in its format as it is typed. An on-screen keyboard (Gboard) types
+      // a word by composing it, which the field mustn't be written into, and remembers the last word it typed, which
+      // it takes up again when typing goes on there (written over the empty run of typeHere: that word in twice). So
+      // the caret moved away and back (as a tap elsewhere would): the browser tells the keyboard, which ends the word
+      // it is composing (compositionend: the word put in, formatted as composing.marks say) and forgets its last one;
+      // then the caret put in an empty run of the new format (typeHere). Not by taking the focus away and giving it
+      // back: the keyboard isn't told, and keeps its word.
+      const back = range.start;
+      const word = composing.current;
+      if (word) {
+        if (word.start !== null) word.marks.push({ at: Math.max(0, back - word.start), typing: next });
+        word.end = back;
+        word.later = true;
+        afterWord.current = next;
+        imeLog(`${kind} tapped mid-word`);
+      } else {
+        writeModel(ref.current, readModel(ref.current)); // (an empty run of an earlier tap gone: the offsets as drawn)
+        imeLog(`${kind} tapped`);
+      }
+      select(ref.current, 0);
+      setTimeout(() => {
+        const element = ref.current;
+        if (!element?.isConnected) return;
+        if (!word) {
+          select(element, back);
+          typeHere(next);
+        } else if (composing.current === word) {
+          // (the word not ended after all: it goes on, formatted once it is)
+          select(element, back);
+          delete word.end;
+          delete word.later;
+          if (afterWord.current === next) afterWord.current = null;
+          imeLog('the word goes on (no compositionend)');
+        }
+      }, 60);
     }
   };
+  // What is typed next shown in its format as it is typed: the caret put inside an empty run of that format (a
+  // zero-width space, not a character of the model: richText.js), so that a word a keyboard composes, which the
+  // browser writes in itself where the caret is, is drawn so from its first letter (else as the text beside it,
+  // formatted only once the word is put in). The touch layout's only: keys of a keyboard come as beforeinput, insert
+  // formats them, and no empty run is left behind for a selection to land in.
+  const typeHere = (how) => {
+    const model = readModel(ref.current);
+    const at = selectionIn(ref.current)?.start ?? model.length;
+    writeModel(ref.current, [...model.slice(0, at), { ch: '\u200b', ...how }, ...model.slice(at)]);
+    select(ref.current, at + 1);
+  };
+  typeHereRef.current = typeHere;
   // A text finished with no indices of its own, its words that read as formulas (H2SO4, NH4+: chem/formulaText.js)
   // written as formulas, a step of its own (Ctrl+Z: as typed). Not when only its formatting was taken off (Plain):
   // its characters the same as before.
@@ -668,6 +855,11 @@ function TextEditor({ editor }) {
     editor.say(t('{words}: written as a formula (Ctrl+Z: as typed)', { words: words.map(({ start, end }) => chars.slice(start, end)).join(', ') }));
   };
   const commit = () => {
+    // (finished while the keyboard still composed a word, Enter or a tap elsewhere: that word formatted first)
+    if (composing.current) {
+      putComposed(composing.current);
+      composing.current = null;
+    }
     const text = markupOf(readModel(ref.current)).replace(/\s+$/, '');
     const newAlign = align ?? editing.align;
     // (its size and font: kept only where not the style's)
@@ -708,6 +900,7 @@ function TextEditor({ editor }) {
       editor.emit();
     }
   };
+  commitRef.current = commit;
   const fontPx = Math.max(12, STYLE.textFont * size * scale);
   // the size in points as the drawing's style has its texts (a factor of them kept: they follow the style)
   const stylePt = STYLE.textFont * STYLE.exportScale * 0.75;
@@ -744,6 +937,8 @@ function TextEditor({ editor }) {
         {button('sup', <span>x<sup>2</sup></span>, t('Superscript (Ctrl+.): the selected part, or what you type next'), typing.shift === 'sup')}
         {button('bold', <b>B</b>, t('Bold (Ctrl+B): the selected part, or what you type next'), typing.bold)}
         {button('italic', <i className="serif">I</i>, t('Italic (Ctrl+I): the selected part, or what you type next'), typing.italic)}
+        {/* (a new line: Shift+Enter, which an on-screen keyboard can't type; Enter finishes the text) */}
+        <button type="button" className="btn" onClick={() => insert('\n')} data-testid="text-newline" title={t('New line (Shift+Enter)')}>↵</button>
         <span className="sep" />
         {/* the whole text's font and size (the style's unless set here): Aa in the font it is, a click the other */}
         <button type="button" className="btn" data-testid={(family ?? STYLE.family) === 'serif' ? 'text-sans' : 'text-serif'}
@@ -827,6 +1022,9 @@ function TextEditor({ editor }) {
         aria-multiline="true"
         data-testid="text-editor"
         data-placeholder={t('Text; Formula for H2SO4, x₂ and x² by hand')}
+        // (the touch layout: no suggestions nor corrections from the on-screen keyboard, which then types letters
+        // as they are, not words it composes and rewrites; a formula isn't a word to correct anyway)
+        {...(COARSE && { spellCheck: false, autoCorrect: 'off', autoCapitalize: 'off', autoComplete: 'off' })}
         style={{ left, top, fontSize: fontPx, fontFamily: FONTS[family ?? STYLE.family], textAlign: shownAlign, ...(shift && { transform: `translateX(${shift}%)` }) }}
         onBlur={(e) => {
           // (the size field or a button of the window: the text stays open)
@@ -879,6 +1077,22 @@ export default function Canvas({ editor, dark, onContextMenu }) {
   const space = useRef(false);
   const spaceTap = useRef(null);
   const turning = useRef(null); // (presenting: a 3D model being turned by a drag) // (Space pressed: when, and whether a drag panned meanwhile)
+  // Touch. One pointer at a time draws, pans or turns (`owner`): another is left out (a palm while the pen draws).
+  // Two fingers move and zoom the view (`pinch`), what the first had begun undone; the finger left after them
+  // draws nothing until all are lifted. A finger held still opens the right-click menu (`press`).
+  const owner = useRef(null); // the pointerId whose gesture runs
+  const touches = useRef(new Map()); // the fingers on the canvas: pointerId → [clientX, clientY]
+  const pinch = useRef(null); // { ids, mid (px in the canvas), dist, view, mode: pan or zoom once told } as they began; over: one lifted
+  const press = useRef(null); // { id, x, y, timer, opened }
+  const lastTwoTap = useRef(0); // when two fingers last tapped together (twice soon: undo)
+  const lastTap = useRef(null); // { time, x, y }: a finger's last tap, for a double tap told here (onPointerUp)
+  const ownDouble = useRef(0); // when a double tap was last told here (the browser's dblclick after it: left out)
+  const dismissed = useRef(new Set()); // fingers and pens whose touch closed a menu (Menus.jsx: closedMenu): that alone, nothing drawn
+  const pinchFrame = useRef(0); // the next frame's pinch step, asked for (the fingers' moves come one by one)
+  useEffect(() => () => {
+    clearTimeout(press.current?.timer);
+    cancelAnimationFrame(pinchFrame.current);
+  }, []);
   const scene = editor.scene;
   const { scale, tx, ty } = editor.view;
   // whole molecules dragged: their layers and halos as drawn at the start, slid (one transform, nothing
@@ -953,8 +1167,119 @@ export default function Canvas({ editor, dark, onContextMenu }) {
 
   const model = (e) => editor.toModel(e.clientX, e.clientY, host.current.getBoundingClientRect());
 
+  // the right-click menu (ContextMenu.jsx), where it may open: not while placing, nor presenting
+  const menuAllowed = () => Boolean(onContextMenu) && !editor.showing && editor.tool.name !== 'place' && editor.tool.name !== 'group';
+  // the menu at (x, y) on the screen
+  const openMenu = (x, y) => {
+    if (!menuAllowed() || editor.gesture) return;
+    const point = editor.toModel(x, y, host.current.getBoundingClientRect());
+    const hit = editor.hitAt(point);
+    // something not selected: its molecule selected (or it alone), as a double click would; nothing: none
+    // (a side arc: that arc, as a click selects it; its menu's Delete took the arrow with its reagents)
+    if (hit?.arcId != null) {
+      if (!editor.selection.has(hit.arcId)) editor.select([hit.arcId]);
+    } else if (hit && !editor.selection.has(hit.id)) {
+      if (selectMolecule(editor, hit) === false) editor.select([hit.id]);
+    } else if (!hit) editor.select([]);
+    onContextMenu({ at: { x, y }, point, hit });
+  };
+  const stopPress = () => {
+    clearTimeout(press.current?.timer);
+    press.current = null;
+  };
+  // a finger held still: what it began undone, the menu instead (its lifting then does nothing)
+  const pressMenu = () => {
+    const held = press.current;
+    if (!held || held.opened) return;
+    held.opened = true;
+    clearTimeout(held.timer);
+    owner.current = null;
+    editor.abortGesture();
+    openMenu(held.x, held.y);
+  };
+  // Two fingers: a pan or a pinch, told apart by how they begin. Their middle moving PAN_START px before their
+  // distance changes by ZOOM_START px: a pan, its zoom locked till they lift (a hand never moves two fingers exactly
+  // together: the view would breathe in and out). Their distance changing first: a pinch, zooming from there (no
+  // jump) and moving with them. Till either: only moved.
+  const PAN_START = 16;
+  const ZOOM_START = 24;
+  const fingers = () => {
+    const [a, b] = pinch.current.ids.map((id) => touches.current.get(id));
+    const rect = host.current.getBoundingClientRect();
+    return { mid: [(a[0] + b[0]) / 2 - rect.left, (a[1] + b[1]) / 2 - rect.top], dist: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1 };
+  };
+  const startPinch = () => {
+    stopPress();
+    if (owner.current != null) {
+      owner.current = null;
+      pan.current = null;
+      turning.current = null;
+      editor.abortGesture();
+    }
+    pinch.current = { ids: [...touches.current.keys()].slice(0, 2), mode: null, started: performance.now() };
+    Object.assign(pinch.current, fingers(), { view: { ...editor.view } });
+  };
+  // the model point under the fingers' middle as they began stays under their middle; zoomed as they spread (a pinch)
+  const movePinch = () => {
+    const p = pinch.current;
+    const { mid, dist } = fingers();
+    if (!p.mode) {
+      if (Math.abs(dist - p.dist) > ZOOM_START) {
+        // (a pinch from here: the view as it is now, the fingers as they are now, so nothing jumps)
+        Object.assign(p, { mode: 'zoom', mid, dist, view: { ...editor.view } });
+      } else if (Math.hypot(mid[0] - p.mid[0], mid[1] - p.mid[1]) > PAN_START) p.mode = 'pan';
+    }
+    const { scale, tx, ty } = p.view;
+    const next = p.mode === 'zoom' ? Math.min(400, Math.max(6, (scale * dist) / p.dist)) : scale;
+    const [mx, my] = [(p.mid[0] - tx) / scale, (p.mid[1] - ty) / scale];
+    editor.setView({ scale: next, tx: mid[0] - mx * next, ty: mid[1] - my * next });
+  };
+  // a finger lifted or taken by the system: true if the pinch had it (nothing more to do)
+  const fingerGone = (id) => {
+    if (!touches.current.delete(id) || !pinch.current) return false;
+    if (pinch.current.ids.includes(id)) pinch.current.over = true;
+    if (!touches.current.size) {
+      const p = pinch.current;
+      pinch.current = null;
+      // two fingers down and up at once, not moved (no pan, no zoom), no third: a two-finger tap; two of them: undo
+      // (GoodNotes' gesture: twice, so that a hand resting on the screen doesn't undo)
+      if (!p.mode && !p.crowd && performance.now() - p.started < TWO_TAP.hold) twoFingerTap();
+    }
+    return true;
+  };
+  const twoFingerTap = () => {
+    const now = performance.now();
+    if (now - lastTwoTap.current > TWO_TAP.between) {
+      lastTwoTap.current = now;
+      return;
+    }
+    lastTwoTap.current = 0;
+    if (!editor.undoStack.length) return;
+    editor.undo();
+    editor.say(t('Undone (two fingers tapped twice).'), 'info', 3000, [{ label: t('Redo'), run: () => editor.redo() }]);
+  };
+
   const onPointerDown = (e) => {
     if (editor.editing) return;
+    if (e.nativeEvent.closedMenu) {
+      dismissed.current.add(e.pointerId);
+      return;
+    }
+    // (an owner with nothing running: its pointerup was lost; not to leave other pointers out for ever)
+    if (owner.current != null && !editor.gesture && !pan.current && !turning.current) owner.current = null;
+    if (e.pointerType === 'touch') {
+      // (while the pen draws, fingers are a palm: left out, and no pinch of them)
+      const penBusy = owner.current != null && !touches.current.has(owner.current);
+      touches.current.set(e.pointerId, [e.clientX, e.clientY]);
+      host.current.setPointerCapture(e.pointerId);
+      if (pinch.current && touches.current.size > 2) pinch.current.crowd = true; // (a hand, not a two-finger tap)
+      if (penBusy || pinch.current || touches.current.size > 2) return;
+      if (touches.current.size === 2) {
+        startPinch();
+        return;
+      }
+    }
+    if (owner.current != null && owner.current !== e.pointerId) return;
     host.current.setPointerCapture(e.pointerId);
     if (e.button === 1) {
       // the middle button only pans: on Linux it would also paste the
@@ -965,6 +1290,7 @@ export default function Canvas({ editor, dark, onContextMenu }) {
     }
     if (e.button === 1 || (e.button === 0 && space.current)) {
       if (spaceTap.current) spaceTap.current.panned = true;
+      owner.current = e.pointerId;
       pan.current = { x: e.clientX, y: e.clientY, tx: editor.view.tx, ty: editor.view.ty };
       host.current.style.cursor = 'grabbing';
       return;
@@ -975,14 +1301,39 @@ export default function Canvas({ editor, dark, onContextMenu }) {
       const hit = editor.hitAt(model(e), { only: ['model'] });
       const shown = hit && editor.scene.models.get(hit.id)?.item;
       if (shown) {
+        owner.current = e.pointerId;
         turning.current = { id: hit.id, x: e.clientX, y: e.clientY, rotation: shown.rotation ?? [[1, 0, 0], [0, 1, 0], [0, 0, 1]] };
         e.currentTarget.setPointerCapture?.(e.pointerId);
       }
       return;
     }
+    owner.current = e.pointerId;
     editor.pointerDown(model(e), e);
+    if (e.pointerType === 'touch' && menuAllowed()) {
+      press.current = { id: e.pointerId, x: e.clientX, y: e.clientY, opened: false, timer: setTimeout(pressMenu, 500) };
+    }
   };
   const onPointerMove = (e) => {
+    if (dismissed.current.has(e.pointerId)) return;
+    if (touches.current.has(e.pointerId)) {
+      touches.current.set(e.pointerId, [e.clientX, e.clientY]);
+      if (pinch.current) {
+        // (once a frame, both fingers moved: a finger moved and the other not yet would look like a pinch)
+        if (!pinch.current.over && !pinchFrame.current) {
+          pinchFrame.current = requestAnimationFrame(() => {
+            pinchFrame.current = 0;
+            if (pinch.current && !pinch.current.over) movePinch();
+          });
+        }
+        return;
+      }
+    }
+    const held = press.current;
+    if (held?.id === e.pointerId) {
+      if (held.opened) return;
+      if (Math.hypot(e.clientX - held.x, e.clientY - held.y) > 10) stopPress(); // (as far as a tap may roll: editor.js DRAG_START)
+    }
+    if (owner.current != null && owner.current !== e.pointerId) return;
     editor.setCtrl(e.ctrlKey || e.metaKey);
     if (pan.current) {
       editor.setView({ tx: pan.current.tx + e.clientX - pan.current.x, ty: pan.current.ty + e.clientY - pan.current.y });
@@ -999,6 +1350,15 @@ export default function Canvas({ editor, dark, onContextMenu }) {
     editor.pointerMove(model(e), e);
   };
   const onPointerUp = (e) => {
+    if (dismissed.current.delete(e.pointerId)) return;
+    if (fingerGone(e.pointerId)) return;
+    if (press.current?.id === e.pointerId) {
+      const opened = press.current.opened;
+      stopPress();
+      if (opened) return;
+    }
+    if (owner.current != null && owner.current !== e.pointerId) return;
+    owner.current = null;
     if (turning.current) {
       turning.current = null;
       return;
@@ -1010,10 +1370,36 @@ export default function Canvas({ editor, dark, onContextMenu }) {
       host.current.style.cursor = space.current ? 'grab' : '';
       return;
     }
+    const g = editor.gesture;
     editor.pointerUp(model(e), e);
+    // a finger's double tap, told here: a finger lands a few px apart each time, more than the browser's dblclick
+    // allows, and that doesn't come at all where the first tap changed the drawing under it
+    if (e.pointerType === 'touch' && g && !g.moved) {
+      const now = performance.now();
+      const last = lastTap.current;
+      if (last && now - last.time < DOUBLE_TAP.ms && Math.hypot(e.clientX - last.x, e.clientY - last.y) < DOUBLE_TAP.px) {
+        lastTap.current = null;
+        ownDouble.current = now;
+        onDoubleClick(e);
+      } else lastTap.current = { time: now, x: e.clientX, y: e.clientY };
+    }
+  };
+  // the system took the pointer (palm rejection, a swipe from the screen's edge, the notification shade, turning the
+  // screen): what it was doing undone, nothing left stuck to it
+  const onPointerCancel = (e) => {
+    if (dismissed.current.delete(e.pointerId)) return;
+    fingerGone(e.pointerId);
+    if (press.current?.id === e.pointerId) stopPress();
+    if (owner.current !== e.pointerId) return;
+    owner.current = null;
+    pan.current = null;
+    turning.current = null;
+    host.current.style.cursor = space.current ? 'grab' : '';
+    editor.abortGesture();
   };
   const onDoubleClick = (e) => {
     if (editor.showing) return;
+    if (e.type === 'dblclick' && performance.now() - ownDouble.current < 600) return; // (told already, onPointerUp)
     // (a third click soon after, at the same place, is the select tool's: the reaction row)
     editor.lastDouble = { time: performance.now(), point: model(e) };
     const hit = editor.hitAt(model(e));
@@ -1021,7 +1407,7 @@ export default function Canvas({ editor, dark, onContextMenu }) {
       editText(editor, editor.doc.texts.get(hit.id));
       editor.emit();
     } else if (hit && editor.tool.name === 'select') {
-      selectMolecule(editor, hit, { add: e.shiftKey });
+      selectMolecule(editor, hit, { add: editor.shiftOf(e) });
     }
   };
 
@@ -1039,22 +1425,20 @@ export default function Canvas({ editor, dark, onContextMenu }) {
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
+      onPointerCancel={onPointerCancel}
       onPointerLeave={() => editor.pointerLeave()}
       onDoubleClick={onDoubleClick}
       onContextMenu={(e) => {
         e.preventDefault();
-        // the right-click menu (ContextMenu.jsx); not while something is being drawn or placed
-        if (!onContextMenu || editor.showing || editor.gesture || editor.tool.name === 'place' || editor.tool.name === 'group') return;
-        const point = model(e);
-        const hit = editor.hitAt(point);
-        // something not selected: its molecule selected (or it alone), as a double click would; nothing: none
-        // (a side arc: that arc, as a click selects it; its menu's Delete took the arrow with its reagents)
-        if (hit?.arcId != null) {
-          if (!editor.selection.has(hit.arcId)) editor.select([hit.arcId]);
-        } else if (hit && !editor.selection.has(hit.id)) {
-          if (selectMolecule(editor, hit) === false) editor.select([hit.id]);
-        } else if (!hit) editor.select([]);
-        onContextMenu({ at: { x: e.clientX, y: e.clientY }, point, hit });
+        // a finger held: the browser's long press, as the timer would (sooner or later than it; once)
+        if (press.current) {
+          pressMenu();
+          return;
+        }
+        // (fingers otherwise: a pinch, or a long press where the menu doesn't open)
+        if (touches.current.size) return;
+        // the right-click menu; not while something is being drawn or placed
+        openMenu(e.clientX, e.clientY);
       }}
       onAuxClick={(e) => e.preventDefault()}
       onMouseDown={(e) => e.button === 1 && e.preventDefault()}
@@ -1091,6 +1475,7 @@ export default function Canvas({ editor, dark, onContextMenu }) {
             <SelectionFrame editor={editor} scale={scale} />
             <GroupOutlines editor={editor} scale={scale} />
             <GraphOverlay editor={editor} scale={scale} />
+            {COARSE && !editor.gesture?.moved && <Targets editor={editor} scale={scale} />}
             <Preview preview={editor.preview} scale={scale} />
           </g>
           <ScreenPreview preview={editor.preview} view={editor.view} dark={dark} settings={editor.settings} style={editor.doc.style ?? null} />

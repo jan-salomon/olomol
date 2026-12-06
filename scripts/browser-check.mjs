@@ -20,7 +20,8 @@
 //   CHECK_PASSWORD=… npm run check -- [url]   (a site locked with npm run build:locked)
 // Uses your installed Google Chrome; PW_CHANNEL=chromium uses Playwright's own
 // browser instead (download it once with: npx playwright install chromium);
-// PW_BROWSER=firefox uses Playwright's Firefox (npx playwright install firefox).
+// PW_BROWSER=firefox uses Playwright's Firefox (npx playwright install firefox), PW_BROWSER=webkit its WebKit,
+// Safari's engine (npx playwright install webkit; only some topics are meant for it: --only touch).
 import { spawn, spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';

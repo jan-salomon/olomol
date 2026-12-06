@@ -827,11 +827,18 @@ export async function pictureLabels(doc) {
   return { stereo, namedNumbers };
 }
 
+// A phone's or a tablet's browser draws on a canvas of at most about 16.7 million pixels (Safari; a small Android one
+// runs out of memory sooner): a big scheme at 4× is more. There the ratio is lowered to fit (the file says its dpi).
+const MOBILE_PIXELS = 16e6;
+const onTouchScreen = () => Boolean(globalThis.matchMedia?.('(pointer: coarse)').matches);
+
 // The SVG as a PNG blob, `pixelRatio` times its size, saying so (96 × pixelRatio dpi: on paper as large as the SVG)
 export function pngOf(svg, pixelRatio = 4, background = null) {
   return new Promise((resolve, reject) => {
     const image = new Image();
     image.onload = () => {
+      const pixels = image.width * image.height * pixelRatio * pixelRatio;
+      if (onTouchScreen() && pixels > MOBILE_PIXELS) pixelRatio *= Math.sqrt(MOBILE_PIXELS / pixels);
       const canvas = document.createElement('canvas');
       canvas.width = Math.ceil(image.width * pixelRatio);
       canvas.height = Math.ceil(image.height * pixelRatio);
@@ -884,7 +891,10 @@ export function pickFile(accept = OPEN_TYPES) {
   return new Promise((resolve) => {
     const input = document.createElement('input');
     input.type = 'file';
-    input.accept = accept;
+    // (a phone's or a tablet's file picker knows .olom, .cdxml, .smi … by no type of its own and may grey them out:
+    // there every file can be picked, and reading it says if it isn't one olomol opens)
+    input.accept = accept === OPEN_TYPES && onTouchScreen() ? '' : accept;
+    input.oncancel = () => resolve(null);
     input.onchange = async () => {
       const file = input.files?.[0];
       if (!file) return resolve(null);

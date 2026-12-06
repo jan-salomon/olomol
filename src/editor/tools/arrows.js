@@ -4,7 +4,7 @@ import { addArrow, addPlus, emptyDoc } from '../../model/doc.js';
 import { lineUpAtPlus } from '../../arrange/plusSides.js';
 import { arrowFrame, textAlign } from '../../render/scene.js';
 import { FORK_KINDS, stemArrow, symmetricHead } from '../../render/fork.js';
-import { snapAngle } from '../build.js';
+import { dragAngle } from './shared.js';
 
 // --- reaction arrows, "+", text, colour ---
 
@@ -23,7 +23,7 @@ function anchorAt(ed, point, skip = null) {
   for (const arrow of ed.doc.arrows.values()) {
     if (arrow.id === skip || arrow.kind === 'dipole' || arrow.kind === 'multistep') continue;
     const [mx, my] = middleOf(arrow);
-    if (Math.hypot(mx - point[0], my - point[1]) < ANCHOR_REACH) return arrow.id;
+    if (Math.hypot(mx - point[0], my - point[1]) < ed.fingerReach(ANCHOR_REACH)) return arrow.id;
   }
   return null;
 }
@@ -69,7 +69,7 @@ const TAIL_REACH = 0.3;
 function tailAt(ed, point) {
   if (!FORK_KINDS.includes(ed.tool.kind ?? 'forward')) return null;
   for (const arrow of ed.doc.arrows.values()) {
-    if (FORK_KINDS.includes(arrow.kind ?? 'forward') && Math.hypot(arrow.x1 - point[0], arrow.y1 - point[1]) < TAIL_REACH) return arrow.id;
+    if (FORK_KINDS.includes(arrow.kind ?? 'forward') && Math.hypot(arrow.x1 - point[0], arrow.y1 - point[1]) < ed.fingerReach(TAIL_REACH)) return arrow.id;
   }
   return null;
 }
@@ -105,6 +105,19 @@ function withArc(doc, sides, entry) {
 
 // The arrows that take side arcs, as the tool draws them (a dipole or multistep arrow none)
 const ARC_KINDS = ['forward', 'equilibrium', 'retro', undefined];
+
+// What a finger can't find by hovering (the touch layout shows them while the tool is on, Canvas.jsx: Targets): the
+// rings a mouse brings up over an arrow, its tail (a drag from it: another product) and, for the kinds that take
+// side arcs, its middle. [x, y] in the drawing.
+export function arrowTargets(ed) {
+  const points = [];
+  for (const arrow of ed.doc.arrows.values()) {
+    if (arrow.kind === 'resonance' || arrow.kind === 'failed') continue;
+    points.push([arrow.x1, arrow.y1]);
+    if (ARC_KINDS.includes(ed.tool.kind)) points.push(middleOf(arrow));
+  }
+  return points;
+}
 
 // The side arc a click on an arrow's middle puts on it: on the side of the arrow the click is (on the line: above),
 // going out of it (`into`, Shift: going in), as long as a standard one (0.4 of the arrow, 0.6 to 1.2), or as one it
@@ -249,7 +262,7 @@ export const rxn = {
     ed.doc.arrows.set(g.drawn.id, g.drawn);
     const arrow = g.drawn;
     let angle = Math.atan2(g.point[1] - g.start[1], g.point[0] - g.start[0]);
-    if (!g.shift) angle = snapAngle(angle, 15);
+    angle = dragAngle(ed, g, angle, 15);
     const length = Math.max(0.5, Math.hypot(g.point[0] - g.start[0], g.point[1] - g.start[1]));
     [arrow.x2, arrow.y2] = [g.start[0] + length * Math.cos(angle), g.start[1] + length * Math.sin(angle)];
     ed.touched();

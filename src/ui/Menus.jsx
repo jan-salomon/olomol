@@ -8,14 +8,16 @@ import { lostIn } from '../io/lost.js';
 import { language, LANGUAGES, pickLanguage, t } from '../i18n/i18n.js';
 import { EMBEDDED } from '../features.js';
 import { depthOf, styleOf } from '../render/style.js';
-import { copyLink, copyPicture, exportAs, openFile, openRecent, printDrawing, reloadKeepingView } from './actions.js';
+import { canShareFiles, copyLink, copyPicture, exportAs, openFile, openRecent, printDrawing, reloadKeepingView, sharePicture } from './actions.js';
+import { COARSE, setTouchMode, touchMode } from './pointer.js';
 import { COLOR_GRIDS, parseColor, recentColors, rememberColor } from './colors.js';
 import { icons } from './icons.jsx';
 
 // A floating panel under (or beside) an anchor element; closes on Esc or a
 // click outside. One that would reach below the window goes above its
 // anchor instead (or up as far as it must).
-export function Popover({ anchor, onClose, side = 'below', className = 'menu', children, onPointerEnter, onPointerLeave }) {
+// `closable`: a × at its top on a touch screen (Settings, Export: tall, as wide as a phone, nothing beside them to tap).
+export function Popover({ anchor, onClose, side = 'below', className = 'menu', children, onPointerEnter, onPointerLeave, closable = false }) {
   const ref = useRef(null);
   // (the latest onClose, without listening again at every render: the app's own Esc changes the tool, which
   // draws this again while the key is still on its way, and a listener taken off then never hears it)
@@ -32,6 +34,9 @@ export function Popover({ anchor, onClose, side = 'below', className = 'menu', c
       if (ref.current?.contains(e.target) || anchor?.contains(e.target)) return;
       // a colour picker opened from this menu lies outside it, in the page
       if (e.target.closest?.('.color-picker') && !ref.current?.classList.contains('color-picker')) return;
+      // (a finger or a pen: the tap that closes a menu does only that, as on a phone; the canvas leaves it, Canvas.jsx.
+      // A mouse click goes on to what it is on, as before)
+      if (e.pointerType && e.pointerType !== 'mouse') e.closedMenu = true;
       close.current();
     };
     window.addEventListener('keydown', key, true);
@@ -58,12 +63,21 @@ export function Popover({ anchor, onClose, side = 'below', className = 'menu', c
     const element = ref.current;
     if (!element || !rect) return;
     element.style.translate = '';
-    const box = element.getBoundingClientRect();
+    element.style.maxHeight = '';
+    // (its box as laid out, not as its opening animation has it at this moment: scaled a little smaller)
+    const [left, top, width, height] = [element.offsetLeft, element.offsetTop, element.offsetWidth, element.offsetHeight];
+    const box = { left, top, right: left + width, bottom: top + height, height };
+    // sideways inside the window (a phone: a menu as wide as it, from a button near its edge)
+    const dx = box.left < 8 ? 8 - box.left : box.right > window.innerWidth - 8 ? Math.max(8 - box.left, window.innerWidth - 8 - box.right) : 0;
     const over = box.bottom - (window.innerHeight - 8);
-    if (over <= 0) return;
     const above = rect.top - 8 - box.height;
-    const dy = side === 'below' && above >= 8 ? above - box.top : -Math.min(over, box.top - 8);
-    element.style.translate = `0 ${dy}px`;
+    // below its button, too tall for the room under it and over it: shorter, scrolled (menus, app.css), its button
+    // left in sight (a tap on it closes the menu again), if what is left is room enough for a menu
+    const room = window.innerHeight - 8 - box.top;
+    const shorter = over > 0 && side === 'below' && above < 8 && room >= 200;
+    if (shorter) element.style.maxHeight = `${room}px`;
+    const dy = over <= 0 || shorter ? 0 : side === 'below' && above >= 8 ? above - box.top : -Math.min(over, box.top - 8);
+    if (dx || dy) element.style.translate = `${dx}px ${dy}px`;
   });
   // Keys typed in a menu (digits in a field) must not reach the drawing's shortcuts; Esc closes it.
   const onKeyDown = (e) => {
@@ -71,7 +85,11 @@ export function Popover({ anchor, onClose, side = 'below', className = 'menu', c
     if (e.key === 'Escape') onClose();
   };
   // In the page itself, not inside a toolbar (a menu stays above the panels).
-  return createPortal(<div ref={ref} className={`glass ${className}`} style={style} onKeyDown={onKeyDown} onPointerEnter={onPointerEnter} onPointerLeave={onPointerLeave}>{children}</div>, document.body);
+  return createPortal(
+    <div ref={ref} className={`glass ${className}`} style={style} onKeyDown={onKeyDown} onPointerEnter={onPointerEnter} onPointerLeave={onPointerLeave}>
+      {closable && COARSE && <button type="button" className="btn menu-close" onClick={onClose} aria-label={t('Close')} data-testid="menu-close">{icons.close}</button>}
+      {children}
+    </div>, document.body);
 }
 
 // Open's menu, once there are recent files: they (opened or saved, newest first; a click opens one again,
@@ -116,10 +134,17 @@ export function ExportMenu({ editor, anchor, onClose, onEmbed }) {
     exportAs(editor, format, { background: background ? '#ffffff' : null, selectionOnly });
   };
   return (
-    <Popover anchor={anchor} onClose={onClose}>
+    <Popover anchor={anchor} onClose={onClose} closable>
       <div className="title">{t('Picture')}</div>
       <button type="button" className="item" onClick={() => run('svg')}>SVG<span className="hint">{t('vector, for Inkscape')}</span></button>
       <button type="button" className="item" onClick={() => run('png')}>PNG<span className="hint">{t('4× resolution')}</span></button>
+      {/* (a phone, a tablet: to another app at once, not into Downloads) */}
+      {COARSE && canShareFiles() && (
+        <button type="button" className="item" data-testid="share-picture" onClick={() => {
+          onClose();
+          sharePicture(editor, { background: background ? '#ffffff' : null, selectionOnly });
+        }}>{t('Share picture…')}<span className="hint">{t('PNG, to another app')}</span></button>
+      )}
       <button type="button" className="item" onClick={() => {
         onClose();
         copyPicture(editor, { background: background ? '#ffffff' : null });
@@ -343,7 +368,7 @@ export function AlignMenu({ editor, anchor, onClose }) {
   );
 }
 
-const Choice = ({ value, options, onChange }) => (
+export const Choice = ({ value, options, onChange }) => (
   <span className="seg">
     {options.map(([key, label]) => (
       <button key={key} type="button" className={value === key ? 'on' : ''} onClick={() => onChange(key)}>{label}</button>
@@ -376,7 +401,7 @@ const FLAGS = {
 export function SettingsMenu({ editor, anchor, onClose, theme, setTheme, onCustomStyle }) {
   const s = editor.settings;
   return (
-    <Popover anchor={anchor} onClose={onClose} className="menu settings">
+    <Popover anchor={anchor} onClose={onClose} className="menu settings" closable>
       <div className="title">{t('Drawing')}</div>
       <div className="row" style={{ padding: '2px 10px' }} title={t("ACS: ChemDraw's ACS Document 1996 (bonds 14.4 pt, lines 0.6 pt, Arial 10 pt); RSC: what the RSC asks (12.2 pt, 0.5 pt, Arial 7 pt); pictures then come out at that size. Slides: thicker, for a projector. Custom: sizes and font of your own. For this drawing (kept in its file)")}>
         <span className="name">{t('Style')}</span>
@@ -470,6 +495,13 @@ export function SettingsMenu({ editor, anchor, onClose, theme, setTheme, onCusto
         <span className="name">{t('Theme')}</span>
         <Choice value={theme} options={[['auto', t('Auto')], ['light', t('Light')], ['dark', t('Dark')]]} onChange={setTheme} />
       </div>
+      <div className="row" style={{ padding: '2px 10px' }} title={t('Bigger buttons, hints in taps and controls for a finger. Auto: when the screen says a finger is its main pointer (a touch laptop or a classroom panel may not: On). Kept in this browser')}>
+        <span className="name">{t('Touch layout')}</span>
+        <Choice value={touchMode} options={[['auto', t('Auto')], ['on', t('On')], ['off', t('Off')]]} onChange={(mode) => {
+          setTouchMode(mode);
+          editor.emit();
+        }} />
+      </div>
       <div className="row" style={{ padding: '2px 10px' }} title={t('Short animations, as of a ring flip; off: a change shows at once')}>
         <span className="name">{t('Animations')}</span>
         <Choice value={editor.animationsOn() ? 'on' : 'off'} options={[['on', t('On')], ['off', t('Off')]]} onChange={(v) => editor.setSettings({ animations: v === 'on' })} />
@@ -548,7 +580,7 @@ export function ColorPicker({ anchor, value, onPick, onClose, side = 'below', li
       </div>
       <div className="row code">
         <span className="swatch" style={{ background: typed ?? 'transparent' }} />
-        <input className="field" value={text} placeholder="#cc0055" spellCheck={false} data-testid="colour-code" aria-label={t('Colour code')}
+        <input className="field" value={text} placeholder="#cc0055" spellCheck={false} autoCapitalize="none" autoCorrect="off" data-testid="colour-code" aria-label={t('Colour code')}
           title={t('A colour code: #cc0055, #c05, rgb(204, 0, 85) or a name (teal); Enter takes it')} autoFocus
           onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && typed && pick(typed)} />
         <button type="button" className="btn" disabled={!typed} onClick={() => pick(typed)}>{t('OK')}</button>

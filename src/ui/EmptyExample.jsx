@@ -15,6 +15,7 @@ import ExampleDrawing, { EXAMPLES } from './ExampleDrawing.jsx';
 import { SearchBar } from './Search.jsx';
 import { allowed } from '../features.js';
 import { t } from '../i18n/i18n.js';
+import { COARSE } from './pointer.js';
 
 // [what is typed, what kind of text it is]
 const TYPED = () => [
@@ -75,7 +76,8 @@ export default function EmptyExample({ editor, dark, ui, field }) {
           </div>
         </div>
       )}
-      <div className="moves">{search ? t('or click and drag to draw · Templates in the bottom bar') : t('Click or drag to draw · / for a name or SMILES · Templates in the bottom bar')}</div>
+      <div className="moves">{COARSE ? (search ? t('or tap and drag to draw · Templates in the bottom bar') : t('Tap or drag to draw · Templates in the bottom bar'))
+        : search ? t('or click and drag to draw · Templates in the bottom bar') : t('Click or drag to draw · / for a name or SMILES · Templates in the bottom bar')}</div>
     </div>
   );
 }

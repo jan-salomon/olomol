@@ -2,9 +2,9 @@
 // check() and the helpers that draw and read the app. The runner is scripts/browser-check.mjs.
 import { mkdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { chromium, firefox } from 'playwright';
+import { chromium, firefox, webkit } from 'playwright';
 
-export { chromium, firefox };
+export { chromium, firefox, webkit };
 
 export const TEST_MOLECULES = {
   morphine: 'CN1CC[C@]23[C@@H]4[C@H]1CC5=C2C(=C(C=C5)O)O[C@H]3[C@H](C=C4)O',
@@ -28,7 +28,9 @@ export const canonical = (text, details = {}) => {
 mkdirSync('test-output', { recursive: true });
 
 export const inFirefox = process.env.PW_BROWSER === 'firefox';
-export const browser = inFirefox ? await firefox.launch() : await chromium.launch({ channel: process.env.PW_CHANNEL ?? 'chrome' });
+// (PW_BROWSER=webkit: Safari's engine, as Playwright builds it for Linux; not an iPad, but its CSS and events)
+export const inWebKit = process.env.PW_BROWSER === 'webkit';
+export const browser = inFirefox ? await firefox.launch() : inWebKit ? await webkit.launch() : await chromium.launch({ channel: process.env.PW_CHANNEL ?? 'chrome' });
 // CHECK_AUTH=user:password for a site behind a password (the Docker image)
 export const [user, password] = (process.env.CHECK_AUTH ?? '').split(/:(.*)/s);
 export const login = user ? { httpCredentials: { username: user, password } } : {};
@@ -43,7 +45,7 @@ export let built = false;
 export const fromSources = (where) => /^\/src\//.test(new URL(where, url).pathname);
 export async function open() {
   context = await browser.newContext({ viewport: { width: 1400, height: 900 }, acceptDownloads: true, ...login });
-  if (!inFirefox) await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: url.origin });
+  if (!inFirefox && !inWebKit) await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: url.origin });
   page = await context.newPage();
   errors = [];
   page.on('console', (msg) => {

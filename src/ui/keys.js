@@ -497,6 +497,67 @@ export function handleKey(editor, e, { fit, help, fromName, templates, redraw = 
   return false;
 }
 
+// What the active tool does, in the touch layout's words (pointer.js): taps, no keys (Shift is the bottom bar's ⇧,
+// Esc its message's Cancel or Done), its first gestures only; null: the tool's own hint has no keys or clicks.
+export function touchHint(tool) {
+  switch (tool.name) {
+    case 'graph':
+      return t('Drag a molecule: its arrows follow · tap or box several, they move together');
+    case 'select':
+      if (tool.lasso) return t('Tap to select · drag round what you want · double tap: whole molecule · triple tap: its reaction row');
+      return t('Tap to select · drag a box · double tap: whole molecule · triple tap: its reaction row');
+    case 'erase':
+      return t('Tap to delete · drag a box to delete what is inside');
+    case 'bond':
+      if (tool.el) return t('Drawing {el} · tap an atom: make it {el} · drag from an atom: a bond to {el}', { el: tool.el });
+      return t('Tap an atom: new bond · drag from an atom: pull one out · tap a bond: change it');
+    case 'ring':
+      return t('Tap the canvas, a bond (fused ring) or an atom (hung on it) · drag from an atom to aim it');
+    case 'atom':
+      return t('Tap an atom: make it {el} · tap the canvas: new {el} · drag from an atom: bond to {el}', { el: tool.alias ?? tool.el });
+    case 'charge':
+      return t('Tap an atom: charge {charge}', { charge: tool.partial ? (tool.partial > 0 ? 'δ+' : 'δ−') : tool.delta > 0 ? '+1' : '−1' });
+    case 'radical':
+      return t('Tap an atom: one H fewer, its electron left unpaired; again: the H back');
+    case 'pairs':
+      return t('Tap an atom (or drag a box): lone pairs on/off');
+    case 'orbital':
+      if (tool.kind === 'overlap') return null;
+      return t('Tap an atom: an orbital on it (drag from it: pointing that way) · tap a lobe: the other phase');
+    case 'curve':
+      return tool.electrons === 1 ? t('Drag from the electron to where it goes · or tap one, then the other')
+        : t('Drag from the electrons (a bond, a lone pair) to where they go · or tap one, then the other');
+    case 'rxn':
+      if (tool.kind === 'equilibrium') return t('Drag to draw an equilibrium arrow · tap: a standard one · drag out of its middle circle: a side arc');
+      return t('Drag to draw a reaction arrow · tap: a standard one · drag out of its middle circle: a side arc');
+    case 'plus':
+      return t('Tap to place a "+"');
+    case 'atomNumber':
+      return t('Tap atoms in the order you want them numbered: 1, 2, 3… · tap a number again to take it off');
+    case 'bracket':
+      return t('Drag a box: brackets round the atoms in it · tap a molecule: brackets round it');
+    case 'text':
+      return t('Tap to write · Enter finishes, ↵: new line');
+    case 'snapBond':
+      return t('Tap a bond: it becomes horizontal or vertical · again: a quarter further');
+    case 'flipOver':
+      return t('Tap a bond: the selection turns over it, as about an axle');
+    case 'ringFlip':
+      return t('Tap a chair: it flips, axial ⇄ equatorial · a flat six-membered ring: it becomes a chair');
+    case 'place':
+      if (tool.once) return t('Tap where {name} should go', { name: tool.label });
+      return tool.label ? t('Tap where {name} should go, again for more', { name: tool.label }) : t('Tap where it should go, again for more');
+    case 'group':
+      return t('Tap an atom: attach {name} there (drag from it to aim) · tap the canvas: {name} on R', { name: tool.label });
+    case 'highlight':
+      return t('Tap or box atoms, bonds and texts to mark them (again: unmark) · tap inside a ring to fill it');
+    case 'paint':
+      return t('Tap or drag a box over atoms, bonds, arrows or text to colour them');
+    default:
+      return null;
+  }
+}
+
 // What the active tool does, for the hint line under the canvas.
 // The hint line's part of a tool's hint: its first two gestures (the whole hint is in the tool's tooltip)
 export const mainHint = (hint) => hint.split(' · ').slice(0, 2).join(' · ');

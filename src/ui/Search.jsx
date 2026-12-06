@@ -274,7 +274,7 @@ export function SearchBar({ editor, ui, field, floating = false, fill = null, pl
   return (
     <div className={`search-bar${open ? ' open' : ''}`} data-testid={floating ? 'empty-search' : 'from-name'} onClick={() => field.current?.focus()}>
       {icons.search}
-      <input ref={field} className="search-field" type="search" value={query} spellCheck={false} autoComplete="off"
+      <input ref={field} className="search-field" type="search" value={query} spellCheck={false} autoComplete="off" autoCapitalize="none" autoCorrect="off"
         placeholder={placeholder ?? t('Name, SMILES or action…')}
         title={`${t('Type a name, SMILES or InChI to draw it, or what you want to do: ring flip, export SVG, Newman.')} (/)\n\n${t('aspirin, CC(=O)Oc1ccccc1C(=O)O, InChI=1S/…, CID 2244')}\n${t('A name, SMILES or InChI; ?S, ?oh, ?ester, ?C=O: the templates with that element or group in them')}\n\n${t("SMILES, InChI and systematic names are drawn here, in your browser (names read by OPSIN). Names it doesn't know (aspirin) and PubChem numbers (CID 2244) are looked up on PubChem (pubchem.ncbi.nlm.nih.gov), and so is whatever you open the PubChem page of: only what you typed is sent, never your drawing. Ctrl+V on the canvas pastes a SMILES, InChI or molfile straight in.")}${language !== 'en' ? ` ${t('PubChem knows names in English only.')}` : ''}`}
         aria-label={t('Name, SMILES or action…')} data-testid={floating ? 'empty-search-field' : 'from-name-field'}

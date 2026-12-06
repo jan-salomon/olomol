@@ -11,6 +11,8 @@ import { ABOUT_PAGE, copyRows, CONTACT_ADDRESS, DOCS, mailLink, REPORT_ADDRESS, 
 import { EMBEDDED } from '../features.js';
 import { readAny, svgOf } from '../io/files.js';
 import { shownTitle } from './tabs.js';
+import { Choice } from './Menus.jsx';
+import { COARSE, setTouchMode, touchMode } from './pointer.js';
 import { applyStyle, clampPoints, fromPoints, LIMITS, POINTS, STYLE } from '../render/style.js';
 import { smilesToMolfile } from '../io/rdkit.js';
 import { readMolfile } from '../io/molfile.js';
@@ -185,11 +187,21 @@ export function Shortcuts({ onClose }) {
 // Help in an embedded editor (? beside olomol's mark): a few words on finding one's way, the quick start and the
 // manual in a new tab, the keyboard shortcuts. Not olomol.org's help window: its examples would take the place of
 // the drawing the page gave, and its reports and versions are the site's.
-export function EmbedHelp({ onClose, onKeys }) {
+// (an embedded olomol has no Settings: the touch layout is chosen here, by whoever uses it, not by the page; kept in
+// this browser, for olomol in this site's pages: a browser keeps a frame's storage per site)
+export function EmbedHelp({ editor, onClose, onKeys }) {
   return (
     <Dialog title={t('Help')} onClose={onClose} width="min(480px, calc(100vw - 32px))">
       <div className="body embed-help" data-testid="embed-help">
-        <p>{t('Pick a tool on the left: the line at the bottom says how to use it. Right-click a molecule, an arrow or the empty page for what you can do with it. Ctrl+Z undoes, Ctrl+Shift+Z redoes.')}</p>
+        <p>{COARSE ? t('Pick a tool on the left: the line at the bottom says how to use it. Hold a finger on a molecule, an arrow or the empty page for what you can do with it. Two fingers tapped twice undo.')
+          : t('Pick a tool on the left: the line at the bottom says how to use it. Right-click a molecule, an arrow or the empty page for what you can do with it. Ctrl+Z undoes, Ctrl+Shift+Z redoes.')}</p>
+        <div className="touch-choice" title={t('Bigger buttons, hints in taps and controls for a finger. Auto: when the screen says a finger is its main pointer (a touch laptop or a classroom panel may not: On). Kept in this browser')}>
+          <span className="name">{t('Touch layout')}</span>
+          <Choice value={touchMode} options={[['auto', t('Auto')], ['on', t('On')], ['off', t('Off')]]} onChange={(mode) => {
+            setTouchMode(mode);
+            editor.emit();
+          }} />
+        </div>
         <nav className="help-links">
           <a className="btn" href={DOCS.quickStart} target="_blank" rel="noopener" title={t('PDF, a few pages')} data-testid="help-quick-start">{icons.external}<span className="label">{t('Quick start')}</span></a>
           <a className="btn" href={DOCS.manual} target="_blank" rel="noopener" title={t('Every tool explained, on the web')} data-testid="help-manual">{icons.external}<span className="label">{t('Manual')}</span></a>

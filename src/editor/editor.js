@@ -88,6 +88,11 @@ export function boundsOf(doc, only = null, scene = null) {
   return [Math.min(...xs) - 1, Math.max(...xs) + 1, Math.min(...ys) - 1, Math.max(...ys) + 1];
 }
 
+// How far the pointer goes, in screen px, before a press is a drag and not a click: a fingertip rolls a few px
+// as it taps (Android's own touch slop is 8 dp), a pen less, a mouse hardly (else a tap with a charge, a text,
+// a template did nothing: it was taken for a drag)
+const DRAG_START = { touch: 10, pen: 6, mouse: 4 };
+
 export class Editor {
   constructor() {
     this.doc = emptyDoc();
@@ -727,27 +732,43 @@ export class Editor {
   // (curved arrows first where the pointer is right on one: drawn over everything; not with the curved-arrow tool,
   // whose ends go to the atoms and bonds under them)
   hitAt(point, options) {
-    return hitTest(this.scene, point, { curvesFirst: this.tool.name !== 'curve', ...options });
+    return hitTest(this.scene, point, { curvesFirst: this.tool.name !== 'curve', reach: this.fingerReach(), ...options });
+  }
+
+  // How near counts as on something, at least: as far as a fingertip covers on the screen (a pen a little; a mouse
+  // nothing more than the model's own distances), in model units at this zoom. `model`: the distance the model gives.
+  fingerReach(model = 0) {
+    const px = { touch: 22, pen: 10 }[this.pointerType] ?? 0;
+    return Math.max(model, px / this.view.scale);
   }
 
   pointerDown(point, event) {
+    this.pointerType = event.pointerType;
     this.finishAnimation();
     const tool = TOOLS[this.tool.name];
     const hit = this.hitAt(point);
-    this.gesture = { start: point, point, hit, moved: false, shift: event.shiftKey, alt: event.altKey, ctrl: event.ctrlKey || event.metaKey, labels: this.labelsNow() };
+    // a finger: what a mouse's pointer would have shown on its way there (the ring, the bond, the copy to place),
+    // shown while it is down (Canvas.jsx: gone when it lifts, as the pointer leaves)
+    if (event.pointerType === 'touch' && tool.hover) {
+      this.pointer = point;
+      this.hover = hit;
+      tool.hover(this, point, hit, false);
+    }
+    this.gesture = { start: point, point, hit, moved: false, shift: this.shiftOf(event), alt: event.altKey, ctrl: event.ctrlKey || event.metaKey, labels: this.labelsNow() };
     tool.down?.(this, this.gesture);
   }
 
   pointerMove(point, event) {
+    this.pointerType = event.pointerType;
     this.pointer = point; // where the pointer is over the drawing (pasting goes there)
-    this.shiftHeld = event.shiftKey; // tools show what a click would do, which Shift can change
+    this.shiftHeld = this.shiftOf(event); // tools show what a click would do, which Shift can change
     const tool = TOOLS[this.tool.name];
     if (this.gesture) {
       const g = this.gesture;
       g.point = point;
-      g.shift = event.shiftKey;
+      g.shift = this.shiftOf(event);
       g.alt = event.altKey;
-      if (!g.moved && Math.hypot(point[0] - g.start[0], point[1] - g.start[1]) * this.view.scale > 4) g.moved = true;
+      if (!g.moved && Math.hypot(point[0] - g.start[0], point[1] - g.start[1]) * this.view.scale > (DRAG_START[event.pointerType] ?? 4)) g.moved = true;
       if (g.moved) tool.drag?.(this, g);
       return;
     }
@@ -762,7 +783,7 @@ export class Editor {
     const g = this.gesture;
     if (!g) return;
     g.point = point;
-    g.shift = event.shiftKey;
+    g.shift = this.shiftOf(event);
     const tool = TOOLS[this.tool.name];
     this.gesture = null;
     if (g.moved) tool.dragEnd?.(this, g);
@@ -786,6 +807,7 @@ export class Editor {
   }
 
   setShift(held) {
+    held = Boolean(held);
     if (held === this.shiftHeld) return;
     this.shiftHeld = held;
     const tool = TOOLS[this.tool.name];
@@ -794,6 +816,18 @@ export class Editor {
       this.gesture.shift = held;
       tool.shift?.(this, this.gesture);
     } else if (this.pointer && tool.hover) tool.hover(this, this.pointer, this.hover);
+  }
+
+  // Shift held for a pointer: its key, or, with the select tool, Select more on (SelectionBar.jsx: a finger has no
+  // key to hold; taps then add to the selection, as Shift+click)
+  shiftOf(event) {
+    return Boolean(event.shiftKey || (this.selectMore && this.tool.name === 'select'));
+  }
+
+  // Select more (the touch layout's selection bar): on until tapped again or nothing is selected (App.jsx)
+  toggleSelectMore() {
+    this.selectMore = !this.selectMore;
+    this.emit();
   }
 
   // Alt pressed or let go: as Shift, a drag told at once (a text dragged free of its places, a bond's snapping off)
@@ -815,6 +849,17 @@ export class Editor {
     TOOLS[this.tool.name]?.cancel?.(this);
     this.gesture = null;
     this.preview = null;
+    this.emit();
+  }
+
+  // A gesture broken off before it ended (a second finger landed: a pinch; a long press: the menu; the system took
+  // the pointer: pointercancel): the tool told, and the drawing as it was before the gesture, no undo step left of it
+  abortGesture() {
+    const g = this.gesture;
+    if (!g) return;
+    this.cancelGesture();
+    if (this.checkpoints !== g.labels.checkpoints) this.goBack(g.labels);
+    this.hover = null;
     this.emit();
   }
 

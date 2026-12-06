@@ -4,10 +4,10 @@ import { arcToOtherSide, bracketsOfMolecule, dropLooseCurves, forEachPoint, kind
 import { fragments } from '../../model/graph.js';
 import { anchorTargets, arrowFrame, arrowTargets, arrowVariants, layoutText, moleculeBox, putOnAnchor, putOnArrow } from '../../render/scene.js';
 import { forkGeometry, stemArrow } from '../../render/fork.js';
-import { atomNear, joinAtom, mergeLanded, snapAngle } from '../build.js';
+import { atomNear, joinAtom, mergeLanded } from '../build.js';
 import { groupChain, groupIds, groupToPick } from '../grouping.js';
 import { idsInPolygon, idsInRect } from '../hit.js';
-import { DEGREE, rectOf } from './shared.js';
+import { DEGREE, dragAngle, rectOf } from './shared.js';
 import { snapReach, symmetricPreview } from './arrows.js';
 import { turnOrbital } from './orbitals.js';
 import { plusGapTargets } from '../../arrange/plusSides.js';
@@ -155,14 +155,14 @@ export const select = {
   cursor: 'default',
   down(ed, g) {
     // the end of a selected reaction arrow: drag it to make the arrow longer, shorter or turn it
-    const end = arrowHandles(ed).find((h) => Math.hypot(g.start[0] - h.point[0], g.start[1] - h.point[1]) < 0.25);
+    const end = arrowHandles(ed).find((h) => Math.hypot(g.start[0] - h.point[0], g.start[1] - h.point[1]) < ed.fingerReach(0.25));
     if (end) {
       g.mode = 'arrowEnd';
       g.end = end;
       return;
     }
     const handle = rotationHandle(ed);
-    if (handle && Math.hypot(g.start[0] - handle.point[0], g.start[1] - handle.point[1]) < 0.3) {
+    if (handle && Math.hypot(g.start[0] - handle.point[0], g.start[1] - handle.point[1]) < ed.fingerReach(0.3)) {
       g.mode = 'rotate';
       g.centre = handle.centre;
       return;
@@ -299,7 +299,7 @@ export const select = {
       arrow.lengthByHand = true;
       const [fx, fy] = g.end.end === 1 ? [arrow.x2, arrow.y2] : [arrow.x1, arrow.y1]; // the other end stays
       let angle = Math.atan2(g.point[1] - fy, g.point[0] - fx);
-      if (!g.shift) angle = snapAngle(angle, 15);
+      angle = dragAngle(ed, g, angle, 15);
       const length = Math.max(0.6, Math.hypot(g.point[0] - fx, g.point[1] - fy));
       const [x, y] = [fx + length * Math.cos(angle), fy + length * Math.sin(angle)];
       if (g.end.end === 1) [arrow.x1, arrow.y1] = [x, y];
@@ -385,7 +385,7 @@ export const select = {
       }
       const [cx, cy] = g.centre;
       let angle = Math.atan2(g.point[1] - cy, g.point[0] - cx) - Math.atan2(g.start[1] - cy, g.start[0] - cx);
-      if (!g.shift) angle = snapAngle(angle, 15);
+      angle = dragAngle(ed, g, angle, 15);
       const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
       for (const [object, [kx, ky], x, y] of g.original) {
         object[kx] = cx + (x - cx) * cos - (y - cy) * sin;
@@ -454,8 +454,10 @@ export const select = {
     // having changed under the pointer)
     const double = ed.lastDouble;
     ed.lastDouble = null;
-    if (g.hit && g.hit.kind !== 'text' && double && performance.now() - double.time < 500
-      && Math.hypot(g.start[0] - double.point[0], g.start[1] - double.point[1]) * ed.view.scale < 8) {
+    // (a finger: further apart, a little later, as its double tap, Canvas.jsx DOUBLE_TAP)
+    const finger = ed.pointerType === 'touch';
+    if (g.hit && g.hit.kind !== 'text' && double && performance.now() - double.time < (finger ? 600 : 500)
+      && Math.hypot(g.start[0] - double.point[0], g.start[1] - double.point[1]) * ed.view.scale < (finger ? 32 : 8)) {
       const [group] = groupChain(ed.doc, g.hit.id);
       if (group !== undefined) {
         if (g.shift) ed.select(idsOfGroup(ed, group), { add: true });

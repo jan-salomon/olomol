@@ -2,23 +2,38 @@
 // its tab only (the top bar's name field gone). A click shows one, a double click on the one in front renames it,
 // its × or a middle click closes it (asking first if it has unsaved changes), + makes a new drawing at the end; a
 // right click opens its menu (Duplicate drawing, Rename, Close); a
-// tab dragged along the others moves among them as the pointer passes their middles. The dot: changes not in its
+// tab dragged along the others moves among them as the pointer passes their middles (a finger: held still a
+// moment first, then dragged; a swipe scrolls the strip; held and let go: its menu). The dot: changes not in its
 // file yet, where its × is (the × there while the pointer is on the tab, and on the one in front if saved). Not while a window on the drawing is open (Redraw, Turn in 3D), a text is typed or a
 // drag goes on: those belong to the drawing in front.
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { saveFile } from './actions.js';
 import { canSwitch, closeTab, duplicateTab, moveTab, newTab, showTab, shownTitle } from './tabs.js';
 import { isNewTitle, newTitle } from '../editor/editor.js';
 import { icons } from './icons.jsx';
 import { Popover } from './Menus.jsx';
+import { COARSE } from './pointer.js';
 import { t } from '../i18n/i18n.js';
+
+const HOLD = 300; // ms a finger rests on a tab before it drags
 
 export function Tabs({ editor, blocked }) {
   const strip = useRef(null);
-  const drag = useRef(null); // { id, x, moved }: a tab held down, and whether it has been dragged (then no click)
+  const drag = useRef(null); // { id, x, y, moved, touch, ready, timer, el }: a tab held down, whether it has been dragged (then no click); a finger: ready once held still long enough
   const [renaming, setRenaming] = useState(null); // the drawing id whose tab is being renamed
   const [menu, setMenu] = useState(null); // { id, x, y }: a tab's right-click menu
-  if (editor.tabs.length < 2) return null;
+  const shown = editor.tabs.length > 1;
+  // (a finger dragging a tab, held first: the strip not scrolled under it; only a touchmove not passive can stop that)
+  useEffect(() => {
+    const el = strip.current;
+    if (!el) return undefined;
+    const hold = (e) => {
+      if (drag.current?.ready && e.cancelable) e.preventDefault();
+    };
+    el.addEventListener('touchmove', hold, { passive: false });
+    return () => el.removeEventListener('touchmove', hold);
+  }, [shown]);
+  if (!shown) return null;
   // a name typed on the tab: the drawing's (empty: the name it had)
   const rename = (value) => {
     const name = value.trim();
@@ -33,22 +48,53 @@ export function Tabs({ editor, blocked }) {
       const box = tab.getBoundingClientRect();
       return box.left + box.width / 2 < x;
     }).length;
+  const letGo = () => {
+    const held = drag.current;
+    if (!held) return;
+    clearTimeout(held.timer);
+    held.el?.classList.remove('lifted');
+    setTimeout(() => {
+      if (drag.current === held) drag.current = null;
+    });
+  };
   const down = (e, id) => {
     if (e.button !== 0 || e.target.closest('.close')) return;
+    if (e.pointerType === 'touch') {
+      // (a finger: a swipe scrolls the strip, so a tab is held still a moment before it drags)
+      const held = { id, x: e.clientX, y: e.clientY, moved: false, touch: true, ready: false, el: e.currentTarget };
+      held.timer = setTimeout(() => {
+        held.ready = true;
+        held.el.classList.add('lifted');
+      }, HOLD);
+      drag.current = held;
+      return;
+    }
     drag.current = { id, x: e.clientX, moved: false };
     e.currentTarget.setPointerCapture?.(e.pointerId);
   };
   const move = (e) => {
     const held = drag.current;
     if (!held) return;
+    if (held.touch && !held.ready) {
+      if (Math.hypot(e.clientX - held.x, e.clientY - held.y) > 8) { // (a swipe: the strip scrolls)
+        clearTimeout(held.timer);
+        drag.current = null;
+      }
+      return;
+    }
     if (!held.moved && Math.abs(e.clientX - held.x) < 6) return; // (a click wobbles a little)
     held.moved = true;
+    // (near an end of a strip wider than the screen: it scrolls along)
+    const box = strip.current.getBoundingClientRect();
+    if (e.clientX < box.left + 32) strip.current.scrollLeft -= 12;
+    else if (e.clientX > box.right - 32) strip.current.scrollLeft += 12;
     moveTab(editor, held.id, placeAt(e.clientX, held.id));
   };
-  const up = () => {
-    setTimeout(() => {
-      drag.current = null;
-    });
+  const up = (e) => {
+    const held = drag.current;
+    // (a finger held on a tab and let go: its menu, the browser's long press menu not waited for)
+    if (held?.touch && held.ready && !held.moved && !off) setMenu({ id: held.id, x: e.clientX, y: e.clientY });
+    letGo();
   };
   const off = blocked || !canSwitch(editor);
   const close = (id) => closeTab(editor, id, { save: () => saveFile(editor) });
@@ -64,13 +110,14 @@ export function Tabs({ editor, blocked }) {
             data-testid={`tab-${index}`} data-id={tab.id}
             title={`${file ? t('{name}: {file}', { name: title, file: file.name }) : t('{name}: not saved in a file yet', { name: title })}${front ? `\n${t('Double-click to rename it')}` : ''}`}
             onDoubleClick={() => front && !off && setRenaming(tab.id)}
-            onPointerDown={(e) => down(e, tab.id)} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
-            onClick={() => !off && !drag.current?.moved && showTab(editor, tab.id)}
+            onPointerDown={(e) => down(e, tab.id)} onPointerMove={move} onPointerUp={up} onPointerCancel={letGo}
+            onClick={() => !off && !drag.current?.moved && !drag.current?.ready && showTab(editor, tab.id)}
             onAuxClick={(e) => {
               if (e.button === 1 && !off) close(tab.id);
             }}
             onContextMenu={(e) => {
               e.preventDefault();
+              if (drag.current?.touch || e.nativeEvent.pointerType === 'touch') return; // (a finger: its menu when let go, up)
               if (!off) setMenu({ id: tab.id, x: e.clientX, y: e.clientY });
             }}>
             {renaming === tab.id && front ? (
@@ -102,6 +149,9 @@ export function Tabs({ editor, blocked }) {
           onClose={() => setMenu(null)} className="menu context-menu">
           {[
             ['duplicate', t('Duplicate drawing'), icons.duplicate, () => duplicateTab(editor, menu.id)],
+            // (a touch screen: also moved a step at a time, a drag there needing a hold first)
+            ...(COARSE ? [['left', t('Move left'), icons.undo, () => moveTab(editor, menu.id, Math.max(0, editor.tabs.findIndex((tab) => tab.id === menu.id) - 1))],
+              ['right', t('Move right'), icons.redo, () => moveTab(editor, menu.id, editor.tabs.findIndex((tab) => tab.id === menu.id) + 1)]] : []),
             ['rename', t('Rename'), icons.text, async () => {
               if (await showTab(editor, menu.id)) setRenaming(menu.id);
             }],

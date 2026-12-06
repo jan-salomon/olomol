@@ -3,6 +3,7 @@
 import { t } from '../../i18n/i18n.js';
 import { addCurve } from '../../model/doc.js';
 import { arrowCandidates, arrowGeometry } from '../../render/mechanism.js';
+import { byFinger } from './shared.js';
 
 // --- curved arrows ---
 
@@ -17,6 +18,26 @@ export function describe(doc, end) {
   if (end.bond === undefined) return t('the {atom}', { atom: name(end.atom) });
   const b = doc.bonds.get(end.bond);
   return t('the {bond} bond', { bond: `${name(b.a)}${{ 2: '=', 3: '≡' }[b.order] ?? '–'}${name(b.b)}` });
+}
+
+// What a finger can't find by hovering (the touch layout shows them while the tool is on, Canvas.jsx: Targets): where
+// a curved arrow can start (bonds, atoms with a lone pair or an unpaired electron), or, its start tapped, where it
+// can end (atoms and bonds, and the dots of the new bonds its electrons could make). { atoms, bonds, gaps: [x, y][] }
+// in the drawing.
+export function curveTargets(ed) {
+  const { scene } = ed;
+  const atoms = [];
+  const bonds = [];
+  for (const info of scene.atoms.values()) {
+    if (ed.pendingCurve || info.atom.alias || info.chem?.lonePairs || info.chem?.unpaired) atoms.push(info.pos);
+  }
+  for (const { bond } of scene.bonds.values()) {
+    if (!bond || bond.kind === 'link') continue;
+    const [p, q] = [scene.atoms.get(bond.a)?.pos, scene.atoms.get(bond.b)?.pos];
+    if (p && q) bonds.push([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]);
+  }
+  const gaps = ed.pendingCurve ? gapTargets(ed, ed.pendingCurve).map((gap) => gap.mid) : [];
+  return { atoms, bonds, gaps };
 }
 
 // Where the electrons of an arrow can come from, for a hit: { from } or
@@ -73,7 +94,8 @@ const GAP_SNAP = 0.3; // how near the dot the pointer must be
 const GAP_SECTOR = 25 * (Math.PI / 180); // the lines this near the pointer's direction are stronger
 
 // Are the new bonds offered (lines, dots, ending on one)? A fishhook's always, a two-electron arrow's with Shift.
-const newBondsOffered = (ed, shift) => ed.tool.electrons === 1 || Boolean(shift);
+// (a finger or a pen, which has no Shift: always, and drawn as targets once the start is tapped, Canvas.jsx Targets)
+const newBondsOffered = (ed, shift) => ed.tool.electrons === 1 || Boolean(shift) || byFinger(ed);
 
 // The atoms where the electrons are: an atom's (lone pair, unpaired electron), a bond's two, an orbital's atom.
 function sourceAtoms(ed, from) {
@@ -114,7 +136,8 @@ function gapAt(ed, from, point, hit, offered = true) {
     const d = Math.hypot(point[0] - gap.mid[0], point[1] - gap.mid[1]);
     if (d < GAP_SNAP && (!best || d < best.d)) best = { ...gap, d };
   }
-  return best && !(hit && ['atom', 'bond'].includes(hit.kind) && hit.distance < best.d) ? best : null;
+  // (a finger: an atom or a bond within its reach first, the new bonds offered always would crowd them)
+  return best && !(hit && ['atom', 'bond'].includes(hit.kind) && (byFinger(ed) || hit.distance < best.d)) ? best : null;
 }
 
 // The lines to draw while the arrow is drawn: each with how strong it is (in the pointer's direction from its
@@ -165,7 +188,9 @@ export const curve = {
       return;
     }
     ed.pendingCurve = g.source.from;
-    ed.say(t('From {from}. Now click where the electrons go (or drag next time). Esc cancels.', { from: describe(ed.doc, g.source.from) }), 'info', Infinity);
+    const from = describe(ed.doc, g.source.from);
+    ed.say(byFinger(ed) ? t('From {from}. Now tap where the electrons go.', { from }) : t('From {from}. Now click where the electrons go (or drag next time). Esc cancels.', { from }), 'info', Infinity,
+      [{ label: t('Cancel'), run: () => ed.cancelGesture() }]); // (no Esc on a touch screen)
   },
   hover(ed, point, hit) {
     if (ed.pendingCurve) ed.preview = curvePreview(ed, ed.pendingCurve, arrowEndHit(hit), point, ed.shiftHeld);

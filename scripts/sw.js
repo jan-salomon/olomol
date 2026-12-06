@@ -30,8 +30,10 @@ function keep(url, priority = 'low') {
 
 // The engines kept, one after another (those kept already skipped); started again by the next request
 // if the network went or the browser stopped the worker
+// Not with the data saver on (Android's Data Saver, Chrome's Lite mode): the engines come as they are first used.
 let filling = null;
 function fill() {
+  if (self.navigator?.connection?.saveData) return Promise.resolve();
   filling ??= (async () => {
     const cache = await caches.open(CACHE);
     for (const url of later) if (!(await cache.match(url))) await keep(url);

@@ -67,6 +67,18 @@ export function checkUnsaved(ed) {
 
 // The drawing in front kept now (its .olom text, the view, whether unsaved), for next time;
 // told to other windows of olomol (watchOtherWindows)
+// The browser asked, once, to keep olomol's store under pressure for room (Android clears a site's store when the
+// phone runs short; Safari after a week without a visit, outside an installed app): an installed app, or a site
+// visited often, it says yes to, silently; else no, and nothing changes. Not Firefox: it asks the user, a question
+// nobody asked for
+let askedToKeep = false;
+function askToKeep() {
+  if (askedToKeep) return;
+  askedToKeep = true;
+  if (/Firefox\//.test(navigator.userAgent)) return;
+  navigator.storage?.persist?.().catch(() => {});
+}
+
 export async function keepDrawing(ed) {
   clearTimeout(ed.keepTimer);
   checkUnsaved(ed);
@@ -77,6 +89,7 @@ export async function keepDrawing(ed) {
   if (ed.drawingId === id) Object.assign(ed, kept ? { keeping: 'kept', keptAt: record.keptAt } : { keeping: 'failed' });
   if (!kept) ed.keepingFails = true; // (this browser keeps nothing: the page asks before it goes, App.jsx)
   if (kept) channel()?.postMessage({ kept: id, at: record.keptAt });
+  if (kept) askToKeep();
   keepSession(ed);
   ed.emit();
   return kept;

@@ -623,6 +623,27 @@ function InspectorPanel({ editor, short, onTurn3D = null }) {
   const models = editor.selected('models').map((id) => doc.models.get(id)).filter((item) => item?.model);
   const newmans = newmansOf(doc, editor.selectedAtoms());
   const set = (objects, changes) => editor.change(() => objects.forEach((o) => Object.assign(o, changes)));
+  // The Element field's text taken (an element, an isotope, an abbreviation or a label), the atoms it showed given it
+  // (`ids`: those, not the selection now: leaving the field by a tap on the drawing may have selected others)
+  const applyElement = (input, ids) => {
+    input.dataset.applied = input.value;
+    const atoms = ids.map((id) => editor.doc.atoms.get(id)).filter(Boolean);
+    if (!atoms.length) return;
+    const el = input.value.trim();
+    const symbol = el.charAt(0).toUpperCase() + el.slice(1).toLowerCase();
+    // a symbol as written, or all in small letters (cl, na); a second letter in capitals is two
+    // atoms (CO, NI), not cobalt or nickel
+    const element = isElement(el) || (el === el.toLowerCase() && isElement(symbol)) ? symbol : null;
+    // abbreviations first: Ac is acetyl, Ts tosyl (the periodic table has the elements); then isotopes: 13C, D, T
+    const isotope = readIsotope(el);
+    if (ABBREVIATIONS[el]) set(atoms, { el: '*', alias: el, hCount: null, isotope: null });
+    else if (isotope) set(atoms, { ...isotope, alias: null, hCount: null });
+    else if (element) set(atoms, { el: element, alias: null, hCount: null, isotope: null });
+    else if (/^[A-Z][A-Z]$/.test(el) && isElement(symbol)) editor.say(t('"{el}" is no element symbol: the second letter of one is small ({symbol}). Two atoms are drawn as two.', { el, symbol }));
+    // anything else short is a group label: R, R', Nu, LG, Ph
+    else if (/^[A-Za-z][A-Za-z0-9'′]{0,5}$/.test(el)) set(atoms, { el: '*', alias: el, hCount: null, isotope: null });
+    else editor.say(t('"{el}" is neither an element nor a short label (like R, Nu, Ph).', { el }));
+  };
   const ids = [...editor.selection];
   const scene = editor.scene;
   const moving = new Set(editor.selectedAtoms());
@@ -806,23 +827,16 @@ function InspectorPanel({ editor, short, onTurn3D = null }) {
                 <span className="name" title={t("An element symbol, an isotope (13C, D, T), an abbreviation (Ph, Boc, Ts, OMe, CO2Et) or a generic label (R, R', Nu, LG)")}>{t('Element')}</span>
                 <input className="field" key={atoms.map((a) => `${a.id}${a.isotope ?? ''}`).join()} placeholder={t('mixed')}
                   defaultValue={(common(atoms, 'el') === '*' ? common(atoms, 'alias') : common(atoms.map((a) => ({ v: writtenSymbol(a) })), 'v')) ?? ''}
+                  autoCapitalize="none" autoCorrect="off" spellCheck={false} enterKeyHint="done"
+                  // (Enter, or leaving the field: a phone's keyboard has its own Done, and a tap elsewhere is as good)
+                  onBlur={(e) => {
+                    const { value, defaultValue, dataset } = e.currentTarget;
+                    if (value.trim() && value !== defaultValue && value !== dataset.applied) applyElement(e.currentTarget, atoms.map((a) => a.id));
+                  }}
                   onKeyDown={(e) => {
                     e.stopPropagation();
                     if (e.key !== 'Enter') return;
-                    const el = e.currentTarget.value.trim();
-                    const symbol = el.charAt(0).toUpperCase() + el.slice(1).toLowerCase();
-                    // a symbol as written, or all in small letters (cl, na); a second letter in capitals is two
-                    // atoms (CO, NI), not cobalt or nickel
-                    const element = isElement(el) || (el === el.toLowerCase() && isElement(symbol)) ? symbol : null;
-                    // abbreviations first: Ac is acetyl, Ts tosyl (the periodic table has the elements); then isotopes: 13C, D, T
-                    const isotope = readIsotope(el);
-                    if (ABBREVIATIONS[el]) set(atoms, { el: '*', alias: el, hCount: null, isotope: null });
-                    else if (isotope) set(atoms, { ...isotope, alias: null, hCount: null });
-                    else if (element) set(atoms, { el: element, alias: null, hCount: null, isotope: null });
-                    else if (/^[A-Z][A-Z]$/.test(el) && isElement(symbol)) editor.say(t('"{el}" is no element symbol: the second letter of one is small ({symbol}). Two atoms are drawn as two.', { el, symbol }));
-                    // anything else short is a group label: R, R', Nu, LG, Ph
-                    else if (/^[A-Za-z][A-Za-z0-9'′]{0,5}$/.test(el)) set(atoms, { el: '*', alias: el, hCount: null, isotope: null });
-                    else editor.say(t('"{el}" is neither an element nor a short label (like R, Nu, Ph).', { el }));
+                    applyElement(e.currentTarget, atoms.map((a) => a.id));
                   }} />
               </div>
               {atoms.length === 1 && (

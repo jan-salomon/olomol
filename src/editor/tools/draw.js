@@ -3,7 +3,8 @@
 import { isEndOn } from '../../chem/newman.js';
 import { t } from '../../i18n/i18n.js';
 import { addAtom, addBond, bondBetween, deleteObjects } from '../../model/doc.js';
-import { atomNear, bondTo, chainPoints, mergeLanded, snapAngle, sproutAngle } from '../build.js';
+import { atomNear, bondTo, chainPoints, mergeLanded, sproutAngle } from '../build.js';
+import { dragAngle } from './shared.js';
 
 // --- bonds, atoms, chains ---
 
@@ -32,7 +33,7 @@ function pullBond(ed, g, { order = 1, stereo = '', el = 'C', kind } = {}) {
     if (!bondBetween(ed.doc, g.from, target)) ed.doc.bonds.set(g.bond, g.newBond);
   } else {
     let angle = Math.atan2(g.point[1] - from.y, g.point[0] - from.x);
-    if (!g.shift) angle = snapAngle(angle, 15);
+    angle = dragAngle(ed, g, angle, 15);
     [end.x, end.y] = [from.x + Math.cos(angle), from.y + Math.sin(angle)];
     g.newBond.b = g.end;
     ed.doc.atoms.set(g.end, end);
