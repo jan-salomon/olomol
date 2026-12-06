@@ -14,18 +14,20 @@ const angleBetween = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a -
 
 export const SIDES = { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 };
 
-// Does the atom get a label? Carbons only when charged, labelled with an
-// isotope, alone, given hydrogens by hand, at a chain end (if
-// `terminalCarbons`, or the atom's own `endLabel` if set), or when
-// something is wrong with them; every carbon (CH2, CH, C too) with
-// `allCarbons` (for beginners: a corner is a carbon), or the atom's own
+// Does the atom get a label? Carbons only when charged (not with Carbons:
+// Plain line, below), labelled with an isotope, alone, given hydrogens by
+// hand, at a chain end (if `terminalCarbons`, or the atom's own `endLabel` if
+// set), or when something is wrong with them; every carbon (CH2, CH, C too)
+// with `allCarbons` (for beginners: a corner is a carbon), or the atom's own
 // `carbonLabel` if set (false: not even with a charge, which then stands at
 // the corner).
 export function hasLabel(atom, degree, electrons, { terminalCarbons = true, allCarbons = false } = {}) {
   if (atom.el !== 'C') return true;
   const written = atom.carbonLabel ?? (allCarbons || ((atom.endLabel ?? terminalCarbons) && degree === 1));
-  // (a charged carbon not written, carbonLabel false: its charge at the corner, as in ring corners' C⁺ drawn as +)
-  return Boolean((atom.charge && atom.carbonLabel !== false) || atom.isotope || degree === 0 || electrons?.error || (atom.hCount !== null && atom.hCount !== undefined) || written);
+  // (a charged carbon not written, its charge at the corner, as in ring corners' C⁺ drawn as +: carbonLabel false, or
+  // the drawing's carbons all plain lines, Settings → Carbons: Plain line; a carbon given its C by hand keeps it)
+  const lines = !terminalCarbons && !allCarbons;
+  return Boolean((atom.charge && atom.carbonLabel !== false && !lines) || atom.isotope || degree === 0 || electrons?.error || (atom.hCount !== null && atom.hCount !== undefined) || written);
 }
 
 // The side for the hydrogens, given the directions (angles) of the atom's bonds.
