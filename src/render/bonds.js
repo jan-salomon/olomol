@@ -111,7 +111,7 @@ function joinedCorner(bond, end, side, ctx) {
     if (turn < least) [next, least] = [other, turn];
   }
   if (!next) return corner;
-  const outlines = thickEdges(next, end, ctx) ?? [[at, sub(ctx.pos(otherEnd(next, end)), at)]];
+  const outlines = thickEdges(next, end, ctx) ?? drawnLines(next, end, ctx);
   let [best, room] = [corner, 2.5 * half()];
   for (const [q, v] of outlines) {
     const p = meet(corner, along, q, v);
@@ -119,6 +119,20 @@ function joinedCorner(bond, end, side, ctx) {
     if (p && d < room) [best, room] = [p, d];
   }
   return best;
+}
+
+// The lines a thin bond is drawn as at atom `end` ([point, direction] each), for a thick end to meet the one nearest
+// it: the bond's axis; a centred double bond's two lines either side of it (C=O at a chain end: meeting the axis, a
+// wedge's corner would reach in between them), a triple bond's three
+function drawnLines(bond, end, ctx) {
+  const at = ctx.pos(end);
+  const along = sub(ctx.pos(otherEnd(bond, end)), at);
+  const normal = unit([-along[1], along[0]]);
+  const gap = STYLE.doubleGap;
+  const plain = !bond.delocalized && !bond.kind;
+  const offsets = plain && bond.order === 3 ? [0, gap, -gap]
+    : plain && bond.order === 2 && ctx.doubleSide?.(bond) === 0 ? [gap / 2, -gap / 2] : [0];
+  return offsets.map((k) => [add(at, normal, k), along]);
 }
 
 // Which side of the bond a→b point p is on: +1 (the side of the normal

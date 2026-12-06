@@ -13,6 +13,7 @@ import { readAny, svgOf } from '../io/files.js';
 import { readMolfile } from '../io/molfile.js';
 import { cidOf } from '../io/pubchem.js';
 import { findByName, structureFromName } from '../chem/naming.js';
+import { MOST_RESIDUES, peptideMolfile, peptideOf } from '../chem/peptide.js';
 import { getRDKit, orientedMolfile, smilesToMolfile } from '../io/rdkit.js';
 import { readSmiles } from '../io/readMol.js';
 import { splitStructures } from '../io/several.js';
@@ -192,6 +193,10 @@ export function useLookup(query, onDoc, settings) {
   const [error, setError] = useState('');
   const [preview, setPreview] = useState(null);
   const inchi = text.startsWith('InChI=');
+  // a peptide by its sequence (chem/peptide.js): three-letter codes are only that, one-letter ones may be a SMILES
+  // or a name as well (CCC), so they add a row and take nothing's place
+  const peptide = inchi ? null : peptideOf(text);
+  const threeLetter = Boolean(peptide && !peptide.one);
   // a name read by OPSIN as it is typed (a moment after it stops): { text, smiles (null: not read) }. Not a SMILES,
   // an InChI or a PubChem number; OPSIN loads the first time (about 1.5 MB)
   const [named, setNamed] = useState(null);
@@ -231,7 +236,7 @@ export function useLookup(query, onDoc, settings) {
   }, [text, inchi]);
   // the picture follows the typing (a moment after it stops); an unreadable text keeps the last one (a name: the
   // structure OPSIN reads it as)
-  const shown = inchi || smiles ? text : nameRead;
+  const shown = inchi || smiles ? text : nameRead || peptide?.smiles || null;
   useEffect(() => {
     if (!text || !shown) {
       if (!text) setPreview(null);
@@ -280,6 +285,14 @@ export function useLookup(query, onDoc, settings) {
   };
   // the structure OPSIN read the name as, drawn (nothing sent anywhere)
   const drawName = () => run(async () => ({ title: text, source: nameRead }));
+  // the peptide, drawn from its sequence here (nothing sent anywhere)
+  // (`ph7`: as it is at pH 7, its ends and side chains charged)
+  const drawPeptide = (ph7 = false) => {
+    if (!allowed('structures-from-text')) return setError(refusal('structures-from-text'));
+    if (peptide.tooLong) return setError(t('olomol draws peptides of up to {n} residues.', { n: MOST_RESIDUES }));
+    // (laid out as textbooks draw a peptide: chem/peptide.js peptideMolfile)
+    return run(async () => ({ title: peptide.codes.join('-'), source: await peptideMolfile(peptide, { ph7 }) }));
+  };
   // (several, `;` or arrows between them: all of them in a row, splitStructures)
   const parts = splitStructures(text);
   if (parts) {
@@ -311,6 +324,18 @@ export function useLookup(query, onDoc, settings) {
   const fix = !smiles && meantAsSmiles ? problem?.fixed : null;
   if (fix && allowed('structures-from-text')) actions.push({ key: 'fix', label: t('Draw {smiles} instead', { smiles: fix }), icon: icons.templates, testId: 'draw-fixed', run: () => draw(fix) });
   if (nameRead) actions.push({ key: 'name', label: t('Draw {name}', { name: text }), icon: icons.templates, testId: 'draw-name', run: drawName, title: t('Read from its name here, by OPSIN: nothing is sent anywhere') });
+  // (three-letter codes: first; one-letter codes: after what else reads them, before PubChem; as it is at pH 7 next)
+  if (peptide) {
+    const sequence = peptide.codes.join('-');
+    const rows = [
+      { key: 'peptide', label: t('Draw the peptide {sequence}', { sequence }), icon: icons.templates, testId: 'draw-peptide', run: () => drawPeptide(),
+        title: t('L-amino acids, with a free amine and a free acid at the ends; drawn here, nothing is sent anywhere') },
+      { key: 'peptide-ph7', label: t('Draw this peptide at pH 7'), icon: icons.templates, testId: 'draw-peptide-ph7', run: () => drawPeptide(true),
+        title: t('As at pH 7: NH3+ and COO− at the ends, lysine and arginine protonated, aspartate and glutamate deprotonated (histidine, pKa about 6, mostly neutral); drawn here, nothing is sent anywhere') },
+    ];
+    if (threeLetter) actions.unshift(...rows);
+    else actions.push(...rows);
+  }
   if (text && !inchi && !smiles && !meantAsSmiles && allowed('structures-from-names')) {
     const label = busy ? t('Looking up…') : cid ? t('Look up CID {cid} on PubChem', { cid }) : t('Look up “{name}” on PubChem', { name: text });
     actions.push({ key: 'pubchem', label, icon: icons.search, testId: 'pubchem', run: ask });
@@ -320,10 +345,10 @@ export function useLookup(query, onDoc, settings) {
     actions.push({ key: 'page', label: t('PubChem page'), icon: icons.external, testId: 'pubchem-open',
       title: t('Open its page on PubChem (this sends what you typed there)'), href: pubchemLink(by) });
   }
-  const submit = () => (!text || busy ? null : inchi ? draw() : fix ? draw(fix) : nameRead ? drawName() : ask());
+  const submit = () => (!text || busy ? null : inchi ? draw() : fix ? draw(fix) : nameRead ? drawName() : threeLetter ? drawPeptide() : ask());
   // the last picture, faint while the text is not (yet) what it shows
   return {
-    text, inchi, smiles, named: Boolean(nameRead), actions, submit, busy, error, problem: !smiles && meantAsSmiles ? problem : null,
+    text, inchi, smiles, named: Boolean(nameRead), peptide: threeLetter, actions, submit, busy, error, problem: !smiles && meantAsSmiles ? problem : null,
     preview: preview && { ...preview, stale: preview.text !== text || !shown },
   };
 }

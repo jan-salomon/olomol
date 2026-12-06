@@ -8,7 +8,7 @@ import { endOnBonds, NEWMAN_RADIUS } from '../chem/newman.js';
 import { electronsByAtom, RADICAL_PLACES } from '../chem/valence.js';
 import { bondsByAtom, bracketMembers, curveEndsThere, orbitalAngle, otherEnd, ringIntact } from '../model/doc.js';
 import { fragmentIndex, fragments, ringList, smallestRings } from '../model/graph.js';
-import { boldBonds, bondShapes, dashSide, doubleBondRule } from './bonds.js';
+import { boldBonds, bondShapes, dashSide, doubleBondRule, doubleBondSide } from './bonds.js';
 import { forkShapes, isFork, setStemNeed, stemArrow } from './fork.js';
 import { modelBox, outOfDate } from './model3d.js';
 import { crowdedLabelSide, hasLabel, hydrogenSide, layoutLabel } from './labels.js';
@@ -304,6 +304,8 @@ export function buildScene(doc, settingsGiven = DEFAULT_SETTINGS, { debug = fals
     neighbours: (id) => byAtom.get(id).filter((bond) => bond.kind !== 'link').map((bond) => otherEnd(bond, id)),
     // bonds stop short of a corner's dot too (C≡C–C), so it stands free
     label: (id) => atoms.get(id).label ?? (atoms.get(id).straight ? DOT_GAP : null),
+    // where another double bond's second line goes (0: centred), as it is drawn, for a wedge's wide end beside it
+    doubleSide: (bond) => doubleBondSide(bond, { ...bondCtx, ring: rings.get(bond.id), centroid: centroids[fragOf.get(bond.a)] }),
   };
   const bonds = new Map();
   for (const bond of doc.bonds.values()) {

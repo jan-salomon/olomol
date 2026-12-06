@@ -18,7 +18,29 @@ const focused = () => state(() => document.activeElement?.dataset?.testid ?? doc
 
 export default async function run() {
   // --- / and the hint ---
+  // (on the empty canvas: the field in the middle, the same search; its examples fill it)
   await clear();
+  await page.mouse.move(1200, 700);
+  await page.keyboard.press('/');
+  await page.waitForTimeout(200);
+  check((await focused()) === 'empty-search-field', `the empty canvas: / puts the cursor in the field in the middle (${await focused()})`);
+  await page.getByTestId('empty-search-example').filter({ hasText: 'Ala-Gly-Ser' }).click();
+  await page.waitForTimeout(800);
+  check((await page.getByTestId('empty-search-field').inputValue()) === 'Ala-Gly-Ser' && (await page.getByTestId('empty-search-results').count()) === 1,
+    'an example clicked: in the field, its list above it');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => olomol.tool.name === 'place', null, { timeout: 20_000 }).catch(() => {});
+  check((await page.getByTestId('empty-example').count()) === 0, 'Enter: the structure to place, the empty canvas\'s hint gone meanwhile');
+  await page.mouse.click(600, 400);
+  await page.keyboard.press('Escape');
+  check((await drawnSmiles()) === canonical('N[C@@H](C)C(=O)NCC(=O)N[C@@H](CO)C(=O)O'), `and placed: Ala-Gly-Ser (${await drawnSmiles()})`);
+  // a tool picked on the empty canvas: the field steps aside (the click in the middle is the canvas's)
+  await clear();
+  check((await page.getByTestId('empty-search').count()) === 1, 'empty again: the field in the middle');
+  await page.getByTitle('Benzene: click an atom, a bond or the canvas').click();
+  check((await page.getByTestId('empty-search').count()) === 0, 'benzene picked: the field gone, the drawing hint still there');
+  // the bottom bar's field (something drawn: the middle one gone)
+  await paste('CCO');
   await page.mouse.move(700, 300);
   await page.keyboard.press('/');
   await page.waitForTimeout(200);
@@ -31,6 +53,7 @@ export default async function run() {
   // --- actions: the best first, Enter does it ---
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape'); // (out of the bar: a paste there is the field's)
+  await clear();
   await paste('CCO');
   const before = await state(() => [...olomol.doc.atoms.values()].map((a) => a.x));
   await search('flip');
@@ -155,6 +178,45 @@ export default async function run() {
   check((await page.getByTestId('pubchem').count()) === 1 && (await page.getByTestId('smiles-preview').count()) === 0, 'a word nothing in olomol matches: the PubChem lookup offered; no picture of the SMILES before');
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
+  // a peptide by its sequence (chem/peptide.js): three-letter codes first, drawn by Enter as the L-peptide;
+  // one-letter codes a row of their own, below the SMILES they also are
+  await clear();
+  await search('Ala-Gly-Ser');
+  check((await rows())[0] === 'Draw the peptide Ala-Gly-Ser' && (await page.getByTestId('smiles-preview').count()) === 1,
+    `Ala-Gly-Ser: the peptide first, its picture (${(await rows()).slice(0, 2).join(', ')})`);
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => olomol.tool.name === 'place', null, { timeout: 20_000 }).catch(() => {});
+  await page.mouse.click(600, 400);
+  await page.keyboard.press('Escape');
+  check((await drawnSmiles()) === canonical('N[C@@H](C)C(=O)NCC(=O)N[C@@H](CO)C(=O)O'), `Enter: L-Ala-Gly-Ser drawn (${await drawnSmiles()})`);
+  // and as it is at pH 7, the row after it
+  await clear();
+  await search('Lys-Asp');
+  check((await rows())[1] === 'Draw this peptide at pH 7', `the form at pH 7 next (${(await rows()).slice(0, 2).join(', ')})`);
+  await page.getByTestId('draw-peptide-ph7').click();
+  await page.waitForFunction(() => olomol.tool.name === 'place', null, { timeout: 20_000 }).catch(() => {});
+  await page.mouse.click(600, 400);
+  await page.keyboard.press('Escape');
+  check((await drawnSmiles()) === canonical('[NH3+][C@@H](CCCC[NH3+])C(=O)N[C@@H](CC(=O)[O-])C(=O)[O-]'), `at pH 7: NH3+, Lys's NH3+, Asp's and the end's COO− (${await drawnSmiles()})`);
+  await clear();
+  await search('CCC');
+  const ccc = await rows();
+  check(ccc[0] === 'Draw this SMILES' && ccc.includes('Draw the peptide Cys-Cys-Cys'), `CCC: propane first, Cys-Cys-Cys a row below it (${ccc.slice(0, 3).join(', ')})`);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+
+  // a name in capitals, as the PDB gives it (imatinib, copied from RCSB): a name read by OPSIN, not a SMILES with mistakes
+  const imatinib = '4-(4-METHYL-PIPERAZIN-1-YLMETHYL)-N-[4-METHYL-3-(4-PYRIDIN-3-YL-PYRIMIDIN-2-YLAMINO)-PHENYL]-BENZAMIDE';
+  await search(imatinib);
+  await page.waitForFunction(() => document.querySelector('[data-testid=draw-name]'), null, { timeout: 20_000 }).catch(() => {});
+  check((await page.getByTestId('draw-name').count()) === 1 && !/SMILES/.test((await rows()).join(' ')),
+    `imatinib in capitals: read as a name, no SMILES mistake said (${(await rows()).slice(0, 2).join(', ').slice(0, 120)})`);
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => olomol.tool.name === 'place', null, { timeout: 20_000 }).catch(() => {});
+  await page.mouse.click(600, 400);
+  await page.keyboard.press('Escape');
+  check((await drawnSmiles()) === canonical('Cc1ccc(NC(=O)c2ccc(CN3CCN(C)CC3)cc2)cc1Nc1nccc(-c2cccnc2)n1'), `and Enter draws imatinib (${await drawnSmiles()})`);
+  await clear();
 
   // --- calm while typing a name: the panel one height, the structure never in front for a plain word ---
   await page.mouse.move(700, 120);

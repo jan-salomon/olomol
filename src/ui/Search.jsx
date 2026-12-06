@@ -57,7 +57,9 @@ const nameOf = (el) => ELEMENT_NAMES[el]?.[language] ?? ELEMENT_NAMES[el]?.en ??
 const OTHER_NAMES = { Al: ['aluminum'], S: ['sulphur'], Cs: ['cesium'] }; // (American and older English spellings)
 const SECTIONS = { containing: () => t('Templates with this part'), structure: () => t('Structure'), element: () => t('Element'), templates: () => t('Templates'), actions: () => t('Actions'), files: () => t('Drawings and files') };
 
-export function SearchBar({ editor, ui, field }) {
+// `floating`: the field in the middle of the empty canvas (EmptyExample.jsx), its list above it on its own, not on
+// the bottom bar; `fill`: a ref given a function that puts a text in the field (an example clicked)
+export function SearchBar({ editor, ui, field, floating = false, fill = null, placeholder = null }) {
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
@@ -65,6 +67,14 @@ export function SearchBar({ editor, ui, field }) {
   const [back, setBack] = useState(null); // going through what was typed before (↑, ↓): its place in it
   const list = useRef(null);
   const text = query.trim();
+  if (fill) {
+    fill.current = (example) => {
+      setQuery(example);
+      setBack(null);
+      setOpen(true);
+      field.current?.focus();
+    };
+  }
   const done = () => {
     setQuery('');
     setBack(null);
@@ -98,7 +108,7 @@ export function SearchBar({ editor, ui, field }) {
   const word = /^[a-z]+$/.test(text);
   // (several at once, `;` or arrows between: those first too)
   // (a name OPSIN reads: first too, unless it is one plain word, which may be a template's, an element's or an action's: ethanol, iron)
-  const structureFirst = part === null && !link && Boolean(text) && (text.startsWith('InChI=') || Boolean(cidOf(text)) || Boolean(splitStructures(text)) || (!word && (lookup.smiles || lookup.named || looksLikeSmiles(text))));
+  const structureFirst = part === null && !link && Boolean(text) && (text.startsWith('InChI=') || Boolean(cidOf(text)) || Boolean(splitStructures(text)) || (!word && (lookup.smiles || lookup.named || lookup.peptide || looksLikeSmiles(text))));
 
   // what the text can mean, in sections: [{ key, section, label, hint, icon, picture, run, href, testId }]
   const rows = useMemo(() => {
@@ -223,11 +233,15 @@ export function SearchBar({ editor, ui, field }) {
   // (in body: the bar's transform would make a fixed panel inside it count from the bar). On the right, above the
   // field, the best (what Enter does: a SMILES's picture and its drawing, or the best matches), the rest on the
   // left; both read upwards from the bar.
-  const bar = open ? field.current?.closest('.dock')?.getBoundingClientRect() : null;
-  const width = bar && Math.min(PANEL_WIDTH, bar.width);
-  const full = Boolean(bar) && width >= bar.width - 1; // (as wide as the bar: its top corners both square)
-  const at = bar && { left: bar.right - width, width, bottom: window.innerHeight - bar.top - 1 };
+  // (floating: centred over the field, a gap between)
+  const bar = open ? field.current?.closest(floating ? '.search-bar' : '.dock')?.getBoundingClientRect() : null;
+  const width = bar && (floating ? Math.min(PANEL_WIDTH, window.innerWidth - 24) : Math.min(PANEL_WIDTH, bar.width));
+  const full = !floating && Boolean(bar) && width >= bar.width - 1; // (as wide as the bar: its top corners both square)
+  // (floating: as high as on the bottom bar, but not over the top bar)
+  const at = bar && (floating ? { left: bar.left + bar.width / 2 - width / 2, width, bottom: window.innerHeight - bar.top + 8, height: Math.min(440, 0.56 * window.innerHeight, bar.top - 80) }
+    : { left: bar.right - width, width, bottom: window.innerHeight - bar.top - 1 });
   useEffect(() => {
+    if (floating) return undefined;
     const dock = field.current?.closest('.dock');
     dock?.classList.toggle('searching', open);
     dock?.classList.toggle('full', open && full);
@@ -258,12 +272,12 @@ export function SearchBar({ editor, ui, field }) {
     </div>
   );
   return (
-    <div className={`search-bar${open ? ' open' : ''}`} data-testid="from-name" onClick={() => field.current?.focus()}>
+    <div className={`search-bar${open ? ' open' : ''}`} data-testid={floating ? 'empty-search' : 'from-name'} onClick={() => field.current?.focus()}>
       {icons.search}
       <input ref={field} className="search-field" type="search" value={query} spellCheck={false} autoComplete="off"
-        placeholder={t('Name, SMILES or action…')}
+        placeholder={placeholder ?? t('Name, SMILES or action…')}
         title={`${t('Type a name, SMILES or InChI to draw it, or what you want to do: ring flip, export SVG, Newman.')} (/)\n\n${t('aspirin, CC(=O)Oc1ccccc1C(=O)O, InChI=1S/…, CID 2244')}\n${t('A name, SMILES or InChI; ?S, ?oh, ?ester, ?C=O: the templates with that element or group in them')}\n\n${t("SMILES, InChI and systematic names are drawn here, in your browser (names read by OPSIN). Names it doesn't know (aspirin) and PubChem numbers (CID 2244) are looked up on PubChem (pubchem.ncbi.nlm.nih.gov), and so is whatever you open the PubChem page of: only what you typed is sent, never your drawing. Ctrl+V on the canvas pastes a SMILES, InChI or molfile straight in.")}${language !== 'en' ? ` ${t('PubChem knows names in English only.')}` : ''}`}
-        aria-label={t('Name, SMILES or action…')} data-testid="from-name-field"
+        aria-label={t('Name, SMILES or action…')} data-testid={floating ? 'empty-search-field' : 'from-name-field'}
         onChange={(e) => {
           setQuery(e.target.value);
           setBack(null);
@@ -273,7 +287,7 @@ export function SearchBar({ editor, ui, field }) {
         onBlur={() => setTimeout(() => document.activeElement !== field.current && setOpen(false), 120) /* (not if back in it meanwhile) */}
         onKeyDown={onKeyDown} />
       {open && at && text && createPortal(
-        <div className={`glass search-results${full ? ' full' : ''}`} style={at} ref={list} role="listbox" aria-label={t('Draw from a name, SMILES or InChI')} data-testid="search-results"
+        <div className={`glass search-results${full ? ' full' : ''}${floating ? ' floating' : ''}${floating && rows.length && split >= rows.length ? ' single' : ''}`} style={at} ref={list} role="listbox" aria-label={t('Draw from a name, SMILES or InChI')} data-testid={floating ? 'empty-search-results' : 'search-results'}
           onMouseDown={(e) => e.preventDefault() /* (the field keeps the focus) */}>
           {/* (in the page's order: the best column first, each column from the bar upwards) */}
           <div className="search-column best">

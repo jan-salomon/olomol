@@ -648,7 +648,11 @@ test('SMILES with a mistake: what is wrong, in words; a charge after its atom pu
   assert.equal(explainSmiles(RDKit, 'CCOC(=O)OCC'), null, 'a good SMILES has nothing wrong');
   // what is a SMILES, what a name (names go to PubChem)
   for (const s of ['c1ccc(N[+](O[-])=O)cc1', 'CCO(C=O)OCC', 'c1cccc1', 'C[C@H](N)C(=O)O']) assert.ok(looksLikeSmiles(s), s);
-  for (const s of ['aspirin', 'H2O', 'NaCl', 'benzo[a]pyrene', '(R)-carvone', 'N,N-dimethylformamide', '2-methylpropan-1-ol', 'caffeine']) assert.ok(!looksLikeSmiles(s), s);
+  for (const s of ['aspirin', 'H2O', 'NaCl', 'benzo[a]pyrene', '(R)-carvone', 'N,N-dimethylformamide', '2-methylpropan-1-ol', 'caffeine',
+    // names in capitals, as the PDB gives them (imatinib)
+    '4-(4-METHYL-PIPERAZIN-1-YLMETHYL)-N-[4-METHYL-3-(4-PYRIDIN-3-YL-PYRIMIDIN-2-YLAMINO)-PHENYL]-BENZAMIDE', '2-(ACETYLOXY)BENZOIC ACID'.replace(' ', '')]) assert.ok(!looksLikeSmiles(s), s);
+  // capitals that are atoms are still a SMILES: a chain of C, N, O, S, a metal outside brackets (a mistake to explain)
+  for (const s of ['CCOCC(N)CSCCNCCOP(O)(O)O', 'CC(C)(C)OK', 'BrCCCCCl(C)']) assert.ok(looksLikeSmiles(s), s);
 });
 
 // RDKit refuses Cl=O and redraws perchlorate as [Cl+3] with four O⁻; a

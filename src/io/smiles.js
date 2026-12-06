@@ -15,6 +15,9 @@ export function looksLikeSmiles(text) {
   // a double or triple bond: no name has = or # (Fe([C-]#N), a metal outside brackets, is a SMILES with a mistake)
   if (/[=#]/.test(s)) return true;
   if (/[ad-mq-rt-z]/.test(bare)) return false; // a name: aspirin, NaCl, benzo[a]pyrene
+  // a name in capitals, as the PDB writes them (4-(4-METHYL-PIPERAZIN-1-YLMETHYL)-…): a word of four letters or more
+  // with one no atom outside brackets is written with (CCOC, CNCC are SMILES; METHYL, PYRIDIN are not)
+  if ((bare.match(/[A-Z]{4,}/g) ?? []).some((word) => /[ADEGHJ-MQRT-Z]/.test(word))) return false;
   return /[=#@\\/()[\]]/.test(s) || /[bcnops]\d/.test(s);
 }
 

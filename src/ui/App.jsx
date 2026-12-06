@@ -298,6 +298,7 @@ export default function App() {
 
   // keys
   const searchField = useRef(null); // (the search bar's field: / goes there)
+  const emptyField = useRef(null); // (the one in the middle of the empty canvas: / goes there while it is shown)
   const dialogOpen = useRef(false);
   dialogOpen.current = Boolean(dialog);
   useEffect(() => {
@@ -311,7 +312,7 @@ export default function App() {
         if (showRef.current.key(e) || !(e.ctrlKey || e.metaKey)) e.preventDefault();
         return;
       }
-      if (handleKey(editor, e, { fit, help: () => setDialog('keys'), fromName: () => searchField.current?.focus(), templates: () => setDialog('templates'), redraw: () => setDialog('layout'), turn3d: () => setDialog('turn3d') })) e.preventDefault();
+      if (handleKey(editor, e, { fit, help: () => setDialog('keys'), fromName: () => (emptyField.current ?? searchField.current)?.focus(), templates: () => setDialog('templates'), redraw: () => setDialog('layout'), turn3d: () => setDialog('turn3d') })) e.preventDefault();
     };
     const onKeyUp = (e) => {
       if (e.key === 'Shift') editor.setShift(false);
@@ -447,7 +448,7 @@ export default function App() {
       {!EMBEDDED && <HelpButton onHelp={() => setDialog('examples')} />}
       {EMBEDDED ? <EmbedMark onHelp={isReadOnly() ? null : () => setDialog('help')} /> : <VersionMark />}
       {editor.debug && <DebugPanel editor={editor} />}
-      {!EMBEDDED && isEmpty(editor.doc) && !editor.gesture && !editor.editing && !dialog && <EmptyExample editor={editor} dark={dark} />}
+      {!EMBEDDED && isEmpty(editor.doc) && !editor.gesture && !editor.editing && !dialog && <EmptyExample editor={editor} dark={dark} ui={{ fit, show: setDialog, present: show.start }} field={emptyField} />}
       <div className="messages">
         <Downloads />
         <XyzJob editor={editor} />
