@@ -43,3 +43,18 @@ test("Draw the H leaves a double bond's open side open (a guanidine's =NH: its H
     assert.equal(smilesOf(doc), canonical(smiles), `${smiles}: no E/Z said that the drawing didn't`);
   }
 });
+
+test('Draw the H on an atom whose H count is set by hand: a carbene, a methyl radical (0.8.0: kept back, "would have turned a stereocentre round")', async () => {
+  const { addAtom, emptyDoc } = await import('../src/model/doc.js');
+  const { electronsByAtom } = await import('../src/chem/valence.js');
+  for (const [hCount, radicalCode] of [[2, 1], [3, 2]]) {
+    const doc = emptyDoc();
+    const c = addAtom(doc, 0, 0, 'C', { hCount });
+    const skipped = drawHydrogensIn(doc, [c.id], RDKit);
+    assert.equal(skipped.length, 0, `CH${hCount}: its H drawn`);
+    assert.equal(doc.atoms.size, 1 + hCount, `CH${hCount}: ${hCount} H atoms`);
+    const electrons = electronsByAtom(doc).get(c.id);
+    assert.equal(electrons.hydrogens, 0, `CH${hCount}: no H left implicit`);
+    assert.equal(electrons.radicalCode, radicalCode, `CH${hCount}: its electrons as they were`);
+  }
+});

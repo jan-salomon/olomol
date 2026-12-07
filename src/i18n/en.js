@@ -1,5 +1,6 @@
 // English: only the texts with a count that can be 1; the code has the rest.
 export default {
+  '{n} hydrogens not drawn: drawn, they would have turned a stereocentre round.': { one: '{n} hydrogen not drawn: drawn, it would have turned a stereocentre round.', other: '{n} hydrogens not drawn: drawn, they would have turned a stereocentre round.' },
   '{n} lone pairs': { one: '{n} lone pair', other: '{n} lone pairs' },
   '{n} crossing bonds': { one: '{n} crossing bond', other: '{n} crossing bonds' },
   '{n} overlapping atoms': { one: '{n} overlapping atom', other: '{n} overlapping atoms' },

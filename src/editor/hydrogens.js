@@ -132,6 +132,10 @@ export function drawHydrogensIn(doc, ids, RDKit = null) {
     const own = byAtom.get(id).find((b) => b.a === id && (b.stereo === 'wedge' || b.stereo === 'hash'));
     const kinds = own ? ['', own.stereo === 'wedge' ? 'hash' : 'wedge'] : [''];
     if (byAtom.get(id).some((b) => b.order === 2 && !b.kind)) kinds.push('wavy');
+    // (a hydrogen count set by hand, a carbene's CH₂, counts the drawn ones too: set before the check, which
+    // otherwise sees them twice, CH₂ with two drawn H as CH₄, and keeps them all back)
+    const hCount = atom.hCount;
+    if (hCount !== null && hCount !== undefined) atom.hCount = 0;
     let done = false;
     for (const directions of options) {
       for (const stereo of kinds) {
@@ -153,11 +157,9 @@ export function drawHydrogensIn(doc, ids, RDKit = null) {
       if (done) break;
     }
     if (!done) {
+      atom.hCount = hCount;
       skipped.push(id);
-      continue;
     }
-    // a hydrogen count set by hand now counts the drawn ones too
-    if (atom.hCount !== null && atom.hCount !== undefined) atom.hCount = 0;
   }
   return skipped;
 }
