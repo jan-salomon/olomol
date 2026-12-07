@@ -125,7 +125,7 @@ function all(editor, ui, { say, tool, opens, page, zoom }) {
     entry(t('Export {format}', { format: 'PNG' }), () => exportAs(editor, 'png'), { icon: icons.export }),
     ...Object.entries(FORMATS).filter(([, { held }]) => !held).map(([format, { label }]) =>
       entry(t('Export {format}', { format: label }), () => exportAs(editor, format), { icon: icons.export })),
-    entry(t('Copy as picture'), () => copyPicture(editor), { key: 'Ctrl+Shift+C', icon: icons.copy }),
+    entry(t('Copy as picture'), () => copyPicture(editor), { key: 'Ctrl+Shift+C', icon: icons.copyPicture }),
     entry(t('Copy link'), () => copyLink(editor), { icon: icons.link }),
     opens(t('Embed in a page…'), 'embed', { icon: icons.external }),
     entry(t('PDF / Print…'), () => printDrawing(editor), { icon: icons.export }),

@@ -171,7 +171,7 @@ export default async function run() {
     // (in Settings: the top right has only Settings)
     const pick = async (now) => {
       await page.getByTestId('settings').click();
-      await page.locator('.settings button', { hasText: now === 'dark' ? 'Light' : 'Dark' }).first().click();
+      await page.locator('.settings').getByRole('button', { name: now === 'dark' ? 'Light' : 'Dark', exact: true }).click(); // (sun, moon)
       await page.keyboard.press('Escape');
     };
     await pick(first);

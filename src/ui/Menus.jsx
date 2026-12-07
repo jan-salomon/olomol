@@ -10,6 +10,7 @@ import { EMBEDDED } from '../features.js';
 import { depthOf, styleOf } from '../render/style.js';
 import { canShareFiles, copyLink, copyPicture, exportAs, openFile, openRecent, printDrawing, reloadKeepingView, sharePicture } from './actions.js';
 import { COARSE, setTouchMode, touchMode } from './pointer.js';
+import { iconStyle, setIconStyle } from './iconStyle.js';
 import { COLOR_GRIDS, parseColor, recentColors, rememberColor } from './colors.js';
 import { icons } from './icons.jsx';
 
@@ -368,10 +369,11 @@ export function AlignMenu({ editor, anchor, onClose }) {
   );
 }
 
+// (an option [key, what it shows, its name]: an icon shown, its name the tooltip and what a screen reader says)
 export const Choice = ({ value, options, onChange }) => (
   <span className="seg">
-    {options.map(([key, label]) => (
-      <button key={key} type="button" className={value === key ? 'on' : ''} onClick={() => onChange(key)}>{label}</button>
+    {options.map(([key, label, name]) => (
+      <button key={key} type="button" className={value === key ? 'on' : ''} title={name} aria-label={name} onClick={() => onChange(key)}>{label}</button>
     ))}
   </span>
 );
@@ -493,7 +495,14 @@ export function SettingsMenu({ editor, anchor, onClose, theme, setTheme, onCusto
       </div>
       <div className="row" style={{ padding: '2px 10px' }}>
         <span className="name">{t('Theme')}</span>
-        <Choice value={theme} options={[['auto', t('Auto')], ['light', t('Light')], ['dark', t('Dark')]]} onChange={setTheme} />
+        <Choice value={theme} options={[['auto', icons.themeAuto, t('Auto: as the system')], ['light', icons.sun, t('Light')], ['dark', icons.moon, t('Dark')]]} onChange={setTheme} />
+      </div>
+      <div className="row" style={{ padding: '2px 10px' }} title={t("Simple: the icons in lines. Duotone: their shapes also tinted, as in Inkscape: grey (the lines' colour) or olomol's blue. Kept in this browser")} data-testid="icon-style">
+        <span className="name">{t('Icons')}</span>
+        <Choice value={iconStyle()} options={[['simple', icons.styleSimple, t('Simple')], ['duotone', icons.styleGrey, t('Duotone, grey')], ['blue', icons.styleBlue, t('Duotone, blue')]]} onChange={(style) => {
+          setIconStyle(style);
+          editor.emit();
+        }} />
       </div>
       <div className="row" style={{ padding: '2px 10px' }} title={t('Bigger buttons, hints in taps and controls for a finger. Auto: when the screen says a finger is its main pointer (a touch laptop or a classroom panel may not: On). Kept in this browser')}>
         <span className="name">{t('Touch layout')}</span>

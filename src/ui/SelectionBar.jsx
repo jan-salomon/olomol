@@ -123,7 +123,7 @@ export function SelectionBar({ editor, ui, onMore }) {
       onPointerDown={(e) => e.stopPropagation()}>
       {more && (
         <button type="button" className={`btn${editor.selectMore ? ' toggled' : ''}`} title={t('Select more')} aria-label={t('Select more')} aria-pressed={Boolean(editor.selectMore)}
-          data-testid="selection-add" onClick={() => editor.toggleSelectMore()}>{icons.plusCharge}<span className="label">{t('Select more')}</span></button>
+          data-testid="selection-add" onClick={() => editor.toggleSelectMore()}>{icons.selectMore}<span className="label">{t('Select more')}</span></button>
       )}
       {buttons.map(([key, label, icon, run, iconOnly]) => (
         <button key={key} type="button" className="btn" title={label} aria-label={label} data-testid={`selection-${key}`} onClick={run}>

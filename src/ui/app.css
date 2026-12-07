@@ -1413,3 +1413,20 @@ html.touch .rail .btn { width: 44px; height: 40px; }
 .selection-bar .btn svg { width: 19px; height: 19px; }
 /* (icons only where room is short: a phone, a frame a few hundred px high) */
 @media (max-width: 600px), (max-height: 560px) { .selection-bar .btn .label { display: none; } }
+
+/* Duotone icons (Settings → Window → Icons, iconStyle.js): thinner lines, and each closed shape tinted, as Inkscape's
+   icons: grey (the line's own colour) or olomol's blue (where the icon is white on the blue of a chosen button: its
+   own colour). Not what is filled already, dashed or faded (a ghost stays a ghost). icons.jsx: an open path tinted
+   with class "tint", a closed one kept empty with fill="none" */
+/* (the blue pastel and clear, not greyed: a pure blue, faint, about #c9dbff on white; on the dark, a deeper one) */
+:root { --icon-blue: #4a86ff; --icon-blue-alpha: 0.3; }
+html[data-resolved-theme='dark'] { --icon-blue: #5b8cff; --icon-blue-alpha: 0.4; }
+html.icons-duotone { --icon-tint: currentColor; }
+html.icons-blue { --icon-tint: var(--icon-blue); }
+html.icons-blue :is(.btn.on, .btn.primary) { --icon-tint: currentColor; }
+html.icons-duotone svg.ic { stroke-width: 1.5; }
+html.icons-duotone svg.ic :is(polygon, rect, circle, ellipse, path[d$="z" i], .tint):not([fill], g[fill] *, [stroke-dasharray], [opacity], [opacity] *, [stroke="none"]) {
+  fill: var(--icon-tint);
+  fill-opacity: 0.22;
+}
+html.icons-blue svg.ic :is(polygon, rect, circle, ellipse, path[d$="z" i], .tint):not([fill], g[fill] *, [stroke-dasharray], [opacity], [opacity] *, [stroke="none"]) { fill-opacity: var(--icon-blue-alpha); }

@@ -150,8 +150,8 @@ export function Tabs({ editor, blocked }) {
           {[
             ['duplicate', t('Duplicate drawing'), icons.duplicate, () => duplicateTab(editor, menu.id)],
             // (a touch screen: also moved a step at a time, a drag there needing a hold first)
-            ...(COARSE ? [['left', t('Move left'), icons.undo, () => moveTab(editor, menu.id, Math.max(0, editor.tabs.findIndex((tab) => tab.id === menu.id) - 1))],
-              ['right', t('Move right'), icons.redo, () => moveTab(editor, menu.id, editor.tabs.findIndex((tab) => tab.id === menu.id) + 1)]] : []),
+            ...(COARSE ? [['left', t('Move left'), icons.moveLeft, () => moveTab(editor, menu.id, Math.max(0, editor.tabs.findIndex((tab) => tab.id === menu.id) - 1))],
+              ['right', t('Move right'), icons.moveRight, () => moveTab(editor, menu.id, editor.tabs.findIndex((tab) => tab.id === menu.id) + 1)]] : []),
             ['rename', t('Rename'), icons.text, async () => {
               if (await showTab(editor, menu.id)) setRenaming(menu.id);
             }],

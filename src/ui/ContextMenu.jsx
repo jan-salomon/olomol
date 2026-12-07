@@ -45,7 +45,7 @@ export function ContextMenu({ editor, ui, at, point, hit, onClose }) {
   };
   const groups = selected ? [
     [item('cut', t('Cut'), icons.cut, clip('cut'), 'Ctrl+X'), item('copy', t('Copy'), icons.copy, clip('copy'), 'Ctrl+C'),
-      allowed('export') && item('picture', t('Copy as picture'), icons.copy, () => copyPicture(editor), 'Ctrl+Shift+C'), item('paste', t('Paste'), icons.paste, paste, 'Ctrl+V'),
+      allowed('export') && item('picture', t('Copy as picture'), icons.copyPicture, () => copyPicture(editor), 'Ctrl+Shift+C'), item('paste', t('Paste'), icons.paste, paste, 'Ctrl+V'),
       // (a copy to put down where tapped or clicked next, the clipboard left alone: on a touch screen, where Ctrl+D isn't)
       item('duplicate', t('Duplicate'), icons.duplicate, () => duplicateSelection(editor), 'Ctrl+D'),
       item('delete', t('Delete'), icons.trash, () => editor.deleteSelection(), 'Del')],
