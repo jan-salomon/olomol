@@ -83,6 +83,24 @@ export function* permutations(n) {
   }
 }
 
+// The turn (degrees) that lays a drawing's long axis horizontal (its principal axis, as its points spread), or 0
+// for a drawing with none to speak of (benzene, a square of points: spread about as far every way), which then keeps
+// the way it came. Only a turn: RDKit's normalize_depiction(1), meant to do this, also stretched and sheared the
+// drawing (2026.09.1: pentane's bonds 1.61 and 1.41 long, 4-nitrobenzoic acid's ring uneven).
+export function longAxisTurn(points) {
+  if (points.length < 3) return 0;
+  const [cx, cy] = centroid(points);
+  let [xx, yy, xy] = [0, 0, 0];
+  for (const [x, y] of points) {
+    xx += (x - cx) ** 2;
+    yy += (y - cy) ** 2;
+    xy += (x - cx) * (y - cy);
+  }
+  const spread = Math.hypot(xx - yy, 2 * xy); // (the two principal spreads' difference)
+  if (spread < 0.15 * (xx + yy)) return 0;
+  return (-0.5 * Math.atan2(2 * xy, xx - yy) * 180) / Math.PI;
+}
+
 // The small turn (degrees, within ±15°) that puts the most bonds of a drawing on the 30° grid, as drawings in
 // books lie: each bond counts by how near it is to a multiple of 30° (a Gaussian of 2°), and of turns that do
 // as well the smallest wins. 0 for a drawing with no bond. `points` [[x, y]], `pairs` [[a, b]] by index.

@@ -3,7 +3,7 @@ import { parseMolfile, readMolfile, writeMolfile } from './molfile.js';
 import initRDKitModule from '@rdkit/rdkit';
 import rdkitWasmUrl from '@rdkit/rdkit/RDKit_minimal.wasm?url';
 import { instantiate, progress } from './download.js';
-import { gridTurn, layoutProblems, turnedPoints } from '../layout/geometry.js';
+import { gridTurn, layoutProblems, longAxisTurn, turnedPoints } from '../layout/geometry.js';
 
 let rdkitPromise = null;
 
@@ -41,9 +41,25 @@ function largestRing(mol) {
 // (gridTurn), as Redraw's drawings are.
 function onGrid(molfile) {
   const { atoms, bonds } = parseMolfile(molfile);
-  const points = atoms.map(({ x, y }) => [x, y]);
-  const turn = gridTurn(points, bonds.map(({ a, b }) => [a, b]));
+  return turnedMolfile(molfile, gridTurn(atoms.map(({ x, y }) => [x, y]), bonds.map(({ a, b }) => [a, b])));
+}
+
+// A molfile laid out by RDKit or CoordGen, scaled to olomol's bond length and turned (only turned) so that its long
+// axis is horizontal: normalize_depiction(0) scales only; (1), which turns too, also stretched and sheared the
+// drawing (geometry.js longAxisTurn). For Redraw's engines too (layout/relayout.js).
+// `kekulize`: aromatic rings written as alternating single and double bonds (else as RDKit's V2000 block has them).
+export function levelledMolblock(mol, { straighten = false, kekulize = false } = {}) {
+  mol.normalize_depiction(0);
+  if (straighten) mol.straighten_depiction(true); // (bonds on "nice" angles, the drawing not turned)
+  const molfile = kekulize ? mol.get_molblock(JSON.stringify({ kekulize: true })) : mol.get_v2Kmolblock();
+  return turnedMolfile(molfile, longAxisTurn(parseMolfile(molfile).atoms.map(({ x, y }) => [x, y])));
+}
+
+// The molfile with its atoms turned `turn` degrees about their middle (y up, anticlockwise), the rest as it is.
+function turnedMolfile(molfile, turn) {
   if (Math.abs(turn) < 0.01) return molfile;
+  const { atoms } = parseMolfile(molfile);
+  const points = atoms.map(({ x, y }) => [x, y]);
   // (measured and turned in the molfile's own frame, y up)
   const turned = turnedPoints(points, turn);
   const lines = molfile.split('\n');
@@ -117,8 +133,7 @@ export async function layoutOf(RDKit, mol) {
     if (mol.get_num_atoms() > 2) {
       // tiny molecules: nothing to turn (and RDKit may throw: D2O, [2H]O[2H], did; then laid out as it is)
       try {
-        mol.normalize_depiction(1);
-        if (straighten) mol.straighten_depiction(true);
+        return finish(levelledMolblock(mol, { straighten, kekulize: true }));
       } catch {
         // as laid out
       }
@@ -250,11 +265,7 @@ async function laidOutSmiles(RDKit, smiles, { core = null, keepHs = false } = {}
     // (a halogen with more than one bond, see readSmiles)
     try {
       mol.set_new_coords(false);
-      if (mol.get_num_atoms() > 2) {
-        mol.normalize_depiction(1);
-        mol.straighten_depiction(true);
-      }
-      return mol.get_molblock(JSON.stringify({ kekulize: true }));
+      return mol.get_num_atoms() > 2 ? levelledMolblock(mol, { straighten: true, kekulize: true }) : mol.get_molblock(JSON.stringify({ kekulize: true }));
     } finally {
       mol.delete();
     }

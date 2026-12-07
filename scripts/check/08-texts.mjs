@@ -182,7 +182,7 @@ export default async function run() {
     await page.mouse.move((x1 + x2) / 2, (y1 + y2) / 2, { steps: 4 });
     await page.mouse.move(x2, y2, { steps: 6 });
     const chosen = await page.locator('.canvas rect.slot-bar').count();
-    const shown = (await page.locator('.canvas rect.slot').count()) + chosen; // (the chosen one dark, over its frame)
+    const shown = await page.locator('.canvas rect.slot').count(); // (a frame each, the chosen one's under its dark bar)
     await page.mouse.up();
     await page.waitForTimeout(80);
     const landed = await state(() => { const t = [...olomol.doc.texts.values()][0]; return { anchor: t.anchor, slot: t.slot ?? 'below' }; });

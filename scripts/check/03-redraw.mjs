@@ -181,6 +181,8 @@ export default async function run() {
     Object.assign(bond, { a: n.id, b: b.id, kind: 'dative', order: 1 });
     b.charge = 0;
     n.charge = 0;
+    // (stretched sideways: a SMILES comes in drawn as the engines draw it, which would leave Redraw nothing new)
+    for (const atom of doc.atoms.values()) atom.x *= 1.4;
   }));
   await page.getByTestId('relayout').click();
   await layoutDone();

@@ -148,7 +148,9 @@ export default async function run() {
     const cards = await page.getByTestId('layout-card').count();
     const leftOut = await page.getByText('Some drawings were left out').count();
     await page.keyboard.press('Escape');
-    check(cards >= 3 && !leftOut, `Redraw of the β-D-glucose chair: ${cards} drawings, none left out for changing its stereo`);
+    // (2: Indigo's layout, RDKit's and CoordGen's are one drawing, one card, since RDKit's is no longer stretched by
+    // normalize_depiction, io/rdkit.js levelledMolblock; and Indigo's clean-up)
+    check(cards >= 2 && !leftOut, `Redraw of the β-D-glucose chair: ${cards} drawings, none left out for changing its stereo`);
   }
 
   // --- abbreviations ---

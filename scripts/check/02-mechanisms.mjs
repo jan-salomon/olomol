@@ -95,7 +95,14 @@ export default async function run() {
   // dragging an arrow bends it to another way of drawing it
   const firstCurve = await state(() => [...olomol.scene.curves.values()].find((g) => g.curve.from.atom !== undefined));
   const middle = firstCurve.samples[10];
-  await dragBetween(middle, [middle[0], middle[1] - 4]);
+  // (to the other side of the line between its ends, whichever side it bends to as drawn)
+  const [start, end] = [firstCurve.samples[0], firstCurve.samples.at(-1)];
+  const along = [end[0] - start[0], end[1] - start[1]];
+  const k = ((middle[0] - start[0]) * along[0] + (middle[1] - start[1]) * along[1]) / (along[0] ** 2 + along[1] ** 2);
+  const foot = [start[0] + k * along[0], start[1] + k * along[1]];
+  const away = [foot[0] - middle[0], foot[1] - middle[1]];
+  const reach = 3 / Math.max(Math.hypot(...away), 1e-6);
+  await dragBetween(middle, [foot[0] + away[0] * reach, foot[1] + away[1] * reach]);
   check((await state((id) => olomol.doc.curves.get(id).variant, firstCurve.curve.id)) > 0, 'dragging a curved arrow bends it the other way');
   await page.keyboard.press('Control+z');
   // (the single electron: a variant of the lone pairs' button, chosen from its flyout)

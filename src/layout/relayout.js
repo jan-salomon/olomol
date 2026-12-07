@@ -12,7 +12,7 @@ import { indigoClean, indigoLayout } from '../io/indigo.js';
 import { eitherAsWavy, parseMolfile as readMolfile, writeMolfile } from '../io/molfile.js';
 import { chemistryMolfile, withGroupsDrawnOut } from '../editor/abbreviate.js';
 import { expandable } from '../editor/groups.js';
-import { getRDKit } from '../io/rdkit.js';
+import { getRDKit, levelledMolblock } from '../io/rdkit.js';
 import { bondsByAtom, bracketsOfMolecule, keepMargins, orbitalAngle, otherEnd, setOrbitalAngle } from '../model/doc.js';
 import { fragments, ringList } from '../model/graph.js';
 import { ringsOf as cachedRings } from '../render/scene.js';
@@ -39,9 +39,7 @@ function rdkitLayout(RDKit, molfile, { coordGen = false, straighten = false } = 
   const mol = readMolOrAsWritten(RDKit, molfile);
   try {
     mol.set_new_coords(coordGen);
-    mol.normalize_depiction(1); // the long axis horizontal
-    if (straighten) mol.straighten_depiction(true); // bonds on "nice" angles
-    return mol.get_v2Kmolblock();
+    return levelledMolblock(mol, { straighten }); // (the long axis horizontal, bonds on "nice" angles)
   } finally {
     mol.delete(); // RDKit objects live in WebAssembly memory and must be freed by hand
   }
