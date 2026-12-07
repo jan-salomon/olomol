@@ -3,7 +3,7 @@
 import { addArrow, addPlus, emptyDoc } from '../../model/doc.js';
 import { lineUpAtPlus } from '../../arrange/plusSides.js';
 import { arrowFrame, textAlign } from '../../render/scene.js';
-import { FORK_KINDS, stemArrow, symmetricHead } from '../../render/fork.js';
+import { FORK_KINDS, headsOf, isJunction, stemArrow, symmetricHead, tailsOf } from '../../render/fork.js';
 import { dragAngle } from './shared.js';
 
 // --- reaction arrows, "+", text, colour ---
@@ -14,14 +14,24 @@ import { dragAngle } from './shared.js';
 const ANCHOR_REACH = 0.45; // how near an arrow's middle a drag starts or ends to make a side arc
 
 // An arrow as the side arcs see it: a forked one's stem (fork.js), else the arrow
-const shaft = (arrow) => (arrow.branches?.length ? stemArrow(arrow) : arrow);
+const shaft = (arrow) => (isJunction(arrow) ? stemArrow(arrow) : arrow);
 // where a reaction arrow's side arcs meet it, its anchor: its middle (a forked one's stem's)
-const middleOf = (arrow) => (arrow.branches?.length ? arrowFrame(arrow).mid : [(arrow.x1 + arrow.x2) / 2, (arrow.y1 + arrow.y2) / 2]);
+const middleOf = (arrow) => (isJunction(arrow) ? arrowFrame(arrow).mid : [(arrow.x1 + arrow.x2) / 2, (arrow.y1 + arrow.y2) / 2]);
+
+// What the tool can do at an arrow, one rule each: what a press or a drag there does (anchorAt, tailAt, headAt) and the
+// marks shown where it can (arrowTargets) both by these, so they never disagree.
+// (the tool's kind draws side arcs; an arrow of this kind takes them: a dipole or multistep arrow none)
+const drawsArcs = (ed) => ['forward', 'equilibrium', 'retro', undefined].includes(ed.tool.kind);
+const takesArcs = (arrow) => arrow.kind !== 'dipole' && arrow.kind !== 'multistep';
+// (a drag from its tail: another head, with a tool that draws arrows that branch, on one that does)
+const branchesFrom = (ed, arrow) => FORK_KINDS.includes(ed.tool.kind ?? 'forward') && FORK_KINDS.includes(arrow.kind ?? 'forward');
+// (an arrow of `kind` drawn into its head: another tail, both of a kind that branches, the same one)
+const mergesInto = (kind, arrow) => FORK_KINDS.includes(kind ?? 'forward') && (arrow.kind ?? 'forward') === (kind ?? 'forward');
 
 // The reaction arrow whose middle is near `point` (not `skip`, one being drawn), or null.
 function anchorAt(ed, point, skip = null) {
   for (const arrow of ed.doc.arrows.values()) {
-    if (arrow.id === skip || arrow.kind === 'dipole' || arrow.kind === 'multistep') continue;
+    if (arrow.id === skip || !takesArcs(arrow)) continue;
     const [mx, my] = middleOf(arrow);
     if (Math.hypot(mx - point[0], my - point[1]) < ed.fingerReach(ANCHOR_REACH)) return arrow.id;
   }
@@ -64,12 +74,27 @@ export function symmetricPreview(ed, arrow, k, point, free) {
   return point;
 }
 const TAIL_REACH = 0.3;
-// the arrow whose tail is near `point` (one that branches: a reaction arrow, an equilibrium), with a tool that draws
-// those, or null
+// the arrow whose tail (one of its tails, a merging one's) is near `point` (one that branches: a reaction arrow, an
+// equilibrium), with a tool that draws those, or null
 function tailAt(ed, point) {
   if (!FORK_KINDS.includes(ed.tool.kind ?? 'forward')) return null;
   for (const arrow of ed.doc.arrows.values()) {
-    if (FORK_KINDS.includes(arrow.kind ?? 'forward') && Math.hypot(arrow.x1 - point[0], arrow.y1 - point[1]) < ed.fingerReach(TAIL_REACH)) return arrow.id;
+    if (branchesFrom(ed, arrow) && tailsOf(arrow).some(([x, y]) => Math.hypot(x - point[0], y - point[1]) < ed.fingerReach(TAIL_REACH))) return arrow.id;
+  }
+  return null;
+}
+
+// --- tails: a reaction arrow drawn into another's head (one of its heads) joins it as another tail: one reaction,
+// several reactants (A + B → C, a Y the other way round: fork.js); into a forked one's, an X ---
+const HEAD_REACH = 0.4;
+// the arrow of the same kind (a reaction arrow, an equilibrium) one of whose heads is near `point`, not `skip`, and not
+// near `start` (an arrow drawn from there: no tail of it), or null
+function headAt(ed, point, start, kind, skip) {
+  if (!FORK_KINDS.includes(kind ?? 'forward')) return null;
+  for (const arrow of ed.doc.arrows.values()) {
+    if (arrow.id === skip || !mergesInto(kind, arrow)) continue;
+    const head = headsOf(arrow).find(([x, y]) => Math.hypot(x - point[0], y - point[1]) < ed.fingerReach(HEAD_REACH));
+    if (head && Math.hypot(head[0] - start[0], head[1] - start[1]) >= 0.6) return arrow.id;
   }
   return null;
 }
@@ -103,20 +128,29 @@ function withArc(doc, sides, entry) {
   return [...sides.filter((e) => e !== old), { ...entry, id: old?.id ?? doc.nextId++ }];
 }
 
-// The arrows that take side arcs, as the tool draws them (a dipole or multistep arrow none)
-const ARC_KINDS = ['forward', 'equilibrium', 'retro', undefined];
-
-// What a finger can't find by hovering (the touch layout shows them while the tool is on, Canvas.jsx: Targets): the
-// rings a mouse brings up over an arrow, its tail (a drag from it: another product) and, for the kinds that take
-// side arcs, its middle. [x, y] in the drawing.
-export function arrowTargets(ed) {
-  const points = [];
+// Where a drag of the tool can start or end on the arrows there (Canvas.jsx: Targets, shown while the tool is on: all
+// of them on a touch screen, those near the pointer with a mouse): [{ at ([x, y] in the drawing), kind }]. Before a
+// drag: each arrow's tails ('tail': a drag from one, another product), its heads ('head': a drag into one, another
+// reactant, a merging arrow), each where the tool draws its kind (a reaction arrow, an equilibrium), and, for the
+// kinds that take side arcs, its middle ('middle': a side arc). While a new arrow is drawn (`g`, the gesture): where
+// its head can end, those heads and middles, the one it ends at now `on`; drawing a branch or a side arc, none.
+export function arrowTargets(ed, g = ed.gesture?.moved ? ed.gesture : null) {
+  if (g && (g.branchOf != null || g.from != null)) return [];
+  const kind = g?.drawn?.kind ?? ed.tool.kind;
+  const near = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]);
+  const targets = [];
   for (const arrow of ed.doc.arrows.values()) {
-    if (arrow.kind === 'resonance' || arrow.kind === 'failed') continue;
-    points.push([arrow.x1, arrow.y1]);
-    if (ARC_KINDS.includes(ed.tool.kind)) points.push(middleOf(arrow));
+    if (g && arrow.id === g.drawn?.id) continue;
+    if (!g && branchesFrom(ed, arrow)) targets.push(...tailsOf(arrow).map((at) => ({ at, kind: 'tail' })));
+    if (mergesInto(kind, arrow)) {
+      // (a merge drawn now: its head the one it ends at; not the head the drawing started from)
+      const heads = headsOf(arrow).filter((h) => !g || near(h, g.start) >= 0.6);
+      const onHead = g && g.mergeInto === arrow.id ? heads.reduce((best, h) => (!best || near(h, g.point) < near(best, g.point) ? h : best), null) : null;
+      targets.push(...heads.map((at) => ({ at, kind: 'head', on: at === onHead })));
+    }
+    if (drawsArcs(ed) && takesArcs(arrow)) targets.push({ at: middleOf(arrow), kind: 'middle', on: Boolean(g) && g.into === arrow.id });
   }
-  return points;
+  return targets;
 }
 
 // The side arc a click on an arrow's middle puts on it: on the side of the arrow the click is (on the line: above),
@@ -160,15 +194,16 @@ export const rxn = {
     // (on a reaction arrow's tail: the ring there, a drag from it a branch)
     const tail = tailAt(ed, point);
     if (tail !== null) {
-      const arrow = ed.doc.arrows.get(tail);
+      const ends = tailsOf(ed.doc.arrows.get(tail));
+      const at = ends.reduce((best, p) => (Math.hypot(p[0] - point[0], p[1] - point[1]) < Math.hypot(best[0] - point[0], best[1] - point[1]) ? p : best), ends[0]);
       arcShown = { tool: ed.tool, key: null };
-      ed.preview = { kind: 'anchor', id: tail, at: [arrow.x1, arrow.y1] };
+      ed.preview = { kind: 'anchor', id: tail, at };
       ed.emit();
       return;
     }
     const id = anchorAt(ed, point);
     const arrow = id === null ? null : ed.doc.arrows.get(id);
-    const arc = arrow && ARC_KINDS.includes(ed.tool.kind) ? clickedArc(arrow, point, ed.shiftHeld) : null;
+    const arc = arrow && drawsArcs(ed) ? clickedArc(arrow, point, ed.shiftHeld) : null;
     const key = arrow ? `${id}|${arc ? `${arc.side}|${arc.way}|${arc.reach}` : ''}|${ed.docVersion}` : null;
     // (nowhere near an arrow's middle: the arrow a click would put down, floating under the pointer)
     if (!arrow) {
@@ -196,7 +231,7 @@ export const rxn = {
   // arrow's middle (its anchor, the tool drawing arrows that take them): a side arc of the standard size there, going
   // out (Shift: going in), as the preview showed
   click(ed, g) {
-    const target = ARC_KINDS.includes(ed.tool.kind) ? anchorAt(ed, g.start) : null;
+    const target = drawsArcs(ed) ? anchorAt(ed, g.start) : null;
     if (target !== null) {
       ed.change((doc) => {
         const arrow = doc.arrows.get(target);
@@ -224,7 +259,7 @@ export const rxn = {
         g.branch = arrow.branches.length - 1;
       }
       // from an arrow's middle: an arc going out of it
-      g.from = g.branchOf === null && ['forward', 'equilibrium', 'retro', undefined].includes(ed.tool.kind) ? anchorAt(ed, g.start) : null;
+      g.from = g.branchOf === null && drawsArcs(ed) ? anchorAt(ed, g.start) : null;
       if (g.from !== null) g.before = structuredClone(ed.doc.arrows.get(g.from).sides ?? []);
       else if (g.branchOf === null) g.drawn = addArrow(ed.doc, g.start[0], g.start[1], g.start[0], g.start[1], ed.tool.kind);
     }
@@ -245,7 +280,15 @@ export const rxn = {
       return;
     }
     // a new arrow, or (ending at another arrow's middle) an arc going in there instead
-    const target = ['forward', 'equilibrium', 'retro', undefined].includes(ed.tool.kind) ? anchorAt(ed, g.point, g.drawn.id) : null;
+    const target = drawsArcs(ed) ? anchorAt(ed, g.point, g.drawn.id) : null;
+    // (ending at another reaction arrow's head: a tail of that one, from where this one started; taken back when it
+    // goes on)
+    const merge = target === null ? headAt(ed, g.point, g.start, g.drawn.kind, g.drawn.id) : null;
+    if (g.mergeInto != null && g.mergeInto !== merge) {
+      Object.assign(ed.doc.arrows.get(g.mergeInto), g.mergeBefore);
+      for (const key of ['tails', 'join', 'bend']) if (g.mergeBefore[key] === undefined) delete ed.doc.arrows.get(g.mergeInto)[key];
+      g.mergeInto = null;
+    }
     if (g.into != null && g.into !== target) {
       ed.doc.arrows.get(g.into).sides = g.intoBefore;
       g.into = null;
@@ -256,6 +299,16 @@ export const rxn = {
       const arrow = ed.doc.arrows.get(target);
       arrow.sides = withArc(ed.doc, g.intoBefore, arcToward(arrow, g.start, 'in', g.intoBefore));
       delete arrow.lengthByHand;
+      ed.touched();
+      return;
+    }
+    if (merge !== null) {
+      ed.doc.arrows.delete(g.drawn.id);
+      const arrow = ed.doc.arrows.get(merge);
+      if (g.mergeInto == null) [g.mergeInto, g.mergeBefore] = [merge, structuredClone({ tails: arrow.tails, join: arrow.join, bend: arrow.bend })];
+      arrow.tails = [...(g.mergeBefore.tails ?? []), [...g.start]];
+      delete arrow.join;
+      delete arrow.bend; // (a Y isn't bent: its tails curve in as they need)
       ed.touched();
       return;
     }

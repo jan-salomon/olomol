@@ -3,7 +3,7 @@
 import { arcToOtherSide, bracketsOfMolecule, dropLooseCurves, forEachPoint, kindOf, mapBracket, mapText, orbitalAngle, setOrbitalAngle } from '../../model/doc.js';
 import { fragments } from '../../model/graph.js';
 import { anchorTargets, arrowFrame, arrowTargets, arrowVariants, layoutText, moleculeBox, putOnAnchor, putOnArrow } from '../../render/scene.js';
-import { forkGeometry, stemArrow } from '../../render/fork.js';
+import { forkGeometry, isJunction, stemArrow, symmetricTail } from '../../render/fork.js';
 import { atomNear, joinAtom, mergeLanded } from '../build.js';
 import { groupChain, groupIds, groupToPick } from '../grouping.js';
 import { idsInPolygon, idsInRect } from '../hit.js';
@@ -142,9 +142,12 @@ export function arrowHandles(ed) {
       const ends = [{ id: a.id, end: 1, point: [a.x1, a.y1] }, { id: a.id, end: 2, point: [a.x2, a.y2] },
         ...(a.branches ?? []).map((point, k) => ({ id: a.id, end: 'branch', branch: k, point })),
         // (a forked one's fork: dragged, where it forks set by hand)
-        ...(a.branches?.length ? [{ id: a.id, end: 'fork', point: forkGeometry(a).fork }] : [])];
-      // (a forked arrow isn't bent: its branches curve as they need)
-      const middle = a.kind === 'dipole' || a.branches?.length ? [] : [{ id: a.id, end: 'bend', point: arrowFrame(a).mid }];
+        ...(a.branches?.length ? [{ id: a.id, end: 'fork', point: forkGeometry(a).fork }] : []),
+        // (a merging one's other tails, and where they join)
+        ...(a.tails ?? []).map((point, k) => ({ id: a.id, end: 'tail', branch: k, point })),
+        ...(a.tails?.length ? [{ id: a.id, end: 'join', point: forkGeometry(a).join }] : [])];
+      // (a forked or merging arrow isn't bent: its branches and tails curve as they need)
+      const middle = a.kind === 'dipole' || isJunction(a) ? [] : [{ id: a.id, end: 'bend', point: arrowFrame(a).mid }];
       return [...ends, ...middle, ...arcHandles(a.id, a.sides ?? [])];
     }
     return arcHandles(a.id, (a.sides ?? []).filter((entry) => ed.selection.has(entry.id)));
@@ -239,7 +242,7 @@ export const select = {
         const entry = g.entry;
         if (!entry) return;
         const frame = arrowFrame(arrow);
-        const shaft = arrow.branches?.length ? stemArrow(arrow) : arrow; // (a forked arrow's arcs on its stem)
+        const shaft = isJunction(arrow) ? stemArrow(arrow) : arrow; // (a forked or merging arrow's arcs on its stem)
         const length = Math.hypot(shaft.x2 - shaft.x1, shaft.y2 - shaft.y1) || 1;
         const u = [(shaft.x2 - shaft.x1) / length, (shaft.y2 - shaft.y1) / length];
         const [dx, dy] = [g.point[0] - frame.mid[0], g.point[1] - frame.mid[1]];
@@ -265,30 +268,41 @@ export const select = {
         ed.touched();
         return;
       }
-      // a forked arrow's ends (its tail, any of its heads): where the pointer is, the Y shaped again round them
-      if (arrow.branches?.length) {
-        if (g.end.end === 'fork') {
-          // (where it forks: where the pointer is, its stem level or upright when nearly so; back near where olomol
-          // puts it, there again, not set)
-          const tail = [arrow.x1, arrow.y1];
+      // a forked or merging arrow's ends (any of its tails, any of its heads): where the pointer is, the Y shaped again
+      // round them
+      if (isJunction(arrow)) {
+        if (g.end.end === 'fork' || g.end.end === 'join') {
+          // (where it forks, or where its tails join: where the pointer is, its stem level or upright from its tail
+          // (head) when nearly so; back near where olomol puts it, there again, not set)
+          const key = g.end.end;
+          const from = key === 'fork' ? [arrow.x1, arrow.y1] : [arrow.x2, arrow.y2];
           let point = [...g.point];
-          const [dx, dy] = [point[0] - tail[0], point[1] - tail[1]];
+          const [dx, dy] = [point[0] - from[0], point[1] - from[1]];
           const reach = SNAP_PIXELS / 2 / ed.view.scale;
-          if (Math.abs(dy) < reach && Math.abs(dx) > reach) point = [point[0], tail[1]];
-          else if (Math.abs(dx) < reach && Math.abs(dy) > reach) point = [tail[0], point[1]];
-          const auto = forkGeometry({ ...arrow, fork: undefined }).fork;
-          if (Math.hypot(point[0] - auto[0], point[1] - auto[1]) < reach) delete arrow.fork;
-          else arrow.fork = point;
+          if (Math.abs(dy) < reach && Math.abs(dx) > reach) point = [point[0], from[1]];
+          else if (Math.abs(dx) < reach && Math.abs(dy) > reach) point = [from[0], point[1]];
+          const auto = forkGeometry({ ...arrow, [key]: undefined })[key];
+          if (Math.hypot(point[0] - auto[0], point[1] - auto[1]) < reach) delete arrow[key];
+          else arrow[key] = point;
           ed.touched();
           return;
         }
-        // (a head: where it makes the Y symmetric, the other head's mirror image, when it comes near; Shift: freely)
+        // (a head: where it makes the Y symmetric, the other head's mirror image, when it comes near; a tail of a
+        // two-tailed one, the other tail's; Shift: freely)
         let point = [...g.point];
-        if (g.end.end !== 1) {
+        const free = g.shift || ed.shiftHeld;
+        if (g.end.end === 'tail' || (g.end.end === 1 && arrow.tails?.length)) {
+          const mirror = free ? null : symmetricTail(arrow, g.end.end === 'tail' ? g.end.branch + 1 : 0, point, SNAP_PIXELS / ed.view.scale);
+          if (mirror) {
+            point = mirror.point;
+            ed.preview = { kind: 'lines', faint: true, guide: true, lines: [mirror.line] };
+          } else if (ed.preview?.guide) ed.preview = null;
+        } else if (g.end.end !== 1 && arrow.branches?.length) {
           const k = g.end.end === 'branch' ? g.end.branch + 1 : 0;
-          point = symmetricPreview(ed, arrow, k, point, g.shift || ed.shiftHeld);
+          point = symmetricPreview(ed, arrow, k, point, free);
         }
         if (g.end.end === 'branch') arrow.branches[g.end.branch] = point;
+        else if (g.end.end === 'tail') arrow.tails[g.end.branch] = point;
         else if (g.end.end === 1) [arrow.x1, arrow.y1] = point;
         else [arrow.x2, arrow.y2] = point;
         ed.touched();
@@ -597,7 +611,7 @@ function guidesOf(ed, g) {
   const touched = frags.filter((members) => members.some((id) => moving.has(id)));
   if (touched.some((members) => !members.every((id) => moving.has(id)))) return null;
   // (an arrow by its middle; a forked one by its stem's: it lines up by its stem)
-  const arrowMiddle = (a) => (a.branches?.length ? arrowFrame(a).mid : [(a.x1 + a.x2) / 2, (a.y1 + a.y2) / 2]);
+  const arrowMiddle = (a) => (isJunction(a) ? arrowFrame(a).mid : [(a.x1 + a.x2) / 2, (a.y1 + a.y2) / 2]);
   let from = null;
   if (g.hit?.kind === 'arrow' && moving.has(g.hit.id)) from = arrowMiddle(doc.arrows.get(g.hit.id));
   else if (g.hit?.kind === 'plus' && moving.has(g.hit.id)) from = [doc.pluses.get(g.hit.id).x, doc.pluses.get(g.hit.id).y];

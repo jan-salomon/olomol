@@ -9,7 +9,7 @@ import { electronsByAtom, RADICAL_PLACES } from '../chem/valence.js';
 import { bondsByAtom, bracketMembers, curveEndsThere, orbitalAngle, otherEnd, ringIntact } from '../model/doc.js';
 import { fragmentIndex, fragments, ringList, smallestRings } from '../model/graph.js';
 import { boldBonds, bondShapes, dashSide, doubleBondRule, doubleBondSide } from './bonds.js';
-import { forkShapes, isFork, setStemNeed, stemArrow } from './fork.js';
+import { forkShapes, isJunction, setStemNeed, stemArrow } from './fork.js';
 import { modelBox, outOfDate } from './model3d.js';
 import { crowdedLabelSide, hasLabel, hydrogenSide, layoutLabel } from './labels.js';
 import { lobeSpans, orbitalLobes, overlapLine, SHADE } from './orbitals.js';
@@ -391,7 +391,7 @@ export function buildScene(doc, settingsGiven = DEFAULT_SETTINGS, { debug = fals
   // there by the editor (scene.arrowMoves)
   const anchored = placeAnchored(doc, atoms, frags, fragOf);
   Object.assign(scene, placeOnArrows(doc, scene, anchored, ink));
-  for (const arrow of doc.arrows.values()) if (isFork(arrow)) Object.assign(scene.arrows.get(arrow.id), arrowShapes(arrow));
+  for (const arrow of doc.arrows.values()) if (isJunction(arrow)) Object.assign(scene.arrows.get(arrow.id), arrowShapes(arrow));
   for (const arc of scene.arrowArcs.values()) (scene.arrows.get(Number(arc.key.split('|')[0])).arcs ??= []).push(arc);
   for (const text of doc.texts.values()) {
     const placed = anchored.get(text.id);
@@ -1167,7 +1167,7 @@ const STACK_GAP = 0.12; // between things stacked on one side
 // An arrow's middle, the way to its "above" side (up; left of an upright
 // arrow) and how far its drawing reaches to either side.
 export function arrowFrame(arrow) {
-  if (isFork(arrow)) return arrowFrame(stemArrow(arrow)); // (a forked arrow: its stem's, where what is on it goes)
+  if (isJunction(arrow)) return arrowFrame(stemArrow(arrow)); // (a forked or merging arrow: its stem's, where what is on it goes)
   const length = Math.hypot(arrow.x2 - arrow.x1, arrow.y2 - arrow.y1) || 1;
   let n = [(arrow.y2 - arrow.y1) / length, -(arrow.x2 - arrow.x1) / length];
   if (n[1] > 1e-9 || (Math.abs(n[1]) <= 1e-9 && n[0] > 0)) n = [-n[0], -n[1]];
@@ -1349,7 +1349,7 @@ function placeOnArrows(doc, scene, anchored, ink) {
   // a forked arrow (several products: fork.js): its stem as long as what is on it needs along it, its stacks and
   // its side arcs (within what the fork allows: never so long that its branches hook), the frame its stem's then
   for (const arrow of doc.arrows.values()) {
-    if (!isFork(arrow) || !arrowFrames.has(arrow.id)) continue;
+    if (!isJunction(arrow) || !arrowFrames.has(arrow.id)) continue;
     setStemNeed(arrow, 0);
     const stem = stemArrow(arrow);
     const length = Math.hypot(stem.x2 - stem.x1, stem.y2 - stem.y1) || 1;
@@ -1370,7 +1370,7 @@ function placeOnArrows(doc, scene, anchored, ink) {
   for (const original of doc.arrows.values()) {
     if ((!original.sides?.length && original.ownLength === undefined) || !arrowFrames.has(original.id)) continue;
     // (a forked arrow's arcs on its stem, which is as long as they need already)
-    const arrow = isFork(original) ? stemArrow(original) : original;
+    const arrow = isJunction(original) ? stemArrow(original) : original;
     const frame = arrowFrames.get(arrow.id);
     const length = Math.hypot(arrow.x2 - arrow.x1, arrow.y2 - arrow.y1) || 1;
     const u = [(arrow.x2 - arrow.x1) / length, (arrow.y2 - arrow.y1) / length];
@@ -1403,7 +1403,7 @@ function placeOnArrows(doc, scene, anchored, ink) {
       need = Math.max(need, Math.abs(arc.meetAt) + Math.max(ARC_OVERHANG, stacked));
     }
     arrowNeeds.set(arrow.id, need);
-    if (isFork(original)) continue;
+    if (isJunction(original)) continue;
     const own = arrow.ownLength ?? length;
     const target = Math.max(own, 2 * need);
     // (made this long by hand: left so, its ends where they were put)
@@ -1530,7 +1530,7 @@ export function arrowBend({ x1, y1, x2, y2, bend }) {
 }
 
 export function arrowShapes(arrow) {
-  if (isFork(arrow)) return forkShapes(arrow);
+  if (isJunction(arrow)) return forkShapes(arrow);
   const straight = straightArrowShapes(arrow);
   const bent = arrowBend(arrow);
   if (!bent) return straight;

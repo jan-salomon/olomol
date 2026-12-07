@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { addArrow, addAtom, addBond, addPlus, emptyDoc } from '../src/model/doc.js';
 import { buildScene } from '../src/render/scene.js';
 import { itemsOf } from '../src/arrange/items.js';
-import { cyclesOf, graphOf, layoutGraph, longestCycle, stepLayout } from '../src/arrange/cycle.js';
+import { cycleSize, cyclesOf, graphOf, layoutGraph, longestCycle, stepLayout } from '../src/arrange/cycle.js';
 
 // n ethanes in a row, arrows from each to the next and from the last back to the first; `extra`: [from, to] more
 function drawing(n, extra = []) {
@@ -47,6 +47,29 @@ test('a cycle round a circle, clockwise, its arrows bent along it, the molecules
   for (let k = 0; k < atoms.length; k += 2) assert.deepEqual([atoms[k + 1].x - atoms[k].x, atoms[k + 1].y - atoms[k].y].map((v) => +v.toFixed(6)), [1.3, 0.75]);
 });
 
+test('evenly round: four molecules a square, at 12, 3, 6 and 9 o\'clock; made larger (Size), still even, round the same middle, kept by a step round', () => {
+  const doc = drawing(4);
+  const graph = graphOf(doc, items(doc));
+  const { middle, radius, cycle } = layoutGraph(doc, buildScene(doc), graph);
+  const angles = () => graph.nodes.map((node) => { const [x, y] = node.anchor(); return Math.atan2(y - middle[1], x - middle[0]); });
+  const gaps = (list) => list.map((a, k) => { let d = list[(k + 1) % list.length] - a; while (d <= 0) d += 2 * Math.PI; return d; });
+  for (const d of gaps(angles())) assert.ok(Math.abs(d - Math.PI / 2) < 1e-6, `a quarter round each: ${gaps(angles()).map((v) => v.toFixed(3))}`);
+  const found = () => ({ graph: graphOf(doc, items(doc)), cycle, middle, radius: Math.hypot(...graph.nodes[0].anchor().map((v, i) => v - middle[i])) });
+  const { least, now } = cycleSize(buildScene(doc), found());
+  assert.ok(least <= now + 1e-9, `the smallest (${least}) no larger than it is (${now})`);
+  // twice as large, round the same middle, still a square
+  layoutGraph(doc, buildScene(doc), found().graph, { centre: middle, main: cycle, radius: 2 * radius });
+  for (const node of graph.nodes) assert.ok(Math.abs(Math.hypot(...node.anchor().map((v, i) => v - middle[i])) - 2 * radius) < 1e-6, 'on the larger circle');
+  for (const d of gaps(angles())) assert.ok(Math.abs(d - Math.PI / 2) < 1e-6, 'still a quarter round each');
+  // too small a size asked for: as small as fits, no smaller
+  const tight = layoutGraph(doc, buildScene(doc), found().graph, { centre: middle, main: cycle, radius: 0.1 });
+  assert.ok(tight.radius >= least - 1e-6, `not smaller than fits: ${tight.radius} < ${least}`);
+  // a step round keeps the size it was given
+  layoutGraph(doc, buildScene(doc), found().graph, { centre: middle, main: cycle, radius: 2 * radius });
+  stepLayout(doc, buildScene(doc), found(), true);
+  for (const node of graph.nodes) assert.ok(Math.abs(Math.hypot(...node.anchor().map((v, i) => v - middle[i])) - 2 * radius) < 1e-6, 'as large after a step');
+});
+
 test('a shortcut: a lane inside, by the part of the cycle it bypasses, its molecule nearer the middle', () => {
   // a cycle of six (0…5) and a shortcut 1 → 6 → 4 bypassing 2 and 3
   const doc = drawing(7);
@@ -65,6 +88,25 @@ test('a shortcut: a lane inside, by the part of the cycle it bypasses, its molec
   assert.ok(Math.hypot(p[0] - middle[0], p[1] - middle[1]) < radius * 0.8, 'inside the circle');
   const towards = (x) => Math.hypot(p[0] - x[0], p[1] - x[1]);
   assert.ok(Math.min(towards(q), towards(r)) < Math.min(towards(centre(0)), towards(centre(5))), 'by the steps it bypasses, not across');
+});
+
+test('made larger (Size) on the graph it was laid out on: a shortcut inside follows, as do the arrows round the circle', () => {
+  // (the slider lays out the same graph again at each step: the arrows it placed the step before placed again)
+  const doc = drawing(4, [[0, 2]]);
+  const chord = [...doc.arrows.values()].at(-1);
+  const graph = graphOf(doc, items(doc));
+  const first = layoutGraph(doc, buildScene(doc), graph);
+  const ends = (a) => [[a.x1, a.y1], [a.x2, a.y2]];
+  const gap = (point, k) => { const b = graph.nodes[k].box(); return Math.hypot(Math.max(b.minX - point[0], 0, point[0] - b.maxX), Math.max(b.minY - point[1], 0, point[1] - b.maxY)); };
+  for (const radius of [1.5 * first.radius, 2 * first.radius]) {
+    layoutGraph(doc, buildScene(doc), graph, { centre: first.middle, main: first.cycle, radius });
+    const [p, q] = ends(chord);
+    assert.ok(gap(p, 0) < 0.8 && gap(q, 2) < 0.8, `the shortcut from molecule to molecule at ${radius.toFixed(2)}: ${gap(p, 0).toFixed(2)}, ${gap(q, 2).toFixed(2)}`);
+    for (const a of [...doc.arrows.values()].slice(0, 4)) {
+      const [s, t] = ends(a);
+      assert.ok(Math.min(...[0, 1, 2, 3].map((k) => gap(s, k))) < 0.8 && Math.min(...[0, 1, 2, 3].map((k) => gap(t, k))) < 0.8, 'each arrow round the circle from molecule to molecule');
+    }
+  }
 });
 
 test('arranged again, a cycle stays where it is: nothing drifts; stepped round and back, each molecule where it was', () => {

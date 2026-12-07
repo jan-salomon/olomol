@@ -2,7 +2,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { align, alignReaction, GRID_GAP, rowsChoice, snakeReaction } from '../arrange/align.js';
-import { arrangeCycle, arrangeIds, rearrangeCycle, schemeIds, selectedCycle, settleCycle, stepCycle, turnCycle } from '../arrange/cycle.js';
+import { arrangeCycle, arrangeIds, cycleSize, rearrangeCycle, resizeCycle, schemeIds, selectedCycle, settleCycle, stepCycle, turnCycle } from '../arrange/cycle.js';
 import { FORMATS } from '../io/files.js';
 import { lostIn } from '../io/lost.js';
 import { language, LANGUAGES, pickLanguage, t } from '../i18n/i18n.js';
@@ -222,26 +222,32 @@ export function rowWidth(editor) {
   return Math.max(8, ((canvas?.width ?? 1200) - 380) / editor.view.scale);
 }
 
-// A reaction cycle of the scheme, laid out round its circle: turned round like a ferris wheel, each molecule upright
-// (the slider; let go, it springs back to 0, as a 3D model's), one step round either way, its way round (clockwise
-// or not: laid out again). Each change one undo step.
+// A reaction cycle of the scheme, laid out round its circle (in the panel, Inspector: the scheme selected): turned
+// round like a ferris wheel, each molecule upright (the slider; let go, it springs back to 0, as a 3D model's), its
+// circle made larger (Size: from the smallest it can be, 100 %, to three times that), one step round either way, its
+// way round (clockwise or not: laid out again). Each change one undo step.
 const DEG = Math.PI / 180;
-function CycleControls({ editor, found, ids }) {
+export function CycleControls({ editor, found, ids }) {
   const [angle, setAngle] = useState(0);
   // (while the slider is dragged: the cycle as found when it started, and how far it has turned it)
   const drag = useRef(null);
   const now = () => selectedCycle(editor, schemeIds(editor) ?? ids) ?? found;
+  // (while Size is dragged: the cycle as found when it started, its middle staying put)
+  const sizing = useRef(null);
+  const size = cycleSize(editor.scene, now());
+  const largest = Math.max(3 * size.least, size.now);
   const letGo = () => {
     if (drag.current) settleCycle(editor, now());
     drag.current = null;
     setAngle(0);
   };
   return (
-    <div data-testid="cycle-section">
-      <div className="title">{t('Cycle')}</div>
-      <label className="row" style={{ padding: '0 10px', gap: 8 }} title={t('Turn the cycle round its middle like a ferris wheel: each molecule goes round, upright')}>
-        <span className="small">{t('Turn')}</span>
-        <input type="range" min={-180} max={180} step={1} value={angle} data-testid="cycle-turn" style={{ flex: 1 }}
+    <section data-testid="cycle-section">
+      <h3>{t('Cycle')}</h3>
+      <div className="turns cycle">
+      <label className="row slider" title={t('Turn the cycle round its middle like a ferris wheel: each molecule goes round, upright')}>
+        <span className="name">{t('Turn')}</span>
+        <input type="range" min={-180} max={180} step={1} value={angle} data-testid="cycle-turn"
           onPointerDown={() => editor.checkpoint()} onKeyDown={() => editor.checkpoint()}
           onChange={(e) => {
             const value = Number(e.target.value);
@@ -252,18 +258,32 @@ function CycleControls({ editor, found, ids }) {
             setAngle(value);
           }}
           onKeyUp={letGo} onPointerUp={(e) => { letGo(); e.currentTarget.blur(); }} />
-        <span className="small">{angle}°</span>
+        <span className="small value">{angle}°</span>
       </label>
-      <div className="row" style={{ padding: '2px 10px', gap: 6 }}>
-        <span className="small">{t('One step')}</span>
+      <label className="row slider" title={t('How large the circle is: 100 % as small as the molecules and arrows allow')}>
+        <span className="name">{t('Size')}</span>
+        <input type="range" min={size.least} max={largest} step={(largest - size.least) / 200} value={size.now} data-testid="cycle-size"
+          onPointerDown={() => editor.checkpoint()} onKeyDown={() => editor.checkpoint()}
+          onChange={(e) => {
+            sizing.current ??= now();
+            resizeCycle(editor, sizing.current, Number(e.target.value));
+          }}
+          onKeyUp={() => { sizing.current = null; }} onPointerUp={(e) => { sizing.current = null; e.currentTarget.blur(); }} />
+        <span className="small value">{Math.round((100 * size.now) / size.least)} %</span>
+      </label>
+      </div>
+      <div className="row">
+        <span className="name">{t('One step')}</span>
         <button type="button" className="btn" onClick={() => stepCycle(editor, false, now())} title={t('Each molecule one place round, anticlockwise')} data-testid="cycle-anticlockwise"><span style={{ display: 'inline-flex', transform: 'scaleX(-1)' }}>{icons.stepClockwise}</span></button>
         <button type="button" className="btn" onClick={() => stepCycle(editor, true, now())} title={t('Each molecule one place round, clockwise')} data-testid="cycle-clockwise">{icons.stepClockwise}</button>
       </div>
-      <div className="row" style={{ padding: '2px 10px 4px', gap: 6 }}>
-        <span className="small">{t('Runs')}</span>
-        <Choice value={null} options={[['cw', t('clockwise')], ['ccw', t('anticlockwise')]]} onChange={(way) => rearrangeCycle(editor, now(), way === 'cw')} />
+      {/* (laid out again running that way: two buttons, one row) */}
+      <div className="row">
+        <span className="name">{t('Runs')}</span>
+        <button type="button" className="btn" onClick={() => rearrangeCycle(editor, now(), true)} title={t('clockwise')} aria-label={t('clockwise')} data-testid="cycle-runs-clockwise">{icons.cycleRuns}</button>
+        <button type="button" className="btn" onClick={() => rearrangeCycle(editor, now(), false)} title={t('anticlockwise')} aria-label={t('anticlockwise')} data-testid="cycle-runs-anticlockwise"><span style={{ display: 'inline-flex', transform: 'scaleX(-1)' }}>{icons.cycleRuns}</span></button>
       </div>
-    </div>
+    </section>
   );
 }
 
@@ -300,9 +320,6 @@ export function AlignMenu({ editor, anchor, onClose }) {
     rowsChoice.z = zRows;
     snakeReaction(editor, rowWidth(editor));
   });
-  // (a cycle in it, laid out round: turned here like a ferris wheel)
-  const ids = editor.doc.arrows.size ? schemeIds(editor) : null;
-  const found = ids ? selectedCycle(editor, ids) : null;
   return (
     <Popover anchor={anchor} onClose={onClose}>
       <div className="title">{t('Reaction scheme')}</div>
@@ -344,7 +361,6 @@ export function AlignMenu({ editor, anchor, onClose }) {
         title={t('A reaction network from its arrows: each cycle round a circle of its own, its arrows bent along it, a shortcut as a lane inside, what goes in or out outside, a network without a cycle as a tree; molecules only moved, never turned')}>
         {icons.cycleReaction} {t('Network')}<span className="hint">{t('cycles round, branches beside')}</span>
       </button>
-      {found && <CycleControls editor={editor} found={found} ids={ids} />}
       <hr />
       {ALIGN_ROWS.map(([title, actions]) => (
         <div key={title}>

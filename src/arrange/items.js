@@ -7,6 +7,7 @@ import { forEachPoint } from '../model/doc.js';
 import { fragments } from '../model/graph.js';
 import { bracketShapes } from '../render/scene.js';
 import { modelBox } from '../render/model3d.js';
+import { headsOf, tailsOf } from '../render/fork.js';
 
 
 export function boxOf(points) {
@@ -25,6 +26,10 @@ function boxDistance(a, b) {
   return Math.hypot(dx, dy);
 }
 
+// a box's four corners, and an item's outline: its own points (a molecule's) or its box's corners
+export const corners = (b) => [[b.minX, b.minY], [b.maxX, b.minY], [b.maxX, b.maxY], [b.minX, b.maxY]];
+export const outlineOf = (item) => item.outline?.() ?? corners(item.box());
+
 // Movers write into the document directly; the caller wraps them in one
 // undo step.
 function moleculeItem(doc, scene, atomIds) {
@@ -42,11 +47,21 @@ function moleculeItem(doc, scene, atomIds) {
     const b = scene.atoms.get(id).label?.symbolBox;
     return b ? [[atom.x + b.x1, atom.y + b.y1], [atom.x + b.x2, atom.y + b.y2]] : [[atom.x, atom.y]];
   });
+  // its outline's points: its atoms, each label's box by its four corners, its electrons (the layouts' convex hull of
+  // it: an arrow stops where the hull is, not its box, whose corners stand far out round a large, uneven molecule)
+  const outline = () => atomIds.flatMap((id) => {
+    const info = scene.atoms.get(id);
+    const atom = doc.atoms.get(id);
+    const [dx, dy] = [atom.x - info.pos[0], atom.y - info.pos[1]];
+    return [[atom.x, atom.y], ...(info.label?.boxes ?? []).flatMap((b) => corners({ minX: atom.x + b.x1, minY: atom.y + b.y1, maxX: atom.x + b.x2, maxY: atom.y + b.y2 })),
+      ...[...info.electrons.pairs, ...info.electrons.unpaired].map((e) => [e.point[0] + dx, e.point[1] + dy])];
+  });
   return {
     kind: 'molecule',
     atomIds,
     box: () => boxOf(points()),
     core: () => boxOf(core()),
+    outline,
     move: (dx, dy) => forEachPoint(doc, atomIds, (o, [kx, ky]) => {
       o[kx] += dx;
       o[ky] += dy;
@@ -59,7 +74,7 @@ const COLLECTION = { arrow: 'arrows', plus: 'pluses', text: 'texts', model: 'mod
 function simpleItem(doc, scene, kind, id) {
   const object = doc[COLLECTION[kind]].get(id);
   const box = () => {
-    if (kind === 'arrow') return boxOf([[object.x1, object.y1], [object.x2, object.y2]]);
+    if (kind === 'arrow') return boxOf([...tailsOf(object), ...headsOf(object)]); // (all its tails and heads: a forked or merging one's)
     if (kind === 'plus') return boxOf([[object.x - 0.3, object.y - 0.3], [object.x + 0.3, object.y + 0.3]]);
     if (kind === 'model') {
       // (a 3D model: its balls as drawn)
@@ -125,6 +140,7 @@ function joinByArrows(doc, items) {
       parts: all,
       box: () => unionBox(all.map((m) => m.box())),
       core: () => unionBox(members.map((m) => m.core())),
+      outline: () => all.flatMap(outlineOf),
       move: (dx, dy) => all.forEach((m) => m.move(dx, dy)),
     };
   });
@@ -222,8 +238,9 @@ function withFollowers(doc, selection, items) {
       return x > area.minX && x < area.maxX && y > area.minY && y < area.maxY;
     });
     if (host) {
-      const [hostBox, hostCore, hostMove] = [host.box, host.core, host.move];
+      const [hostBox, hostCore, hostMove, hostOutline] = [host.box, host.core, host.move, host.outline];
       host.box = () => unionBox([hostBox(), box()]);
+      if (hostOutline) host.outline = () => [...hostOutline(), ...corners(box())];
       // (brackets are part of what it is lined up by: two complexes level by their brackets)
       if (kind === 'bracket' && hostCore) host.core = () => unionBox([hostCore(), box()]);
       host.move = (dx, dy) => {

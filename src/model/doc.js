@@ -656,7 +656,12 @@ export function renumbered(signature, newId) {
 
 // One head of a forked reaction arrow taken away (`k`: 0 its own, x2 y2, the first branch taking its place; then
 // its branches'), the rest of it staying; its last branch gone, a plain arrow again
+// (`k` { tail }: one tail of a merging arrow, deleteTail)
 export function deleteBranch(doc, arrowId, k) {
+  if (k !== null && typeof k === 'object') {
+    deleteTail(doc, arrowId, k.tail);
+    return;
+  }
   const arrow = doc.arrows.get(arrowId);
   if (!arrow?.branches?.length) return;
   if (k === 0) [arrow.x2, arrow.y2] = arrow.branches.shift();
@@ -666,8 +671,43 @@ export function deleteBranch(doc, arrowId, k) {
     delete arrow.fork;
   }
 }
-// What a press on `hit` takes away: one branch of a forked arrow (a hit on it: hit.branch, its stem -1), else null
-export const branchOfHit = (doc, hit) => (hit?.kind === 'arrow' && hit.branch >= 0 && doc.arrows.get(hit.id)?.branches?.length ? hit.branch : null);
+// A forked or merging reaction arrow made separate arrows, one for each tail and head (an X: one from each tail to each
+// head): the arrow itself the first (its own tail to its own head, what is on it with it), the others plain arrows of
+// its kind. Returns the ids of the new ones.
+export function splitArrow(doc, arrowId) {
+  const arrow = doc.arrows.get(arrowId);
+  if (!arrow?.branches?.length && !arrow?.tails?.length) return [];
+  const tails = [[arrow.x1, arrow.y1], ...(arrow.tails ?? [])];
+  const heads = [[arrow.x2, arrow.y2], ...(arrow.branches ?? [])];
+  for (const key of ['branches', 'fork', 'tails', 'join', 'bend']) delete arrow[key];
+  const made = [];
+  tails.forEach((tail, i) => heads.forEach((head, k) => {
+    if (i === 0 && k === 0) return;
+    made.push(addArrow(doc, tail[0], tail[1], head[0], head[1], arrow.kind, { color: arrow.color ?? null }).id);
+  }));
+  return made;
+}
+
+// One tail of a merging reaction arrow taken away (`k`: 0 its own, x1 y1, the next taking its place; then the
+// others'), the rest of it staying; its last other tail gone, one tail again
+export function deleteTail(doc, arrowId, k) {
+  const arrow = doc.arrows.get(arrowId);
+  if (!arrow?.tails?.length) return;
+  if (k === 0) [arrow.x1, arrow.y1] = arrow.tails.shift();
+  else arrow.tails.splice(k - 1, 1);
+  if (!arrow.tails.length) {
+    delete arrow.tails;
+    delete arrow.join;
+  }
+}
+// What a press on `hit` takes away: one branch of a forked arrow (a hit on it: hit.branch, its stem -1), or one tail
+// of a merging one ({ tail }: deleteBranch takes either), else null
+export const branchOfHit = (doc, hit) => {
+  if (hit?.kind !== 'arrow') return null;
+  const arrow = doc.arrows.get(hit.id);
+  if (hit.tail >= 0 && arrow?.tails?.length) return { tail: hit.tail };
+  return hit.branch >= 0 && arrow?.branches?.length ? hit.branch : null;
+};
 
 // Everything movable as points: calls fn(object, key) for each x/y pair.
 // Used to move, rotate and flip a set of objects.
@@ -681,6 +721,8 @@ export function forEachPoint(doc, ids, fn) {
       fn(item, ['x2', 'y2']);
       for (const head of item.branches ?? []) fn(head, [0, 1]); // (a forked arrow's other heads)
       if (Array.isArray(item.fork)) fn(item.fork, [0, 1]); // (and where it forks, set by hand)
+      for (const tail of item.tails ?? []) fn(tail, [0, 1]); // (a merging arrow's other tails)
+      if (Array.isArray(item.join)) fn(item.join, [0, 1]); // (and where they join, set by hand)
     }
   }
   for (const kind of ['pluses', 'texts', 'models']) for (const item of doc[kind]?.values() ?? []) if (wanted.has(item.id)) fn(item, ['x', 'y']);

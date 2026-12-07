@@ -10,15 +10,17 @@
 import { arcToOtherSide } from '../model/doc.js';
 import { fragments } from '../model/graph.js';
 import { arrowBend, arrowFrame } from '../render/scene.js';
-import { forkGeometry, headsOf, isFork } from '../render/fork.js';
+import { forkGeometry, headsOf, isJunction, tailsOf } from '../render/fork.js';
 import { t } from '../i18n/i18n.js';
 import { arrowNeeds } from './needs.js';
 import { groupChain } from '../editor/grouping.js';
-import { attachLabels, attachRiders, centre, height, itemsOf, labelsOnOneLine, unionBox, width } from './items.js';
+import { attachLabels, attachRiders, centre, height, itemsOf, labelsOnOneLine, outlineOf, unionBox, width } from './items.js';
+import { convexHull, distanceToHull, rayExit } from './hull.js';
 import { sidesOf } from './plusSides.js';
 
 const GAP = 0.65; // between a molecule (its labels and charges too) and the end of an arrow
 const ARROW = 2; // an arrow's length at least (as one clicked in)
+const EVEN_AT_MOST = 1.3; // a cycle's molecules evenly round its circle, unless that makes it this much larger than it need be
 const LANE = 0.85; // a shortcut's lane: at most this much of the cycle's radius from its middle (as near the ring as it can)
 
 // --- the graph ---
@@ -92,15 +94,29 @@ export function graphOf(doc, items, { bare = false } = {}) {
     node.box = () => boxOf(node);
     node.anchor = () => atomsMiddle(node.molecules);
     node.move = (dx, dy) => node.members.forEach((m) => m.move(dx, dy));
+    // its convex hull (hull.js), with its middle in it: worked out once, from its middle then (a node is only moved
+    // as a whole), and `reach`: how far from its middle the hull goes on in a way (a unit vector)
+    let own = null;
+    const relative = () => {
+      if (own) return own;
+      const [ax, ay] = node.anchor();
+      own = convexHull([...node.members.flatMap(outlineOf), [ax, ay]]).map(([x, y]) => [x - ax, y - ay]);
+      return own;
+    };
+    node.hull = () => {
+      const [ax, ay] = node.anchor();
+      return relative().map(([x, y]) => [x + ax, y + ay]);
+    };
+    node.reach = (way) => rayExit(relative(), [0, 0], way);
   }
   // an arrow's end: the molecule it points into (its head) or out of (its tail), of those near it: near, and in the
   // way its end points (along its arc, a bent one), so that two molecules close to its end aren't mistaken
+  // (how near: to its hull, as the layouts end arrows there)
   const joined = (point, way) => nodes.reduce((best, node) => {
-    const box = boxOf(node);
-    const [cx, cy] = centre(box);
+    const [cx, cy] = centre(boxOf(node));
     const [dx, dy] = [cx - point[0], cy - point[1]];
     const off = 1 - (dx * way[0] + dy * way[1]) / (Math.hypot(dx, dy) || 1);
-    const score = distance(point, box) + 1.5 * off;
+    const score = distanceToHull(node.hull(), point) + 1.5 * off;
     return !best || score < best.score ? { node, score } : best;
   }, null).node;
   const nextRowStart = ([x, y], from) => {
@@ -113,15 +129,17 @@ export function graphOf(doc, items, { bare = false } = {}) {
   const edges = [];
   for (const arrow of items.filter((item) => item.kind === 'arrow')) {
     const a = arrow.object;
-    // (a forked one: an edge from its tail to each of its heads, `branch` which (0 its own); out of the tail against
-    // its stem, into each head along its branch)
-    if (isFork(a)) {
+    // (a forked or merging one: an edge from each of its tails to each of its heads, `tail` and `branch` which (0 its
+    // own); out of each tail along its curve (one: against its stem), into each head along its branch (one: its stem))
+    if (isJunction(a)) {
       const g = forkGeometry(a);
-      const from = joined([a.x1, a.y1], [-g.d[0], -g.d[1]]);
-      headsOf(a).forEach((head, k) => {
-        const to = joined(head, g.branches[k].arrive);
-        if (from !== to) edges.push({ arrow, from: nodes.indexOf(from), to: nodes.indexOf(to), branch: k });
-      });
+      const out = g.tailWay ?? [-g.d[0], -g.d[1]];
+      const into = g.headWay ?? g.d;
+      const froms = tailsOf(a).map((tail, i) => joined(tail, g.tails[i]?.arrive ?? out));
+      const tos = headsOf(a).map((head, k) => joined(head, g.branches[k]?.arrive ?? into));
+      froms.forEach((from, i) => tos.forEach((to, k) => {
+        if (from !== to) edges.push({ arrow, from: nodes.indexOf(from), to: nodes.indexOf(to), branch: k, tail: i });
+      }));
       continue;
     }
     const bent = arrowBend(a);
@@ -134,8 +152,9 @@ export function graphOf(doc, items, { bare = false } = {}) {
     const behind = bent ? unit(bent.map(0.05, 0), [a.x1, a.y1]) : unit([a.x2, a.y2], [a.x1, a.y1]);
     let [from, to] = [joined([a.x1, a.y1], behind), joined([a.x2, a.y2], ahead)];
     // (an arrow pointing right at nothing, at the end of a row: Z rows, as read, the first molecule of the next row:
-    // of those under it, at the left edge, the nearest; not one hanging under the middle of its own row)
-    if (distance([a.x2, a.y2], boxOf(to)) > 2.5 && ahead[0] > 0.95) to = nextRowStart([a.x2, a.y2], from) ?? to;
+    // of those under it, at the left edge, the nearest; not one hanging under the middle of its own row. At nothing:
+    // far from every molecule, or the nearest the one it comes out of)
+    if ((to === from || distanceToHull(to.hull(), [a.x2, a.y2]) > 2.5) && ahead[0] > 0.95) to = nextRowStart([a.x2, a.y2], from) ?? to;
     if (from !== to) edges.push({ arrow, from: nodes.indexOf(from), to: nodes.indexOf(to) });
   }
   // (texts no arrow joins: not in a layout)
@@ -214,44 +233,52 @@ const placeNode = (node, [x, y]) => {
 // a molecule's room along a circle at `angle`: its box across the circle's way there, either side of its atoms' middle
 // (radians of the circle's radius), so that an arrow along the circle stops clear of it
 function roomOnCircle(node, angle, radius) {
-  const box = node.box();
   const [ax, ay] = node.anchor();
   const t = [-Math.sin(angle), Math.cos(angle)];
-  const corners = [[box.minX, box.minY], [box.maxX, box.minY], [box.minX, box.maxY], [box.maxX, box.maxY]];
-  const along = corners.map(([x, y]) => (x - ax) * t[0] + (y - ay) * t[1]);
+  // (its hull, not its box: the corners of a large, uneven molecule's box stand far out)
+  const along = node.hull().map(([x, y]) => (x - ax) * t[0] + (y - ay) * t[1]);
   return [Math.max(0, ...along.map((v) => v)), Math.max(0, ...along.map((v) => -v))].map((v) => (v + GAP) / radius);
 }
-// where a line from a node's middle towards `to` leaves its box, and a gap further
+// where a line from a node's middle towards `to` leaves its hull, and a gap further
 // (from the middle of its atoms, as the layout places it, not of its box: a name under one molecule and not the other
 // made the box's middle lower, and an arrow between two level molecules slanted)
 function edgeOf(node, to) {
-  const box = node.box();
   const [cx, cy] = node.anchor();
   const [dx, dy] = [to[0] - cx, to[1] - cy];
   const length = Math.hypot(dx, dy) || 1;
   const [ux, uy] = [dx / length, dy / length];
-  // (how far along that way the box goes on from there)
-  const out = (lo, hi, c, v) => (v > 1e-9 ? (hi - c) / v : v < -1e-9 ? (lo - c) / v : Infinity);
-  const reach = Math.max(0, Math.min(out(box.minX, box.maxX, cx, ux), out(box.minY, box.maxY, cy, uy)));
+  const reach = node.reach([ux, uy]);
   return [cx + ux * (reach + GAP), cy + uy * (reach + GAP)];
+}
+// where a circle (round `middle`, `radius`) leaves a node's hull, and a gap further, from the node at `angle` on it
+// the way `way` (1: as the angle grows, -1: back): that angle, or null if it doesn't within half the circle
+function arcExit(node, middle, radius, angle, way) {
+  const hull = node.hull();
+  const clear = (d) => distanceToHull(hull, [middle[0] + radius * Math.cos(angle + way * d), middle[1] + radius * Math.sin(angle + way * d)]) >= GAP;
+  const step = Math.min(0.02, 0.1 / Math.max(radius, 1e-6));
+  let hi = null;
+  for (let d = step; d < Math.PI; d += step) {
+    if (clear(d)) {
+      hi = d;
+      break;
+    }
+  }
+  if (hi === null) return null;
+  let lo = Math.max(0, hi - step);
+  for (let i = 0; i < 24; i++) {
+    const m = (lo + hi) / 2;
+    if (clear(m)) hi = m;
+    else lo = m;
+  }
+  return angle + way * hi;
 }
 // an arrow between two points (its riders moved with its middle), bent so that its middle passes `through` (or
 // straight), pointing from `p` to `q`
-function setArrow(arrow, p, q, through = null, branch = undefined) {
-  // (a forked arrow's edge: its tail and that head; it isn't bent, what is on it moved with its stem)
-  if (branch !== undefined && isFork(arrow.object)) {
-    const a = arrow.object;
-    const old = arrowFrame(a).mid;
-    delete a.fork; // (where it forks, set by hand: olomol's again, its ends moved)
-    [a.x1, a.y1] = p;
-    if (branch === 0) [a.x2, a.y2] = q;
-    else a.branches[branch - 1] = [...q];
-    const now = arrowFrame(a).mid;
-    arrow.riders?.forEach((rider) => rider.move(now[0] - old[0], now[1] - old[1]));
-    return;
-  }
+function setArrow(arrow, p, q, through = null) {
   const a = arrow.object;
-  const old = [(a.x1 + a.x2) / 2, (a.y1 + a.y2) / 2];
+  // (a forked or merging one: its own tail and head, its stem on the arc through `through`; what is on it moved with
+  // its stem; its other ends aimed later, aimJunction)
+  const old = isJunction(a) ? arrowFrame(a).mid : [(a.x1 + a.x2) / 2, (a.y1 + a.y2) / 2];
   Object.assign(a, { x1: p[0], y1: p[1], x2: q[0], y2: q[1] });
   delete a.lengthByHand;
   if (a.sides?.length) delete a.ownLength; // (as long as the layout makes it, as Align does: not back to as drawn)
@@ -263,7 +290,87 @@ function setArrow(arrow, p, q, through = null, branch = undefined) {
     const bend = Math.max(-0.5, Math.min(0.5, h / length));
     if (Math.abs(bend) > 0.01) a.bend = Math.round(bend * 1000) / 1000;
   }
-  const now = [(a.x1 + a.x2) / 2, (a.y1 + a.y2) / 2];
+  if (isJunction(a)) {
+    delete a.fork; // (where it forks or joins, set by hand: olomol's again, its ends moved)
+    delete a.join;
+  }
+  const now = isJunction(a) ? arrowFrame(a).mid : [(a.x1 + a.x2) / 2, (a.y1 + a.y2) / 2];
+  arrow.riders?.forEach((rider) => rider.move(now[0] - old[0], now[1] - old[1]));
+}
+
+// A forked or merging arrow made the edge `edge` of its own tail and head (edge.tail and edge.branch 0): that tail and
+// head swapped with its own, the indices of its graph's edges with them
+function ownEnds(graph, edge) {
+  const a = edge.arrow.object;
+  const [i, k] = [edge.tail ?? 0, edge.branch ?? 0];
+  if (i > 0) [[a.x1, a.y1], a.tails[i - 1]] = [a.tails[i - 1], [a.x1, a.y1]];
+  if (k > 0) [[a.x2, a.y2], a.branches[k - 1]] = [a.branches[k - 1], [a.x2, a.y2]];
+  for (const e of graph.edges.filter((x) => x.arrow === edge.arrow)) {
+    if (i > 0 && e.tail === i) e.tail = 0;
+    else if (i > 0 && e.tail === 0) e.tail = i;
+    if (k > 0 && e.branch === k) e.branch = 0;
+    else if (k > 0 && e.branch === 0) e.branch = k;
+  }
+}
+
+// A forked or merging arrow's ends aimed at its molecules (graph's edges of it) from their middles: each tail where
+// the line from its molecule towards the products' middle (one tail: the fork; several: where they join) leaves it,
+// each head where the line from the reactants' middle (one head: where they join; several: the fork) does. An end no
+// molecule of the graph holds stays. `onCircle`: its own tail and head as they are (on a cycle's circle, bent along
+// it), its other ends aimed at its fork and join on that arc. `keepHand`: where it forks and joins, set by hand, kept.
+function aimJunction(graph, arrow, { onCircle = false, keepHand = false } = {}) {
+  const a = arrow.object;
+  const { nodes } = graph;
+  const mine = graph.edges.filter((e) => e.arrow === arrow);
+  if (!mine.length) return;
+  const old = arrowFrame(a).mid;
+  const tails = tailsOf(a);
+  const heads = headsOf(a);
+  const tailNode = tails.map((_, i) => mine.find((e) => (e.tail ?? 0) === i)?.from);
+  const headNode = heads.map((_, k) => mine.find((e) => (e.branch ?? 0) === k)?.to);
+  const write = () => {
+    [a.x1, a.y1] = tails[0];
+    [a.x2, a.y2] = heads[0];
+    if (a.tails) a.tails = tails.slice(1).map((p) => [...p]);
+    if (a.branches) a.branches = heads.slice(1).map((p) => [...p]);
+  };
+  // (where the line from a molecule's middle to `to` leaves it; the molecule so near `to` that that is past it, or
+  // nearly: a short end, MIN_END from it, towards the molecule)
+  const MIN_END = 0.5;
+  const endAt = (node, to) => {
+    const end = edgeOf(node, to);
+    const [ax, ay] = node.anchor();
+    const far = Math.hypot(to[0] - ax, to[1] - ay);
+    if (Math.hypot(end[0] - ax, end[1] - ay) <= far - MIN_END || far < 1e-6) return end;
+    return [to[0] + ((ax - to[0]) / far) * MIN_END, to[1] + ((ay - to[1]) / far) * MIN_END];
+  };
+  const aimAt = (tailTo, headTo, first) => {
+    tails.forEach((_, i) => {
+      if (tailNode[i] !== undefined && !(first && onCircle && i === 0)) tails[i] = endAt(nodes[tailNode[i]], tailTo);
+    });
+    heads.forEach((_, k) => {
+      if (headNode[k] !== undefined && !(first && onCircle && k === 0)) heads[k] = endAt(nodes[headNode[k]], headTo);
+    });
+    write();
+  };
+  const middleOf = (list, node) => {
+    const points = list.map((p, i) => (node[i] !== undefined ? nodes[node[i]].anchor() : p));
+    return [points.reduce((s, p) => s + p[0], 0) / points.length, points.reduce((s, p) => s + p[1], 0) / points.length];
+  };
+  if (!keepHand) {
+    delete a.fork;
+    delete a.join;
+  }
+  if (!onCircle) {
+    delete a.bend;
+    // (first from the molecules' middles, then from where the Y they give forks and joins)
+    aimAt(middleOf(heads, headNode), middleOf(tails, tailNode), false);
+  }
+  for (let pass = 0; pass < 2; pass++) {
+    const g = forkGeometry(a);
+    aimAt(tails.length > 1 ? g.join : g.fork, heads.length > 1 ? g.fork : g.join, true);
+  }
+  const now = arrowFrame(a).mid;
   arrow.riders?.forEach((rider) => rider.move(now[0] - old[0], now[1] - old[1]));
 }
 // The circle through three points: { c (its middle), r }; three in a line: a very large one through them
@@ -392,18 +499,26 @@ export function arrangeCycle(ed, { clockwise = true } = {}) {
 // A cycle found (selectedCycle) laid out afresh, its arrows running clockwise or not, it the main one
 export function rearrangeCycle(ed, found, clockwise) {
   ed.checkpoint();
-  layoutGraph(ed.doc, ed.scene, found.graph, { clockwise, main: found.cycle });
+  layoutGraph(ed.doc, ed.scene, found.graph, { clockwise, main: found.cycle, radius: found.radius });
   ed.touched();
 }
 
 // `top`: the molecule (node index) that goes at the top (default: the one highest now); `turn`: the circle turned that
 // far further (radians, clockwise), `centre`: its middle there (default: under the top molecule, where that is now).
-export function layoutGraph(doc, scene, graph, { clockwise = true, top: given = null, turn = 0, centre: around = null, main = null, rows = null } = {}) {
+// (how long an arrow of the network must be: a forked arrow's stem holds what is on it and runs about half the way,
+// its products twice as far)
+const arrowLengthIn = (scene) => (edge) => Math.max(ARROW, arrowNeeds(edge.arrow, scene) / (isJunction(edge.arrow.object) ? 0.5 : 1));
+
+// `radius`: the main cycle's circle that large (drawing units), if it fits (the panel's Size; default: as cycleAngles
+// chooses)
+export function layoutGraph(doc, scene, graph, { clockwise = true, top: given = null, turn = 0, centre: around = null, main = null, rows = null, radius: size = null } = {}) {
   const { nodes, edges } = graph;
-  // (a forked arrow's stem holds what is on it and runs about half the way: its products twice as far)
-  const arrowLength = (edge) => Math.max(ARROW, arrowNeeds(edge.arrow, scene) / (isFork(edge.arrow.object) ? 0.5 : 1));
+  const arrowLength = arrowLengthIn(scene);
   const placed = new Set();
   const middles = new Map(); // a molecule on a circle -> that circle's middle
+  graph.onCircle = new Map(); // a forked or merging arrow whose stem runs along a circle -> that circle's middle
+  // (each arrow placed afresh: a graph laid out again, as Size does at each step of its slider, keeps none from before)
+  for (const e of edges) delete e.done;
   // (`main`: a cycle (its molecules) laid out as the main one, the others hung on it: the one the panel turns)
   let cycles = cyclesOf(graph);
   const same = (c) => main && c.length === main.length && c.every((k) => main.includes(k));
@@ -445,13 +560,13 @@ export function layoutGraph(doc, scene, graph, { clockwise = true, top: given = 
       }
     }
   }
-  if (cycle) ({ middle, radius } = placeCycle(doc, graph, cycle, placed, middles, arrowLength, { clockwise, top: given, turn: sideTurn, centre: sideCentre }));
+  if (cycle) ({ middle, radius } = placeCycle(doc, graph, cycle, placed, middles, arrowLength, { clockwise, top: given, turn: sideTurn, centre: sideCentre, radius: size }));
   // the rest: molecules going in or out (outside a cycle, in line with where they join), the other cycles hung on where
   // they join (outwards, round the molecule they share or the one an arrow comes to), or a network without a cycle:
   // by springs
   const hang = (other, top, out) => placeCycle(doc, graph, other, placed, middles, arrowLength, { clockwise, top, pinOut: out });
   // (`rows`: a network without a cycle in rows, { rows, z, maxWidth }: rowsTree; what it gives back, Z rows' breaks)
-  const breaks = springs(nodes, edges, placed, middles, arrowLength, others, hang, rows) ?? [];
+  const breaks = springs(nodes, edges, placed, middles, arrowLength, others, hang, rows, pinsOf(graph, placed)) ?? [];
   // (the molecules standing level, not round a circle, a row's: their names on one line, as Align puts them)
   const level = new Map();
   nodes.forEach((node, k) => {
@@ -461,36 +576,39 @@ export function layoutGraph(doc, scene, graph, { clockwise = true, top: given = 
   });
   for (const row of level.values()) if (row.length > 1) labelsOnOneLine(row.flatMap((node) => node.molecules));
   const free = edges.filter((e) => !e.done);
-  straighten(graph, free, breaks, arrowLength);
+  straighten(graph, free, breaks, arrowLength, graph.onCircle);
   for (const edge of free) {
     const near = middles.get(edge.from) ?? middles.get(edge.to);
     if (near) arcsOutward(doc, edge.arrow, near);
   }
   // (what was placed straight, and where Z rows break: placed again once the drawing has its names where they now go,
   // againStraight)
-  return { cycle, middle, radius, straight: new Set(free.map((e) => e.arrow.object)), breaks: new Set(breaks.map((e) => e.arrow.object)) };
+  return { cycle, middle, radius, straight: new Set(free.map((e) => e.arrow.object)), breaks: new Set(breaks.map((e) => e.arrow.object)), onCircle: graph.onCircle };
 }
 
 // The arrows `edges` of a graph straight from molecule to molecule (a forked one's tail towards its products' middle);
 // Z rows' `breaks` at their row's end, pointing on
-function straighten(graph, edges, breaks, arrowLength) {
+function straighten(graph, edges, breaks, arrowLength, onCircle = new Set()) {
   const { nodes } = graph;
-  const forkAim = (edge) => {
-    if (edge.branch === undefined) return null;
-    const ends = graph.edges.filter((e) => e.arrow === edge.arrow).map((e) => nodes[e.to].anchor());
-    return [ends.reduce((s, p) => s + p[0], 0) / ends.length, ends.reduce((s, p) => s + p[1], 0) / ends.length];
-  };
+  // (a forked or merging one once, all its ends: aimJunction; one on a circle, its other ends only)
+  const junctions = new Set();
   for (const edge of edges) {
+    if (isJunction(edge.arrow.object)) {
+      junctions.add(edge.arrow);
+      continue;
+    }
     if (breaks.includes(edge)) continue;
     const [u, v] = [nodes[edge.from], nodes[edge.to]];
-    setArrow(edge.arrow, edgeOf(u, forkAim(edge) ?? v.anchor()), edgeOf(v, u.anchor()), null, edge.branch);
+    setArrow(edge.arrow, edgeOf(u, v.anchor()), edgeOf(v, u.anchor()));
   }
   for (const edge of breaks) {
+    if (isJunction(edge.arrow.object)) continue;
     const u = nodes[edge.from];
     const [ax, ay] = u.anchor();
     const p = edgeOf(u, [ax + 1e3, ay]);
-    setArrow(edge.arrow, p, [p[0] + arrowLength(edge), p[1]], null, edge.branch);
+    setArrow(edge.arrow, p, [p[0] + arrowLength(edge), p[1]]);
   }
+  for (const arrow of junctions) aimJunction(graph, arrow, { onCircle: onCircle.has(arrow.object) });
 }
 
 // After a layout (its result: layoutGraph's) and the drawing made again: the arrows it placed straight placed again,
@@ -499,9 +617,9 @@ function againStraight(ed, ids, result) {
   if (!result?.straight?.size) return;
   const graph = graphOf(ed.doc, itemsOf(ed.doc, ed.scene, ids));
   if (!graph) return;
-  const arrowLength = (edge) => Math.max(ARROW, arrowNeeds(edge.arrow, ed.scene) / (isFork(edge.arrow.object) ? 0.5 : 1));
+  const arrowLength = arrowLengthIn(ed.scene);
   const mine = graph.edges.filter((e) => result.straight.has(e.arrow.object));
-  straighten(graph, mine, mine.filter((e) => result.breaks.has(e.arrow.object)), arrowLength);
+  straighten(graph, mine, mine.filter((e) => result.breaks.has(e.arrow.object)), arrowLength, result.onCircle);
   ed.touched();
 }
 
@@ -535,8 +653,9 @@ export function networkBranches(ed, ids) {
 
 // Where a cycle's molecules go round its circle: { angles (radians, y down, of each of `cycle`, which is put in order:
 // its arrows' way, the top molecule first), radius, along (i → the edge from the i-th on), way (1: clockwise) }.
-// `top`: the molecule at the top (default: the one highest now), `turn`: the circle turned that far (radians, clockwise).
-function cycleAngles(graph, cycle, arrowLength, { clockwise = true, top: given = null, turn = 0 } = {}) {
+// `top`: the molecule at the top (default: the one highest now), `turn`: the circle turned that far (radians, clockwise),
+// `radius`: the circle that large if that fits (else as small as fits). Also `least`: the smallest radius that fits.
+function cycleAngles(graph, cycle, arrowLength, { clockwise = true, top: given = null, turn = 0, radius: wanted = null } = {}) {
   const { nodes, edges } = graph;
   // the cycle's way: as most of its arrows point, clockwise (or anticlockwise) on the page
   const along = (i) => edges.find((e) => (e.from === cycle[i] && e.to === cycle[(i + 1) % cycle.length]) || (e.to === cycle[i] && e.from === cycle[(i + 1) % cycle.length]));
@@ -549,13 +668,18 @@ function cycleAngles(graph, cycle, arrowLength, { clockwise = true, top: given =
   const arrows = cycle.map((_, i) => arrowLength(along(i)));
   // each molecule's room either side of it along the circle (as it lies there: a wide one at the top takes more),
   // the arrows between: the circle as long as all of it; worked out again with the angles found (twice is enough)
-  let angles = cycle.map((_, i) => -Math.PI / 2 + turn + (way * 2 * Math.PI * i) / cycle.length);
-  let radius = 0;
-  for (let pass = 0; pass < 3; pass++) {
+  const even = cycle.map((_, i) => -Math.PI / 2 + turn + (way * 2 * Math.PI * i) / cycle.length);
+  // (the room from each molecule to the next round the circle: its own, the arrow's, the next one's, at these angles)
+  const stepsAt = (angles) => {
     const rooms = cycle.map((k, i) => roomOnCircle(nodes[k], angles[i], 1)); // (in drawing units: radius 1)
     const after = (i) => (way > 0 ? rooms[i][0] : rooms[i][1]);
     const before = (i) => (way > 0 ? rooms[i][1] : rooms[i][0]);
-    const steps = cycle.map((_, i) => after(i) + arrows[i] + before((i + 1) % cycle.length));
+    return cycle.map((_, i) => after(i) + arrows[i] + before((i + 1) % cycle.length));
+  };
+  let angles = even;
+  let radius = 0;
+  for (let pass = 0; pass < 3; pass++) {
+    const steps = stepsAt(angles);
     const perimeter = steps.reduce((s, v) => s + v, 0);
     radius = Math.max(perimeter / (2 * Math.PI), 2);
     let run = 0;
@@ -565,21 +689,42 @@ function cycleAngles(graph, cycle, arrowLength, { clockwise = true, top: given =
       return angle;
     });
   }
-  return { angles, radius, along, way };
+  // the molecules evenly round (a cycle of four a square, at 12, 3, 6 and 9 o'clock, as cycles are drawn), the circle as
+  // large as its tightest step needs; as tight as above only if that would make it much larger (one molecule far wider
+  // than the others: the rest far apart round a large circle)
+  const least = radius;
+  const tightest = Math.max(...stepsAt(even));
+  const evenRadius = Math.max((tightest * cycle.length) / (2 * Math.PI), 2);
+  // (a size asked for: evenly round once the circle is large enough for that; till then as tight as above, the room to
+  // spare shared out evenly between the steps)
+  if (wanted !== null && wanted > least + 1e-9) {
+    if (wanted >= evenRadius - 1e-9) return { angles: even, radius: wanted, along, way, least };
+    const steps = stepsAt(angles);
+    const spare = (2 * Math.PI * wanted - steps.reduce((s, v) => s + v, 0)) / cycle.length;
+    let run = 0;
+    const spread = cycle.map((_, i) => {
+      const angle = -Math.PI / 2 + turn + (way * run) / wanted;
+      run += steps[i] + spare;
+      return angle;
+    });
+    return { angles: spread, radius: wanted, along, way, least };
+  }
+  if (wanted === null && evenRadius <= EVEN_AT_MOST * radius) return { angles: even, radius: evenRadius, along, way, least };
+  return { angles, radius, along, way, least };
 }
 
 // One cycle round a circle (molecules, its arrows bent along it, shortcuts as lanes inside): { middle, radius }. The
 // molecule `top` at the top (default: the one highest now), the circle turned `turn` further (radians, clockwise),
 // round `centre` (default: under the top molecule, where that is now); or, `pinOut` (a unit vector), the molecule `top`
 // where it is and the circle beyond it that way (a cycle hung on another). `placed`, `middles`: filled in.
-function placeCycle(doc, graph, cycle, placed, middles, arrowLength, { clockwise = true, top: given = null, turn: turned = 0, centre: around = null, pinOut = null }) {
+function placeCycle(doc, graph, cycle, placed, middles, arrowLength, { clockwise = true, top: given = null, turn: turned = 0, centre: around = null, pinOut = null, radius: wantedRadius = null }) {
   const { nodes, edges } = graph;
   let middle = null;
   let radius = 0;
   // (pinned: its top molecule on the circle on the side away from pinOut)
   const turn = pinOut ? Math.atan2(-pinOut[1], -pinOut[0]) + Math.PI / 2 : turned;
   {
-    const found = cycleAngles(graph, cycle, arrowLength, { clockwise, top: given, turn });
+    const found = cycleAngles(graph, cycle, arrowLength, { clockwise, top: given, turn, radius: wantedRadius });
     const { angles, along, way } = found;
     radius = found.radius;
     // (the molecule at the top where it is, the circle under it: arranged again, nothing drifts)
@@ -596,12 +741,21 @@ function placeCycle(doc, graph, cycle, placed, middles, arrowLength, { clockwise
       const edge = along(i);
       const next = (i + 1) % cycle.length;
       // (from where it clears this molecule to where it clears the next, each as it lies on the circle)
-      const leave = roomOnCircle(nodes[k], angles[i], radius)[way > 0 ? 0 : 1];
-      const reach = roomOnCircle(nodes[cycle[next]], angles[next], radius)[way > 0 ? 1 : 0];
-      const [a0, a1] = [angles[i] + way * leave, angles[next] + (next === 0 ? way * 2 * Math.PI : 0) - way * reach];
+      // (where the circle leaves each one's hull; as its room along the circle if it doesn't)
+      const nextAngle = angles[next] + (next === 0 ? way * 2 * Math.PI : 0);
+      const a0 = arcExit(nodes[k], middle, radius, angles[i], way) ?? angles[i] + way * roomOnCircle(nodes[k], angles[i], radius)[way > 0 ? 0 : 1];
+      const a1 = arcExit(nodes[cycle[next]], middle, radius, nextAngle, -way) ?? nextAngle - way * roomOnCircle(nodes[cycle[next]], angles[next], radius)[way > 0 ? 1 : 0];
       const [p, q, mid] = [on(a0), on(a1), on((a0 + a1) / 2)];
-      if (edge.from === k) setArrow(edge.arrow, p, q, edge.branch === undefined ? mid : null, edge.branch);
-      else setArrow(edge.arrow, q, p, edge.branch === undefined ? mid : null, edge.branch);
+      // (a forked or merging one: its stem along the circle, by the tail and head on it, made its own; its other ends
+      // leaving the circle, aimed when their molecules are placed: aimJunction)
+      if (isJunction(edge.arrow.object)) {
+        edge.done = true;
+        if (graph.onCircle.has(edge.arrow.object)) return;
+        ownEnds(graph, edge);
+        graph.onCircle.set(edge.arrow.object, middle);
+      }
+      if (edge.from === k) setArrow(edge.arrow, p, q, mid);
+      else setArrow(edge.arrow, q, p, mid);
       edge.done = true;
       arcsOutward(doc, edge.arrow, middle);
     });
@@ -700,11 +854,8 @@ function placeCycle(doc, graph, cycle, placed, middles, arrowLength, { clockwise
       });
       // (where the arc leaves a molecule's box, and a gap further: from its angle on, the way given)
       const exit = (k, angle, way) => {
-        const box = nodes[k].box();
-        const outside = (d) => {
-          const [x, y] = point(angle + way * d);
-          return x < box.minX - GAP || x > box.maxX + GAP || y < box.minY - GAP || y > box.maxY + GAP;
-        };
+        const hull = nodes[k].hull();
+        const outside = (d) => distanceToHull(hull, point(angle + way * d)) >= GAP;
         let [lo, hi] = [0, Math.PI];
         for (let d = 0.01; d < Math.PI; d += 0.01) if (outside(d)) { hi = d; lo = d - 0.01; break; }
         for (let i = 0; i < 20; i++) { const m = (lo + hi) / 2; if (outside(m)) hi = m; else lo = m; }
@@ -717,8 +868,8 @@ function placeCycle(doc, graph, cycle, placed, middles, arrowLength, { clockwise
         const [a0, a1] = [exit(u, laneAngle(j), dir), exit(v, laneAngle(j + 1), -dir)];
         const [p, q] = [point(a0), point(a1)];
         const bend = bendThrough(p, q, point((a0 + a1) / 2 + (ahead(a0, a1, dir) > Math.PI ? Math.PI : 0)));
-        if (edge.branch !== undefined) setArrow(edge.arrow, edge.from === u ? p : q, edge.from === u ? q : p, null, edge.branch);
-        else if (edge.from === u) setArrowBent(edge.arrow, p, q, bend);
+        if (isJunction(edge.arrow.object)) continue; // (aimed with its other ends: aimJunction)
+        if (edge.from === u) setArrowBent(edge.arrow, p, q, bend);
         else setArrowBent(edge.arrow, q, p, -bend);
         edge.done = true;
         arcsOutward(doc, edge.arrow, middle);
@@ -728,10 +879,29 @@ function placeCycle(doc, graph, cycle, placed, middles, arrowLength, { clockwise
   return { middle, radius };
 }
 
+// What a forked or merging arrow along a circle (graph.onCircle) brings in or takes out of it: its other heads'
+// molecules out from where it forks, its other tails' from where they join, not yet placed: Map edge -> { at (that
+// point), out (the way out from the circle's middle there), free (the molecule to place) }
+function pinsOf(graph, placed) {
+  const pins = new Map();
+  for (const e of graph.edges) {
+    const middle = graph.onCircle?.get(e.arrow.object);
+    if (!middle || e.done) continue;
+    const g = forkGeometry(e.arrow.object);
+    const [at, free] = (e.branch ?? 0) > 0 && placed.has(e.from) ? [g.fork, e.to] : (e.tail ?? 0) > 0 && placed.has(e.to) ? [g.join, e.from] : [null, null];
+    if (!at || placed.has(free)) continue;
+    const away = [at[0] - middle[0], at[1] - middle[1]];
+    const l = Math.hypot(...away) || 1;
+    pins.set(e, { at, out: [away[0] / l, away[1] / l], free });
+  }
+  return pins;
+}
+
 // The molecules not yet placed: first put by those they join (outwards from the cycle's middle, or beside them),
 // then shaken into place: each arrow a spring as long as it should be, every two molecules pushing apart when too
 // near; the placed ones (a cycle) held still. Only moved.
-function springs(nodes, edges, placed, middles, arrowLength, others = [], hang = null, rows = null) {
+// (`pins`: pinsOf's: those molecules first out from that point, and held that far out from it)
+function springs(nodes, edges, placed, middles, arrowLength, others = [], hang = null, rows = null, pins = new Map()) {
   const free = nodes.map((_, k) => !placed.has(k));
   if (!free.some(Boolean)) return;
   const at = nodes.map((node) => node.anchor());
@@ -755,12 +925,35 @@ function springs(nodes, edges, placed, middles, arrowLength, others = [], hang =
     }
   };
   const sizes = nodes.map((node) => size(node.box()));
-  const want = (e) => sizes[e.from] / 2 + sizes[e.to] / 2 + arrowLength(e) + 2 * GAP;
+  // (how far apart two molecules an arrow joins should stand: their room and the arrow's length; `way` (from the
+  // arrow's tail's molecule to its head's, a unit vector) given, their hulls' reach that way, else their sizes)
+  const want = (e, way = null) => (way ? nodes[e.from].reach(way) + nodes[e.to].reach([-way[0], -way[1]]) : sizes[e.from] / 2 + sizes[e.to] / 2)
+    + arrowLength(e) + 2 * GAP;
+  // (a branch off a circle: from its fork outwards, as long as an arrow, several from one fork fanned out)
+  const pinWant = (e, pin) => nodes[pin.free].reach([-pin.out[0], -pin.out[1]]) + 0.75 * ARROW + 2 * GAP;
   // first places: breadth first from what is placed, outwards (fanned out when several hang on one)
   if (placed.size) {
     const queue = [...placed];
     const done = new Set(placed);
     done.queue = queue;
+    const byPoint = new Map();
+    for (const [e, pin] of pins) {
+      const key = pin.at.map((v) => v.toFixed(3)).join();
+      byPoint.set(key, [...(byPoint.get(key) ?? []), [e, pin]]);
+    }
+    for (const group of byPoint.values()) {
+      group.forEach(([e, pin], i) => {
+        if (done.has(pin.free)) return;
+        const angle = Math.atan2(pin.out[1], pin.out[0]) + (i - (group.length - 1) / 2) * 0.7;
+        const way = [Math.cos(angle), Math.sin(angle)];
+        const far = pinWant(e, pin);
+        at[pin.free] = [pin.at[0] + far * way[0], pin.at[1] + far * way[1]];
+        done.add(pin.free);
+        queue.push(pin.free);
+        const k = placed.has(e.from) ? e.from : e.to;
+        if (from.has(k)) from.set(pin.free, from.get(k));
+      });
+    }
     while (queue.length) {
       const k = queue.shift();
       const centre = from.get(k);
@@ -788,7 +981,9 @@ function springs(nodes, edges, placed, middles, arrowLength, others = [], hang =
           .reduce((best, a) => (best === null || Math.cos(a - fanned) > Math.cos(best - fanned) ? a : best), null);
         if (!toCycle && axis !== null) taken.add(axis);
         const angle = toCycle ? level : axis ?? fanned;
-        at[j] = [at[k][0] + want(e) * Math.cos(angle), at[k][1] + want(e) * Math.sin(angle)];
+        const out = [Math.cos(angle), Math.sin(angle)];
+        const far = want(e, e.from === k ? out : [-out[0], -out[1]]);
+        at[j] = [at[k][0] + far * out[0], at[k][1] + far * out[1]];
         done.add(j);
         queue.push(j);
         if (!from.has(j) && centre) from.set(j, centre);
@@ -809,8 +1004,7 @@ function springs(nodes, edges, placed, middles, arrowLength, others = [], hang =
   // (none placed, no cycle: a tree, laid out as one, left to right; springs from molecules in a line would only push
   // along it)
   if (!placed.size) {
-    const breaks = rows ? rowsTree(nodes, edges, at, sizes, want, rows) : null;
-    if (!breaks) tree(nodes, edges, at, sizes, want);
+    const breaks = withStackedReactants(nodes, edges, at, sizes, want, (...args) => (rows ? rowsTree(...args, rows) : null) ?? (tree(...args), null));
     nodes.forEach((node, k) => placeNode(node, at[k]));
     return breaks ?? [];
   }
@@ -818,9 +1012,19 @@ function springs(nodes, edges, placed, middles, arrowLength, others = [], hang =
   for (let round = 0; round < 300; round++) {
     const force = at.map(() => [0, 0]);
     for (const e of edges) {
+      // (one off a circle's fork: its molecule held as far out from the fork as it should be)
+      const pin = pins.get(e);
+      if (pin) {
+        const v = [at[pin.free][0] - pin.at[0], at[pin.free][1] - pin.at[1]];
+        const d = Math.hypot(...v) || 1e-6;
+        const pull = (d - pinWant(e, pin)) * 0.2;
+        force[pin.free][0] -= (v[0] / d) * pull;
+        force[pin.free][1] -= (v[1] / d) * pull;
+        continue;
+      }
       const [p, q] = [at[e.from], at[e.to]];
       const d = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1e-6;
-      const pull = (d - want(e)) * 0.1;
+      const pull = (d - want(e, [(q[0] - p[0]) / d, (q[1] - p[1]) / d])) * 0.1;
       const f = [((q[0] - p[0]) / d) * pull, ((q[1] - p[1]) / d) * pull];
       force[e.from][0] += f[0];
       force[e.from][1] += f[1];
@@ -842,7 +1046,7 @@ function springs(nodes, edges, placed, middles, arrowLength, others = [], hang =
     }
     // (an arrow outside the cycles: drawn towards across or up and down, whichever it is nearer, its ends levelled)
     for (const e of edges) {
-      if (still[e.from] && still[e.to]) continue;
+      if ((still[e.from] && still[e.to]) || pins.has(e)) continue;
       const [p, q] = [at[e.from], at[e.to]];
       const across = Math.abs(q[0] - p[0]) >= Math.abs(q[1] - p[1]);
       const off = across ? q[1] - p[1] : q[0] - p[0];
@@ -860,6 +1064,53 @@ function springs(nodes, edges, placed, middles, arrowLength, others = [], hang =
   nodes.forEach((node, k) => {
     if (!still[k] || !placed.size) placeNode(node, at[k]);
   });
+}
+
+// A merging arrow's reactants (the molecules its tails come from) under each other in one column, as a fork's products
+// are: `layout` (tree, rowsTree: (nodes, edges, at, sizes, want)) given the network with each such column one molecule
+// as wide as the widest of it and as high as all of them under each other, they then stacked where it put it, in the
+// order they stood top to bottom. Returns what `layout` gives back (Z rows' breaks: edges of the network's own).
+const STACK_GAP = 1;
+function withStackedReactants(nodes, edges, at, sizes, want, layout) {
+  const n = nodes.length;
+  const up = [...Array(n).keys()];
+  const find = (k) => (up[k] === k ? k : (up[k] = find(up[k])));
+  for (const arrow of new Set(edges.map((e) => e.arrow))) {
+    if (!arrow.object.tails?.length) continue;
+    const froms = [...new Set(edges.filter((e) => e.arrow === arrow).map((e) => e.from))];
+    for (const k of froms.slice(1)) up[find(k)] = find(froms[0]);
+  }
+  const groups = new Map();
+  for (let k = 0; k < n; k++) groups.set(find(k), [...(groups.get(find(k)) ?? []), k]);
+  if ([...groups.values()].every((g) => g.length === 1)) return layout(nodes, edges, at, sizes, want);
+  const list = [...groups.values()].map((g) => g.sort((p, q) => at[p][1] - at[q][1]));
+  const index = new Array(n);
+  list.forEach((g, i) => g.forEach((k) => { index[k] = i; }));
+  const high = (k) => height(nodes[k].box());
+  const column = (g) => ({
+    box: () => ({ minX: 0, maxX: Math.max(...g.map((k) => width(nodes[k].box()))), minY: 0, maxY: g.reduce((s, k) => s + high(k), 0) + STACK_GAP * (g.length - 1) }),
+  });
+  const proxies = list.map((g) => (g.length === 1 ? nodes[g[0]] : column(g)));
+  const proxyAt = list.map((g) => [g.reduce((s, k) => s + at[k][0], 0) / g.length, g.reduce((s, k) => s + at[k][1], 0) / g.length]);
+  const proxySizes = list.map((g) => Math.max(...g.map((k) => sizes[k])));
+  const seen = new Set();
+  const proxyEdges = [];
+  for (const e of edges) {
+    const [from, to] = [index[e.from], index[e.to]];
+    if (from === to || seen.has(`${from}>${to}`)) continue;
+    seen.add(`${from}>${to}`);
+    proxyEdges.push({ ...e, from, to, original: e });
+  }
+  const result = layout(proxies, proxyEdges, proxyAt, proxySizes, (e, way) => want(e.original, way));
+  list.forEach((g, i) => {
+    const [x, y] = proxyAt[i];
+    let top = y - proxies[i].box().maxY / 2;
+    for (const k of g) {
+      at[k] = g.length === 1 ? [x, y] : [x, top + high(k) / 2];
+      top += high(k) + STACK_GAP;
+    }
+  });
+  return result && result.map((e) => e.original);
 }
 
 // A network without a cycle (a tree: a fork into products, a chain) left to right: each step a column further than the
@@ -1136,12 +1387,15 @@ export function turnCycle(ed, found, angle) {
   // (each arrow once: a forked one is an edge for each head; its other heads turned round too)
   for (const arrow of new Set(graph.edges.map((e) => e.arrow))) {
     const a = arrow.object;
+    const old = isJunction(a) ? arrowFrame(a).mid : [(a.x1 + a.x2) / 2, (a.y1 + a.y2) / 2];
     if (a.branches) a.branches = a.branches.map(turn);
+    if (a.tails) a.tails = a.tails.map(turn);
     if (a.fork) a.fork = turn(a.fork);
+    if (a.join) a.join = turn(a.join);
     const [p, q] = [turn([a.x1, a.y1]), turn([a.x2, a.y2])];
-    const old = [(a.x1 + a.x2) / 2, (a.y1 + a.y2) / 2];
     Object.assign(a, { x1: p[0], y1: p[1], x2: q[0], y2: q[1] });
-    arrow.riders?.forEach((rider) => rider.move((p[0] + q[0]) / 2 - old[0], (p[1] + q[1]) / 2 - old[1]));
+    const now = isJunction(a) ? arrowFrame(a).mid : [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+    arrow.riders?.forEach((rider) => rider.move(now[0] - old[0], now[1] - old[1]));
   }
 }
 
@@ -1175,7 +1429,7 @@ export function stepLayout(doc, scene, found, clockwise = true) {
   const { order, clockwise: runs, topAt } = howItLies(found);
   // (a clockwise step on a cycle running clockwise: the one before the top comes to it)
   const top = order[(topAt + (clockwise === runs ? order.length - 1 : 1)) % order.length];
-  return layoutGraph(doc, scene, found.graph, { clockwise: runs, top, centre: found.middle, main: found.cycle });
+  return layoutGraph(doc, scene, found.graph, { clockwise: runs, top, centre: found.middle, main: found.cycle, radius: found.radius });
 }
 
 // After the cycle was turned by hand (the slider let go): laid out again where it now lies, its arrows clear of the
@@ -1183,7 +1437,22 @@ export function stepLayout(doc, scene, found, clockwise = true) {
 export function settleCycle(ed, found = selectedCycle(ed)) {
   if (!found) return;
   const { order, clockwise, topAt, turn } = howItLies(found);
-  layoutGraph(ed.doc, ed.scene, found.graph, { clockwise, top: order[topAt], turn, centre: found.middle, main: found.cycle });
+  layoutGraph(ed.doc, ed.scene, found.graph, { clockwise, top: order[topAt], turn, centre: found.middle, main: found.cycle, radius: found.radius });
+  ed.touched();
+}
+
+// The cycle's circle: { now, least } (drawing units), how large it is and the smallest it can be as it lies (the
+// panel's Size)
+export function cycleSize(scene, found) {
+  const { order, clockwise, topAt, turn } = howItLies(found);
+  const { least } = cycleAngles(found.graph, [...order], arrowLengthIn(scene), { clockwise, top: order[topAt], turn });
+  return { now: found.radius, least };
+}
+// The cycle's circle made `radius` large (as small as fits, if less), round its middle, as it lies (Size: one undo step
+// as the slider is dragged, ed.checkpoint() first)
+export function resizeCycle(ed, found, radius) {
+  const { order, clockwise, topAt, turn } = howItLies(found);
+  layoutGraph(ed.doc, ed.scene, found.graph, { clockwise, top: order[topAt], turn, centre: found.middle, main: found.cycle, radius });
   ed.touched();
 }
 
@@ -1217,12 +1486,12 @@ export const nodeKey = (node) => node.molecules[0]?.atomIds?.[0] ?? node.item.ob
 export function handGraph(ed, ids, links = null) {
   const graph = ids?.size ? graphOf(ed.doc, itemsOf(ed.doc, ed.scene, ids), { bare: true }) : null;
   if (!graph) return null;
-  const keyed = links ?? graph.edges.map((e) => ({ arrow: e.arrow.object.id, branch: e.branch, from: nodeKey(graph.nodes[e.from]), to: nodeKey(graph.nodes[e.to]) }));
+  const keyed = links ?? graph.edges.map((e) => ({ arrow: e.arrow.object.id, branch: e.branch, tail: e.tail, from: nodeKey(graph.nodes[e.from]), to: nodeKey(graph.nodes[e.to]) }));
   if (links) {
     const index = new Map(graph.nodes.map((node, k) => [nodeKey(node), k]));
     const arrowItems = new Map(graph.arrows.map((item) => [item.object.id, item]));
     graph.edges = links.filter((l) => index.has(l.from) && index.has(l.to) && arrowItems.has(l.arrow))
-      .map((l) => ({ arrow: arrowItems.get(l.arrow), from: index.get(l.from), to: index.get(l.to), branch: l.branch }));
+      .map((l) => ({ arrow: arrowItems.get(l.arrow), from: index.get(l.from), to: index.get(l.to), branch: l.branch, tail: l.tail }));
   }
   const nodeAt = ([x, y]) => graph.nodes.findIndex((node) => {
     const box = node.box();
@@ -1247,8 +1516,11 @@ export function handStart(graph, ks) {
     if (!moving.has(e.from) && !moving.has(e.to)) continue;
     const a = e.arrow.object;
     if (arrows.has(a)) continue;
-    const ends = [edgeOf(graph.nodes[e.from], anchors[e.to]), edgeOf(graph.nodes[e.to], anchors[e.from])];
-    arrows.set(a, { x1: a.x1, y1: a.y1, x2: a.x2, y2: a.y2, bend: a.bend, branches: a.branches?.map((p) => [...p]), fork: a.fork && [...a.fork], ends });
+    // (a forked or merging one by its own tail and head, the path a bent one runs along)
+    const path = isJunction(a) ? graph.edges.find((x) => x.arrow === e.arrow && (x.tail ?? 0) === 0 && (x.branch ?? 0) === 0) ?? e : e;
+    const ends = [edgeOf(graph.nodes[path.from], anchors[path.to]), edgeOf(graph.nodes[path.to], anchors[path.from])];
+    arrows.set(a, { x1: a.x1, y1: a.y1, x2: a.x2, y2: a.y2, bend: a.bend, branches: a.branches?.map((p) => [...p]), fork: a.fork && [...a.fork],
+      tails: a.tails?.map((p) => [...p]), join: a.join && [...a.join], ends });
   }
   return { anchors, arrows };
 }
@@ -1299,21 +1571,54 @@ export function moveHandNodes(graph, ks, k, to, scale, start = handStart(graph, 
     if (drawn.bend === undefined) delete a.bend;
     else a.bend = drawn.bend;
     if (drawn.branches) a.branches = drawn.branches.map((p) => [...p]);
-    if (drawn.fork) a.fork = [...drawn.fork];
+    if (drawn.tails) a.tails = drawn.tails.map((p) => [...p]);
+    for (const key of ['fork', 'join']) {
+      if (drawn[key]) a[key] = [...drawn[key]];
+      else delete a[key];
+    }
     const own = edges.filter((e) => e.arrow.object === a);
     if (!own.length) continue;
-    if (own.length > 1 || a.branches?.length) {
-      // (forked: its tail with its molecule, each head with its own; where it forks, set by hand, with its tail)
-      const tail = own[0].from;
-      [a.x1, a.y1] = shift([a.x1, a.y1], delta(tail));
-      if (a.fork) a.fork = shift(a.fork, delta(tail));
-      for (const e of own) {
-        if (e.branch === undefined || e.branch === 0) [a.x2, a.y2] = shift([a.x2, a.y2], delta(e.to));
-        else a.branches[e.branch - 1] = shift(a.branches[e.branch - 1], delta(e.to));
+    // (a bent forked or merging one, in a cycle: its own tail and head as a bent arrow's, below, its other ends aimed off
+    // its arc after)
+    const path = isJunction(a) && a.bend ? own.find((e) => (e.tail ?? 0) === 0 && (e.branch ?? 0) === 0) : null;
+    if (isJunction(a)) {
+      // (forked or merging: all its molecules moved together, it with them as it is; else aimed afresh from its
+      // molecules' middles, straight (aimJunction); where it forks or joins, set by hand, turned and stretched as the
+      // line from its reactants' middle to its products' is)
+      const ends = new Set(own.flatMap((e) => [e.from, e.to]));
+      if ([...ends].every((j) => moving.has(j))) {
+        const move = (p) => shift(p, [dx, dy]);
+        [[a.x1, a.y1], [a.x2, a.y2]] = [move([a.x1, a.y1]), move([a.x2, a.y2])];
+        for (const key of ['branches', 'tails']) if (a[key]) a[key] = a[key].map(move);
+        for (const key of ['fork', 'join']) if (a[key]) a[key] = move(a[key]);
+        continue;
       }
-      continue;
+      const middleAt = (list, which) => {
+        const ks = [...new Set(own.map((e) => e[which]))];
+        return [ks.reduce((s, j) => s + list[j][0], 0) / ks.length, ks.reduce((s, j) => s + list[j][1], 0) / ks.length];
+      };
+      const [T0, H0, T1, H1] = [middleAt(start.anchors, 'from'), middleAt(start.anchors, 'to'), middleAt(now, 'from'), middleAt(now, 'to')];
+      const [v0, v1] = [[H0[0] - T0[0], H0[1] - T0[1]], [H1[0] - T1[0], H1[1] - T1[1]]];
+      const l0 = Math.hypot(...v0);
+      const similar = (p) => {
+        if (l0 < 1e-6) return shift(p, [T1[0] - T0[0], T1[1] - T0[1]]);
+        // (as a complex number: (p - T0) · v1 / v0, from T1)
+        const r = [p[0] - T0[0], p[1] - T0[1]];
+        const q = [(v1[0] * v0[0] + v1[1] * v0[1]) / (l0 * l0), (v1[1] * v0[0] - v1[0] * v0[1]) / (l0 * l0)];
+        return [T1[0] + r[0] * q[0] - r[1] * q[1], T1[1] + r[0] * q[1] + r[1] * q[0]];
+      };
+      // (only what it brings in or takes out moved: its path as it was, those ends aimed again off it)
+      if (path && !moving.has(path.from) && !moving.has(path.to)) {
+        aimJunction(graph, path.arrow, { onCircle: true, keepHand: true });
+        continue;
+      }
+      if (!path) {
+        for (const key of ['fork', 'join']) if (a[key]) a[key] = similar(a[key]);
+        aimJunction(graph, own[0].arrow, { keepHand: true });
+        continue;
+      }
     }
-    const e = own[0];
+    const e = path ?? own[0];
     const [A, B, A2, B2] = [start.anchors[e.from], start.anchors[e.to], now[e.from], now[e.to]];
     const length = Math.hypot(B[0] - A[0], B[1] - A[1]);
     const length2 = Math.hypot(B2[0] - A2[0], B2[1] - A2[1]);
@@ -1382,6 +1687,7 @@ export function moveHandNodes(graph, ks, k, to, scale, start = handStart(graph, 
       Object.assign(a, { x1: p[0], y1: p[1], x2: q[0], y2: q[1] });
       delete a.bend;
     }
+    if (path) aimJunction(graph, path.arrow, { onCircle: true, keepHand: true });
   }
   return guides;
 }

@@ -3,7 +3,8 @@
 // and in debug mode how labels, electrons and arrows were placed.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { arrowHandles, editText, groupBoxes, groupUnder, putTypedText, selectedGroup, selectMolecule, TOOLS, rotationHandle, selectionBox } from '../editor/tools.js';
-import { buildScene, DEFAULT_SETTINGS } from '../render/scene.js';
+import { arrowFrame, buildScene, DEFAULT_SETTINGS } from '../render/scene.js';
+import { isJunction } from '../render/fork.js';
 import { nodeKey, toolGraph } from '../editor/tools/graph.js';
 import { arrowTargets } from '../editor/tools/arrows.js';
 import { curveTargets } from '../editor/tools/curves.js';
@@ -383,8 +384,26 @@ const DOUBLE_TAP = { ms: 400, px: 32 };
 // Two fingers tapped twice (undo): each tap down this short, ms, the second this soon after the first
 const TWO_TAP = { hold: 300, between: 450 };
 
+// (a mouse: the reaction arrow tool's targets this near the pointer, px; a finger can't hover: all of them)
+const TARGETS_NEAR = 150;
+// a diamond round `p`, `r` across: an arrow's middle (where side arcs go, where it bends)
+const diamond = (p, r) => `${f(p[0])},${f(p[1] - r)} ${f(p[0] + r)},${f(p[1])} ${f(p[0])},${f(p[1] + r)} ${f(p[0] - r)},${f(p[1])}`;
+
 function Targets({ editor, scale }) {
   const px = 1 / scale;
+  // (the reaction arrow tool: before a drag and while it draws, where it can start or end: arrowTargets)
+  if (editor.tool.name === 'rxn') {
+    const from = editor.gesture?.moved ? editor.gesture.point : editor.pointer;
+    const targets = arrowTargets(editor).filter(({ at }) => COARSE || (from && Math.hypot(at[0] - from[0], at[1] - from[1]) * scale < TARGETS_NEAR));
+    return (
+      <g className="touch-targets" data-testid="touch-targets">
+        {targets.map(({ at, kind, on }, k) => (kind === 'middle'
+          ? <polygon key={k} className={`mid${on ? ' on' : ''}`} points={diamond(at, 7 * px)} />
+          : <circle key={k} className={`${kind}${on ? ' on' : ''}`} cx={at[0]} cy={at[1]} r={7 * px} />))}
+      </g>
+    );
+  }
+  if (!COARSE || editor.gesture?.moved) return null;
   if (editor.tool.name === 'curve') {
     const { atoms, bonds, gaps } = curveTargets(editor);
     return (
@@ -392,13 +411,6 @@ function Targets({ editor, scale }) {
         {atoms.map((p, k) => <circle key={`a${k}`} cx={p[0]} cy={p[1]} r={13 * px} />)}
         {bonds.map((p, k) => <circle key={`b${k}`} cx={p[0]} cy={p[1]} r={7 * px} />)}
         {gaps.map((p, k) => <circle key={`g${k}`} className="gap" cx={p[0]} cy={p[1]} r={5 * px} />)}
-      </g>
-    );
-  }
-  if (editor.tool.name === 'rxn') {
-    return (
-      <g className="touch-targets" data-testid="touch-targets">
-        {arrowTargets(editor).map((p, k) => <circle key={k} cx={p[0]} cy={p[1]} r={7 * px} />)}
       </g>
     );
   }
@@ -516,9 +528,13 @@ function SelectionFrame({ editor, scale }) {
   if (editor.tool.name !== 'select' || (editor.gesture && editor.gesture.mode !== 'arrowEnd')) return null;
   const px = 1 / scale;
   // the ends of selected reaction arrows can be dragged
-  const ends = arrowHandles(editor).map(({ id, end, branch, point }) => (
-    <circle key={`${id}-${end}-${branch ?? ''}`} className="handle" cx={point[0]} cy={point[1]} r={5 * px} />
-  ));
+  // (its middle a diamond: dragged across, it bends; a forked or merging one's stem's middle, where its side arcs go,
+  // shown so, not dragged)
+  const ends = [...arrowHandles(editor).map(({ id, end, branch, point }) => (end === 'bend'
+    ? <polygon key={`${id}-bend`} className="handle mid" points={diamond(point, 6 * px)} />
+    : <circle key={`${id}-${end}-${branch ?? ''}`} className="handle" cx={point[0]} cy={point[1]} r={5 * px} />)),
+  ...(editor.gesture ? [] : editor.selected('arrows').map((id) => editor.doc.arrows.get(id)).filter((a) => a && isJunction(a))
+    .map((a) => <polygon key={`${a.id}-stem`} className="handle mid fixed" points={diamond(arrowFrame(a).mid, 5 * px)} />))];
   const box = selectionBox(editor);
   if (!box || editor.selection.size < 2 || editor.gesture) return <g>{ends}</g>;
   const handle = rotationHandle(editor);
@@ -1475,7 +1491,7 @@ export default function Canvas({ editor, dark, onContextMenu }) {
             <SelectionFrame editor={editor} scale={scale} />
             <GroupOutlines editor={editor} scale={scale} />
             <GraphOverlay editor={editor} scale={scale} />
-            {COARSE && !editor.gesture?.moved && <Targets editor={editor} scale={scale} />}
+            <Targets editor={editor} scale={scale} />
             <Preview preview={editor.preview} scale={scale} />
           </g>
           <ScreenPreview preview={editor.preview} view={editor.view} dark={dark} settings={editor.settings} style={editor.doc.style ?? null} />

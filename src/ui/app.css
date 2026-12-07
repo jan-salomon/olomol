@@ -130,6 +130,8 @@ button { font: inherit; color: inherit; }
 /* the touch layout: where a finger can start or end what the tool draws (Canvas.jsx: Targets) */
 .canvas .touch-targets circle { fill: none; stroke: var(--accent-line); stroke-width: 1.2; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; pointer-events: none; }
 .canvas .touch-targets circle.gap { fill: var(--accent-soft); stroke-dasharray: none; } /* (where a new bond would come) */
+.canvas .touch-targets polygon.mid { fill: none; stroke: var(--accent-line); stroke-width: 1.2; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; pointer-events: none; } /* (an arrow's middle: side arcs) */
+.canvas .touch-targets .on { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 2; stroke-dasharray: none; } /* (where the arrow being drawn ends now) */
 .canvas .rubber { fill: var(--accent-soft); stroke: var(--accent-line); stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
 .canvas .rubber.erase { fill: rgba(224, 17, 95, 0.08); stroke: rgba(224, 17, 95, 0.6); }
 .canvas .ghost { fill: none; stroke: var(--accent); opacity: 0.55; vector-effect: non-scaling-stroke; stroke-width: 1.6; }
@@ -148,6 +150,7 @@ button { font: inherit; color: inherit; }
 .canvas .group-box.chosen { stroke-width: 1.5; opacity: 0.9; }
 .canvas .group-box.under { stroke-width: 2; stroke-dasharray: none; opacity: 0.9; }
 .canvas .handle { fill: var(--glass-strong); stroke: var(--accent); stroke-width: 1.5; vector-effect: non-scaling-stroke; cursor: grab; }
+.canvas .handle.mid.fixed { fill: none; stroke-dasharray: 2 2; cursor: default; pointer-events: none; } /* (a forked arrow's stem's middle: shown, not dragged) */
 .canvas .badge rect { fill: var(--accent); }
 .canvas .slot { fill: none; stroke: var(--accent-line); stroke-width: 1; stroke-dasharray: 3 3; opacity: 0.6; vector-effect: non-scaling-stroke; }
 /* the chosen place: a blue block (or bar, in a gap of a stack on an arrow) with a white +, under the drawing */

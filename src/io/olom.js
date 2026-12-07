@@ -15,7 +15,7 @@ import { t } from '../i18n/i18n.js';
 import { clampPoints, defaultStyleOf, LOOK_DEFAULTS, lookOfSettings, STYLES, styleOf } from '../render/style.js';
 
 export const FORMAT = 'olom';
-export const VERSION = '1.3';
+export const VERSION = '1.4';
 const [MAJOR, MINOR] = VERSION.split('.').map(Number);
 // What each minor version added, by the key it is written under. A file says the lowest version that holds what is
 // in it, so a drawing that uses nothing newer is written as before: read back the same (no unsaved changes after
@@ -26,7 +26,8 @@ const minorOf = (version) => Number(version.split('.')[1]);
 // (and in the style: its look and its depth cue, 1.2; written only where not the default, so a drawing in the default
 // look is as before; a reaction arrow's bend or branches, 1.2; a molecule drawn from a 3D view (its atoms' depth, depth
 // cue off, an end seen shorter), a sawhorse projection, a 3D model shown alone or with hydrogen bonds, 1.2; a text
-// that is its molecule's name, a 3D model's size in Å, 1.3)
+// that is its molecule's name, a 3D model's size in Å, 1.3; a reaction arrow with several tails (merging), or bent
+// with branches or tails (in a cycle), 1.4)
 const LOOK_KEYS = Object.keys(LOOK_DEFAULTS);
 const versionFor = (file) => [...Object.entries(SINCE).filter(([key]) => file[key] !== undefined).map(([, version]) => version),
   ...(file.style && typeof file.style === 'object' && [...LOOK_KEYS, 'depthCue'].some((key) => file.style[key] !== undefined) ? ['1.2'] : []),
@@ -34,7 +35,8 @@ const versionFor = (file) => [...Object.entries(SINCE).filter(([key]) => file[ke
   ...((file.atoms ?? []).some((a) => a.depth !== undefined || a.depthCue !== undefined || a.seenLength !== undefined) ? ['1.2'] : []),
   ...((file.bonds ?? []).some((b) => b.sawhorse !== undefined) ? ['1.2'] : []),
   ...((file.models3D ?? []).some((m) => m.hideDrawing || (m.model?.bonds ?? []).some((bond) => bond[3] === 'hbond')) ? ['1.2'] : []),
-  ...((file.texts ?? []).some((x) => x.liveName) || (file.models3D ?? []).some((m) => m.model?.angstrom !== undefined) ? ['1.3'] : [])]
+  ...((file.texts ?? []).some((x) => x.liveName) || (file.models3D ?? []).some((m) => m.model?.angstrom !== undefined) ? ['1.3'] : []),
+  ...((file.reactionArrows ?? []).some((a) => a.tails !== undefined || a.join !== undefined || (a.bend !== undefined && a.branches !== undefined)) ? ['1.4'] : [])]
   .reduce((lowest, version) => (minorOf(version) > minorOf(lowest) ? version : lowest), `${MAJOR}.0`);
 const STYLE_NAMES = [...Object.keys(STYLES), 'custom'];
 const APP = `olomol ${typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'dev'}`;
@@ -225,7 +227,7 @@ const OUT = {
     }),
   },
   arrows: {
-    keys: ['id', 'x1', 'y1', 'x2', 'y2', 'kind', 'lean', 'color', 'sides', 'ownLength', 'lengthByHand', 'bend', 'branches', 'fork'],
+    keys: ['id', 'x1', 'y1', 'x2', 'y2', 'kind', 'lean', 'color', 'sides', 'ownLength', 'lengthByHand', 'bend', 'branches', 'fork', 'tails', 'join'],
     write: (a) => ({
       id: a.id,
       ...(a.kind !== 'forward' && { kind: ARROW_KINDS[a.kind] ?? a.kind }),
@@ -236,9 +238,11 @@ const OUT = {
       ...(a.sides?.length && { sideArcs: a.sides.map(({ id, side, way, reach, ...rest }) => ({ id, side, way, reach: r4(reach), ...rest })) }),
       ...(a.ownLength !== undefined && { drawnLength: r4(a.ownLength) }),
       ...(a.lengthByHand && { lengthByHand: true }),
-      ...(a.bend && !a.branches?.length && { bend: r4(a.bend) }),
+      ...(a.bend && { bend: r4(a.bend) }),
       ...(a.branches?.length && { branches: a.branches.map(([x, y]) => point(x, y)) }),
       ...(a.branches?.length && Array.isArray(a.fork) && { fork: point(...a.fork) }),
+      ...(a.tails?.length && { tails: a.tails.map(([x, y]) => point(x, y)) }),
+      ...(a.tails?.length && Array.isArray(a.join) && { join: point(...a.join) }),
     }),
   },
   pluses: {
@@ -483,7 +487,7 @@ const IN = {
     }),
   },
   arrows: {
-    keys: ['id', 'kind', 'from', 'to', 'lean', 'color', 'sideArcs', 'drawnLength', 'lengthByHand', 'bend', 'branches', 'fork'],
+    keys: ['id', 'kind', 'from', 'to', 'lean', 'color', 'sideArcs', 'drawnLength', 'lengthByHand', 'bend', 'branches', 'fork', 'tails', 'join'],
     read: (r) => ({
       color: r.color ?? null,
       ...(Number.isFinite(r.bend) && Math.abs(r.bend) > 1e-3 && { bend: Math.max(-0.5, Math.min(0.5, r.bend)) }),
@@ -626,6 +630,7 @@ export function readOlom(input, doc = emptyDoc()) {
   for (let v = String(file.version ?? '1.0'); UPGRADES[v]; v = file.version) file = UPGRADES[v](file);
   const newer = major === MAJOR && minor > MINOR;
   const saysLook = major > 1 || minor >= 2; // (its style says its whole look: styleIn)
+  const fileMinor = major > 1 ? Infinity : minor; // (what it can say: a bend with branches since 1.4)
 
   // the drawing's id for each id in the file
   const ids = new Map();
@@ -668,14 +673,21 @@ export function readOlom(input, doc = emptyDoc()) {
     const [[x1, y1], [x2, y2]] = [down(pointIn(r.from, [0, 0])), down(pointIn(r.to, [1, 0]))];
     next(r);
     const arrow = add('arrows', r, addArrow(doc, x1, y1, x2, y2, ARROW_KIND_CODES[r.kind] ?? r.kind ?? 'forward', fields('arrows', r)));
-    // (a forked one's other heads: points; none that isn't one, a forked arrow not bent)
-    const branches = listIn(r.branches).map((p) => pointIn(p, null)).filter((p) => p && p.every(Number.isFinite)).map(down);
+    // (a forked one's other heads, a merging one's other tails: points; none that isn't one. Bent with them only since
+    // 1.4, in a cycle: an older file's bend with branches not)
+    const pointsIn = (list) => listIn(list).map((p) => pointIn(p, null)).filter((p) => p && p.every(Number.isFinite)).map(down);
+    const [branches, tails] = [pointsIn(r.branches), pointsIn(r.tails)];
     if (branches.length) {
       arrow.branches = branches;
-      delete arrow.bend;
       const fork = pointIn(r.fork, null);
       if (fork && fork.every(Number.isFinite)) arrow.fork = down(fork);
     }
+    if (tails.length) {
+      arrow.tails = tails;
+      const join = pointIn(r.join, null);
+      if (join && join.every(Number.isFinite)) arrow.join = down(join);
+    }
+    if ((branches.length || tails.length) && fileMinor < 4) delete arrow.bend;
     // (a side arc: above or below, in or out; its reach a number, 1 if not given)
     const arcs = listIn(r.sideArcs).filter((arc) => arc && typeof arc === 'object' && ['above', 'below'].includes(arc.side) && ['in', 'out'].includes(arc.way));
     if (arcs.length) {

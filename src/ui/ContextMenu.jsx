@@ -59,6 +59,8 @@ export function ContextMenu({ editor, ui, at, point, hit, onClose }) {
     [abbreviatable(editor.doc, [...new Set([...ids, ...atoms])]) && from('Abbreviate'), canDrawOut(editor.doc, atoms) && from('Draw out'),
       molecules > 1 && from('One compound'), [...editor.doc.bonds.values()].some((b) => b.kind === 'link' && atoms.includes(b.a)) && from('Separate')],
     [canGroup(editor) && from('Group'), canUngroup(editor) && from('Ungroup')],
+    // (a forked or merging reaction arrow: separate arrows again)
+    [editor.selected('arrows').some((id) => editor.doc.arrows.get(id)?.branches?.length || editor.doc.arrows.get(id)?.tails?.length) && from('Split into separate arrows')],
   ] : [
     [item('paste', t('Paste'), icons.paste, paste, 'Ctrl+V'), from('Select all')],
     [from('Fit'), from('Back to 100%'), from('Show')],

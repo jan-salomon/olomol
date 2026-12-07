@@ -10,6 +10,7 @@ import { aromatize, kekulize } from '../editor/aromatic.js';
 import { keepApart, keepTogether, pressTool } from '../editor/tools.js';
 import { groupSelection, ungroupSelection } from '../editor/grouping.js';
 import { fragments } from '../model/graph.js';
+import { splitArrow } from '../model/doc.js';
 import { FORMATS } from '../io/files.js';
 import { language, t as translate } from '../i18n/i18n.js';
 import { allowed, EMBEDDED, toolAllowed } from '../features.js';
@@ -168,6 +169,15 @@ function all(editor, ui, { say, tool, opens, page, zoom }) {
       const linked = [...editor.doc.bonds.values()].some((b) => b.kind === 'link' && atoms.includes(b.a));
       if (linked) keepApart(editor, atoms);
       else say(t('Select molecules made one compound to separate them again.'));
+    }),
+    // (a forked or merging reaction arrow selected: separate arrows again, one for each tail and head)
+    entry(t('Split into separate arrows'), () => {
+      const junctions = editor.selected('arrows').filter((id) => editor.doc.arrows.get(id)?.branches?.length || editor.doc.arrows.get(id)?.tails?.length);
+      if (!junctions.length) {
+        say(t('Select a forked or merging reaction arrow to split it into separate arrows.'));
+        return;
+      }
+      editor.change((doc) => junctions.forEach((id) => splitArrow(doc, id)));
     }),
     entry(t('Name'), () => nameSelected(editor), { icon: icons.name }),
     entry(t('Name all'), () => nameAll(editor), { icon: icons.name }),

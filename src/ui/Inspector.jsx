@@ -32,7 +32,8 @@ import { t } from '../i18n/i18n.js';
 import { icons } from './icons.jsx';
 import { pubchemLink } from './actions.js';
 import { allowed } from '../features.js';
-import { HIGHLIGHTS, Swatches } from './Menus.jsx';
+import { CycleControls, HIGHLIGHTS, Swatches } from './Menus.jsx';
+import { schemeIds, selectedCycle } from '../arrange/cycle.js';
 import { SHADE } from '../render/orbitals.js';
 import { MODEL_LOOK, outOfDate } from '../render/model3d.js';
 import { updateModel } from '../editor/models3d.js';
@@ -679,8 +680,12 @@ function InspectorPanel({ editor, short, onTurn3D = null }) {
     );
   }
   const color = common(colors, 'color');
+  // (a reaction scheme selected with a cycle in it laid out round: turned, stepped round, made larger here)
+  const schemeOf = arrows.length >= 2 && allowed('reaction-arrows') ? schemeIds(editor) : null;
+  const cycle = schemeOf ? selectedCycle(editor, schemeOf) : null;
   return (
     <div className="glass inspector" aria-label={t('Selection')} style={short ? { maxHeight: 'calc(100vh - 470px)' } : undefined}>
+      {cycle && <CycleControls editor={editor} found={cycle} ids={schemeOf} />}
       {molecules.length > 0 && (
         <section>
           <h3>{molecules.length === 1 ? t('Molecule') : t('{n} molecules', { n: molecules.length })}</h3>

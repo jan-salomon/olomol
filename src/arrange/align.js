@@ -11,6 +11,7 @@ import { t } from '../i18n/i18n.js';
 import { groupChain, wholeGroups } from '../editor/grouping.js';
 import { attachLabels, attachRiders, centre, height, itemsOf, labelsOnOneLine, selectedItems, unionBox, width } from './items.js';
 import { arrangeNetworkRows, networkBranches, networkIds } from './cycle.js';
+import { isJunction } from '../render/fork.js';
 import { ARROW_OVERHANG, arrowLength, arrowNeeds } from './needs.js';
 
 export { arrowNeeds };
@@ -193,6 +194,12 @@ export function alignReaction(ed) {
     ed.say(t('Select the whole reaction, including its arrow.'));
     return;
   }
+  // (a forked or merging arrow in it: its network in one row, a fork's products and a merge's reactants each in a column)
+  const ids = networkIds(ed);
+  if (ids && [...ids].some((id) => isJunction(ed.doc.arrows.get(id))) && networkBranches(ed, ids)) {
+    arrangeNetworkRows(ed, { rows: 1 });
+    return;
+  }
   ed.checkpoint();
   lineUpReaction(ed.doc, ed.scene, groupsAsItems(ed, items));
   ed.touched();
@@ -312,12 +319,19 @@ export function alignReadReaction(doc, ids, settings = DEFAULT_SETTINGS) {
 }
 
 
-// A forked arrow's other heads moved as its own head was (from `before`): the Y kept as it was drawn
-function shiftBranches(a, before) {
-  if (!a.branches?.length) return;
-  delete a.fork; // (where it forks, set by hand: olomol's again, its ends moved)
-  const [dx, dy] = [a.x2 - before[0], a.y2 - before[1]];
-  a.branches = a.branches.map(([x, y]) => [x + dx, y + dy]);
+// A forked arrow's other heads moved as its own head was (from `before`), a merging one's other tails as its own tail
+// was (from `tailBefore`): the Y kept as it was drawn
+function shiftBranches(a, before, tailBefore) {
+  if (a.branches?.length) {
+    delete a.fork; // (where it forks, set by hand: olomol's again, its ends moved)
+    const [dx, dy] = [a.x2 - before[0], a.y2 - before[1]];
+    a.branches = a.branches.map(([x, y]) => [x + dx, y + dy]);
+  }
+  if (a.tails?.length) {
+    delete a.join;
+    const [dx, dy] = [a.x1 - tailBefore[0], a.y1 - tailBefore[1]];
+    a.tails = a.tails.map(([x, y]) => [x + dx, y + dy]);
+  }
 }
 
 // An arrow made horizontal from `left`, long enough for what is on it (that
@@ -330,11 +344,11 @@ function placeArrow(arrow, left, baseline, scene) {
   delete a.lengthByHand; // (Align makes it as long as it needs)
   delete a.bend; // (a row's arrows straight)
   const pointsRight = a.x2 >= a.x1;
-  const head = [a.x2, a.y2];
+  const [head, tail] = [[a.x2, a.y2], [a.x1, a.y1]];
   [a.x1, a.x2] = pointsRight ? [left, left + length] : [left + length, left];
   a.y1 = baseline;
   a.y2 = baseline;
-  shiftBranches(a, head);
+  shiftBranches(a, head, tail);
   const [dx, dy] = [left + length / 2 - oldMidX, baseline - oldMidY];
   arrow.riders.forEach((rider) => rider.move(dx, dy));
 }
@@ -500,9 +514,9 @@ export function snakeLayout(doc, scene, items, maxWidth, { rows: rowCount = 0, j
     if (a.sides?.length) delete a.ownLength;
     delete a.lengthByHand;
     delete a.bend; // (a row's arrows straight)
-    const head = [a.x2, a.y2];
+    const [head, tail] = [[a.x2, a.y2], [a.x1, a.y1]];
     Object.assign(a, { x1, y1, x2, y2 });
-    shiftBranches(a, head);
+    shiftBranches(a, head, tail);
     arrow.riders?.forEach((rider) => rider.move((x1 + x2) / 2 - oldX, (y1 + y2) / 2 - oldY));
   };
   // (the first molecule stays where it is, the rest laid out from it: arranged again, nothing moves, however often)

@@ -935,4 +935,74 @@ export default async function run() {
     check(Math.abs(along.x1 - 1) < 0.05 && along.bend === 0 && Math.abs(across.y1) < 1e-9 && across.bend > 0.1 && Math.abs(both.y1 - 0.9) < 0.05 && both.bend === 0,
       `a selected arrow dragged by its middle: along it moved (${along.x1.toFixed(2)}, bend ${along.bend}), across it bent (${across.bend}), with an atom selected too moved (${both.y1.toFixed(2)}, bend ${both.bend})`);
   }
+
+  // the reaction arrow tool with a mouse: near an arrow, where a drag can start or end on it (its tail, its head, its
+  // middle); far from it, none; drawing a new arrow into its head, that head lit; dropped there, one merging arrow
+  {
+    await clear();
+    await state(() => olomol.setTool({ name: 'rxn', kind: 'forward' }));
+    // (round what is in the middle of the window, wherever earlier checks left the view)
+    const [cx, cy] = await state(() => [(500 - olomol.view.tx) / olomol.view.scale, (400 - olomol.view.ty) / olomol.view.scale]);
+    const at = ([x, y]) => screen([cx + x, cy + y]);
+    await dragBetween([cx - 2, cy], [cx + 2, cy]);
+    const targets = () => state(() => [...document.querySelectorAll('[data-testid=touch-targets] > *')].map((e) => e.getAttribute('class')).join(' '));
+    await page.mouse.move(...(await at([0, 0.5])));
+    await page.waitForTimeout(60);
+    const near = await targets();
+    await page.mouse.move(...(await at([0, -6])));
+    await page.waitForTimeout(60);
+    const far = await targets();
+    const [x1, y1] = await at([0, 3]);
+    const [x2, y2] = await at([2.03, 0.03]);
+    await page.mouse.move(x1, y1);
+    await page.mouse.down();
+    await page.mouse.move(x2, y2, { steps: 10 });
+    const during = await targets();
+    await page.mouse.up();
+    await page.waitForTimeout(80);
+    const merged = await state(() => [...olomol.doc.arrows.values()].map((a) => a.tails?.length ?? 0));
+    check(near === 'tail head mid' && far === '' && /head on/.test(during) && merged.join() === '1',
+      `the reaction arrow tool: an arrow's tail, head and middle shown near it (${near}), none far (${far || 'none'}), its head lit while an arrow is drawn into it (${during}), merged (${merged})`);
+  }
+
+  // a cycle laid out round: its controls in the panel (the scheme selected), not in the Align menu; Size dragged, the
+  // arrows round the circle and a shortcut inside following at each step
+  {
+    await clear();
+    await paste('CO.CS.CN.CP');
+    await state(() => olomol.change((doc) => {
+      const mids = [];
+      const atoms = [...doc.atoms.values()];
+      for (let k = 0; k < 4; k++) mids.push([(atoms[2 * k].x + atoms[2 * k + 1].x) / 2, (atoms[2 * k].y + atoms[2 * k + 1].y) / 2]);
+      const add = (i, j, dy = 0) => { const id = doc.nextId++; doc.arrows.set(id, { id, x1: mids[i][0] + 0.9, y1: mids[i][1] + dy, x2: mids[j][0] - 0.9, y2: mids[j][1] + dy, kind: 'forward', color: null }); };
+      add(0, 1); add(1, 2); add(2, 3); add(3, 0, 2); add(0, 2, -1.5);
+    }));
+    await state(() => olomol.selectAll());
+    await page.getByTitle('Align: line up, space evenly, grid, reaction scheme').click();
+    await page.getByTestId('align-cycle').click();
+    const inMenu = await page.locator('.popover [data-testid=cycle-section], .menu [data-testid=cycle-section]').count();
+    await page.keyboard.press('Escape');
+    const inPanel = await page.locator('.inspector [data-testid=cycle-section]').count();
+    // (how far each arrow's ends are from the nearest atom: from molecule to molecule, at most about an arrow's gap)
+    const reach = () => state(() => {
+      const atoms = [...olomol.doc.atoms.values()];
+      const gap = (x, y) => Math.min(...atoms.map((a) => Math.hypot(a.x - x, a.y - y)));
+      return Math.max(...[...olomol.doc.arrows.values()].map((a) => Math.max(gap(a.x1, a.y1), gap(a.x2, a.y2))));
+    });
+    const slider = page.locator('.inspector [data-testid=cycle-size]');
+    const box = await slider.boundingBox();
+    const y = box.y + box.height / 2;
+    const value = () => state(() => document.querySelector('.inspector [data-testid=cycle-size]')?.parentElement.textContent ?? '');
+    await page.mouse.move(box.x + 4, y);
+    await page.mouse.down();
+    const steps = [];
+    for (const f of [0.3, 0.6]) {
+      await page.mouse.move(box.x + f * box.width, y, { steps: 4 });
+      await page.waitForTimeout(60);
+      steps.push([await value(), await reach()]);
+    }
+    await page.mouse.up();
+    check(inMenu === 0 && inPanel === 1 && steps.every(([, r]) => r < 1.6) && steps[0][0] !== steps[1][0],
+      `a cycle's Turn and Size in the panel (${inPanel}), not in the Align menu (${inMenu}); Size dragged, every arrow, the shortcut too, from molecule to molecule (${steps.map(([v, r]) => `${v.replace(/\D+/g, ' ').trim()}: ${r.toFixed(2)}`).join(', ')})`);
+  }
 }
