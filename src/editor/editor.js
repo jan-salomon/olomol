@@ -273,13 +273,16 @@ export class Editor {
   // --- changing the document ---
 
   // Runs `change(doc)` as one undo step. Returns its result. (`lastRefused`: whether it was refused and undone, for
-  // a tool not to say it was done)
-  change(change) {
+  // a tool not to say it was done.) `step`: changes with the same one, nothing else between them, are one undo step
+  // together (a colour mixed on sliders, changed live as they move).
+  change(change, { step = null } = {}) {
     const before = this.labelsNow();
-    this.checkpoint();
+    const again = step !== null && this.lastStep?.step === step && this.lastStep.version === this.docVersion;
+    if (!again) this.checkpoint();
     const result = change(this.doc);
     this.touched();
-    this.lastRefused = this.refuseChange(before);
+    this.lastRefused = again ? false : this.refuseChange(before);
+    this.lastStep = step === null ? null : { step, version: this.docVersion };
     return result;
   }
 

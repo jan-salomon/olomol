@@ -187,11 +187,13 @@ export const select = {
       return;
     }
     if (g.hit?.kind === 'fill') {
-      // a filled ring: its ring selected (unless it already is, as part of a selected molecule), then moved
+      // a filled ring: the fill selected (its colour and pattern in the panel), unless its ring already is (part of
+      // a selected molecule); dragged, its ring moves
       g.mode = 'move';
       const ring = ringOfFill(ed.doc, g.hit.id);
-      if (!ring.every((id) => ed.selection.has(id))) ed.select(ring, { add: g.shift });
+      if (!ed.selection.has(g.hit.id) && !ring.every((id) => ed.selection.has(id))) ed.select([g.hit.id], { add: g.shift });
       g.fill = g.hit.id;
+      g.ring = ring;
       g.hit = { ...g.hit, id: ring[0] };
       return;
     }
@@ -334,6 +336,8 @@ export const select = {
       ed.touched();
     } else if (g.mode === 'move') {
       if (!g.started) {
+        // (a fill dragged: its ring, as before the fill was selected)
+        if (g.ring && !g.ring.every((id) => ed.selection.has(id))) ed.select(g.ring, { add: g.shift });
         if (!g.grouped && !ed.selection.has(g.hit.id)) ed.select([g.hit.id], { add: g.shift });
         ed.checkpoint();
         g.started = true;
@@ -459,8 +463,8 @@ export const select = {
       return;
     }
     if (g.fill !== undefined) {
-      // a filled ring clicked: its ring (selected on the press; a molecule selected already shrinks to the ring)
-      if (!g.shift) ed.select(ringOfFill(ed.doc, g.fill));
+      // a filled ring clicked: the fill (a molecule selected already shrinks to it)
+      if (!g.shift) ed.select([g.fill]);
       return;
     }
     // a third click, half a second after a double click at the same place: the group it is in (Ctrl+G; the innermost
@@ -534,7 +538,7 @@ export function atomOfHit(doc, hit) {
   return null;
 }
 
-// A filled ring's atoms and bonds (what a click on its fill selects).
+// A filled ring's atoms and bonds (what a drag on its fill moves).
 function ringOfFill(doc, id) {
   const atoms = new Set(doc.fills.get(id)?.atoms ?? []);
   return [...atoms, ...[...doc.bonds.values()].filter((b) => atoms.has(b.a) && atoms.has(b.b) && b.kind !== 'link').map((b) => b.id)];

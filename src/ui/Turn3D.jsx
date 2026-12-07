@@ -17,12 +17,13 @@ import { keptUnit, marksOf, moleculeView, sceneView, sticksOnShape } from '../la
 import { savePicture } from './actions.js';
 import { elementColor } from '../chem/elements.js';
 import { emptyDoc, orbitalAngle } from '../model/doc.js';
-import { depthCueOn, MODEL_LOOK, modelMarks } from '../render/model3d.js';
+import { depthCueOn, MODEL_LOOK, modelCueOn, modelMarks } from '../render/model3d.js';
 import { putModel } from '../editor/models3d.js';
 import { faceOf, hybridBasis, planeNormals } from '../layout/orbitals3D.js';
 import { DEPTH, INK, depthOf } from '../render/style.js';
 import { buildScene } from '../render/scene.js';
 import { paler, sceneMarkup } from '../render/svg.js';
+import { patternOf } from '../model/colour.js';
 import { t } from '../i18n/i18n.js';
 import { Seconds, useEscape } from './Dialogs.jsx';
 import { icons } from './icons.jsx';
@@ -48,7 +49,7 @@ const SPACEFILL_ROOM = 1.35; // a space-filling ball's reach beyond its atom, in
 // the look as stickMarkup takes it
 // (`fine` false on the stage: its shading worked out no finer than the screen shows it, quicker to turn)
 // (`depth`: how much paler the back, as the drawing's depth cue says: depthNow)
-const stickLook = (look, dark, fine = true, depth = DEPTH) => ({ dark, style: look.style, hydrogens: look.hydrogens, collapsed: look.groups === 'balls', fade: depth, fine });
+const stickLook = (look, dark, fine = true, depth = DEPTH, aromatic = 'circle') => ({ dark, style: look.style, hydrogens: look.hydrogens, collapsed: look.groups === 'balls', fade: depth, fine, aromatic });
 
 // The panel's copy of the molecule coloured by depth: the further back, the paler.
 function fadeByDepth(doc, molecule, depth, settings, own, strength = FADE) {
@@ -69,6 +70,15 @@ function fadeByDepth(doc, molecule, depth, settings, own, strength = FADE) {
     bond.color = paler(own.bonds.get(id) ?? INK, back((depth[a] + depth[b]) / 2));
     bond.depth = (depth[a] + depth[b]) / 2;
   });
+  // (its filled rings as pale as their atoms on average)
+  for (const fill of doc.fills.values()) {
+    const ks = fill.atoms.map((id) => molecule.atomIds.indexOf(id));
+    if (ks.some((k) => k < 0) || !own.fills?.has(fill.id)) continue;
+    // (a pattern kept, its colour paler: 'hatch:#…')
+    const [kind, base] = patternOf(own.fills.get(fill.id));
+    const pale = paler(base, back(ks.reduce((sum, k) => sum + depth[k], 0) / ks.length));
+    fill.color = kind ? `${kind}:${pale}` : pale;
+  }
 }
 
 const sub = (a, b) => a.map((v, i) => v - b[i]);
@@ -84,25 +94,29 @@ async function openScene(editor, pieces, cancelled) {
   // (kept as drawn: its size in Å from its first molecule's 3D model, built meanwhile)
   const unitReady = built.unit || !built.kept ? null : model3D(job, job.molecules[0]).then((m) => (m.reason ? null : keptUnit(m, bases[0], job.molecules[0])), () => null);
   // the colours and highlights, each molecule's at its atoms' places in the scene
-  const marks = { atomColour: new Map(), atomHighlight: new Map(), bondColour: new Map(), bondHighlight: new Map() };
+  const marks = { atomColour: new Map(), atomHighlight: new Map(), bondColour: new Map(), bondHighlight: new Map(), bondDelocalized: new Map(), ringFills: [] };
   let offset = 0;
   for (const m of job.molecules) {
     const own = marksOf(m, editor.doc);
     for (const kind of ['atomColour', 'atomHighlight']) for (const [i, c] of own[kind]) marks[kind].set(i + offset, c);
-    for (const kind of ['bondColour', 'bondHighlight']) {
+    for (const kind of ['bondColour', 'bondHighlight', 'bondDelocalized']) {
       for (const [key, c] of own[kind]) {
         const [a, b] = key.split('-').map(Number);
         marks[kind].set(`${a + offset}-${b + offset}`, c);
       }
     }
+    for (const fill of own.ringFills) marks.ringFills.push({ ...fill, atoms: fill.atoms.map((i) => i + offset) });
     offset += m.atomIds.length;
   }
   const doc = emptyDoc();
+  if (editor.doc.style) doc.style = editor.doc.style; // (drawn in the drawing's look: its aromatic rings dashed, say)
   for (const id of all) doc.atoms.set(id, structuredClone(editor.doc.atoms.get(id)));
   const inside = new Set(all);
   for (const bond of editor.doc.bonds.values()) if (inside.has(bond.a) && inside.has(bond.b)) doc.bonds.set(bond.id, structuredClone(bond));
+  for (const fill of editor.doc.fills.values()) if (fill.atoms.every((id) => inside.has(id))) doc.fills.set(fill.id, structuredClone(fill)); // (its filled rings)
   const own = { atoms: new Map(all.map((id) => [id, editor.doc.atoms.get(id).color ?? null]).filter(([, c]) => c)),
-    bonds: new Map([...doc.bonds.keys()].map((id) => [id, editor.doc.bonds.get(id).color ?? null]).filter(([, c]) => c)) };
+    bonds: new Map([...doc.bonds.keys()].map((id) => [id, editor.doc.bonds.get(id).color ?? null]).filter(([, c]) => c)),
+    fills: new Map([...doc.fills.values()].map((fill) => [fill.id, fill.color])) };
   const xs = all.map((id) => editor.doc.atoms.get(id).x);
   const ys = all.map((id) => editor.doc.atoms.get(id).y);
   const centre = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
@@ -113,7 +127,7 @@ async function openScene(editor, pieces, cancelled) {
     const base = bases[p].map((q) => sub(q, middle));
     return { molecule: m, base, model: { points: base, pairs: m.links.map((l) => [l.a, l.b]), complex: null, metal: null, axial: null } };
   });
-  return { job, scene, doc, own, centre, scale: Math.min(LARGEST, Math.min(WIDTH, HEIGHT) / (2 * radius)), sticks: { ...together, base: together.base.map((q) => sub(q, middle)), marks, unit: built.unit }, unitReady };
+  return { job, scene, doc, own, centre, clearestTurn: built.clearestTurn, scale: Math.min(LARGEST, Math.min(WIDTH, HEIGHT) / (2 * radius)), sticks: { ...together, base: together.base.map((q) => sub(q, middle)), marks, unit: built.unit }, unitReady };
 }
 
 // Has the stick model hydrogens of its own (not the drawing's atoms: its first `drawn`)?
@@ -156,11 +170,12 @@ export default function Turn3D({ editor, dark, onClose }) {
 
   // draws the molecule turned by `rotation`, exactly as it would go onto the
   // canvas (once per animation frame while dragging)
-  // the back paler as much as Settings → Depth cue says, where the molecule's depth cue is on (the panel's switch)
+  // the back paler as much as Settings → Depth cue says, where the depth cue is on (a model's: its own; a molecule's:
+  // its atoms')
   const depthNow = () => {
     const now = live.current;
-    const ids = item ? item.atoms : now?.scene ? now.scene.flatMap((piece) => piece.molecule.atomIds) : now?.molecule?.atomIds;
-    return depthCueOn(editor.doc, ids) ? depthOf(editor.drawingStyle().depth) : 0;
+    const ids = now?.scene ? now.scene.flatMap((piece) => piece.molecule.atomIds) : now?.molecule?.atomIds;
+    return (item ? modelCueOn(item) : depthCueOn(editor.doc, ids)) ? depthOf(editor.drawingStyle().depth) : 0;
   };
   const draw = (rotation) => {
     const now = live.current;
@@ -168,7 +183,7 @@ export default function Turn3D({ editor, dark, onClose }) {
     now.rotation = rotation;
     if (showSticks.current && now.sticks) {
       const points = now.sticks.base.map((p) => turn(rotation, p));
-      stage.current.innerHTML = stickMarkup({ ...now.sticks, points }, now.scale, stickLook(shown.current, dark, false, depthNow()));
+      stage.current.innerHTML = stickMarkup({ ...now.sticks, points }, now.scale, stickLook(shown.current, dark, false, depthNow(), editor.scene.settings.aromaticStyle));
       return;
     }
     if (now.scene) {
@@ -272,8 +287,10 @@ export default function Turn3D({ editor, dark, onClose }) {
         const sticks = view.sticks && { ...view.sticks, unit: view.unit };
         // the model's own copy of the molecule to draw
         const doc = emptyDoc();
+        if (editor.doc.style) doc.style = editor.doc.style; // (drawn in the drawing's look)
         for (const id of molecule.atomIds) doc.atoms.set(id, structuredClone(editor.doc.atoms.get(id)));
         for (const id of molecule.bondIds) doc.bonds.set(id, structuredClone(editor.doc.bonds.get(id)));
+        for (const fill of editor.doc.fills.values()) if (fill.atoms.every((id) => molecule.atomIds.includes(id))) doc.fills.set(fill.id, structuredClone(fill)); // (its filled rings)
         // its orbitals, the p orbitals upright to its plane: on the side of it each was drawn on, kept as it turns
         const atoms = new Set(molecule.atomIds);
         const normals = planeNormals(clearest.points3, molecule.links);
@@ -299,8 +316,9 @@ export default function Turn3D({ editor, dark, onClose }) {
         const radius = Math.max(...clearest.points3.map((p) => Math.hypot(...p) + (kept ? 1 + SPACEFILL_ROOM : 0.9)), ...(sticks?.base ?? []).map((p) => Math.hypot(...p) + SPACEFILL_ROOM));
         // (the colours as drawn, to fade by depth from)
         const own = { atoms: new Map(molecule.atomIds.map((id) => [id, editor.doc.atoms.get(id).color ?? null]).filter(([, c]) => c)),
-          bonds: new Map(molecule.bondIds.map((id) => [id, editor.doc.bonds.get(id).color ?? null]).filter(([, c]) => c)) };
-        live.current = { job, molecule, model, base: clearest.points3, doc, own, faces, spatial, scale: Math.min(LARGEST, Math.min(WIDTH, HEIGHT) / (2 * radius)), rotation: IDENTITY, sticks };
+          bonds: new Map(molecule.bondIds.map((id) => [id, editor.doc.bonds.get(id).color ?? null]).filter(([, c]) => c)),
+          fills: new Map([...doc.fills.values()].map((fill) => [fill.id, fill.color])) };
+        live.current = { job, molecule, model, base: clearest.points3, clearestTurn: view.clearestTurn, doc, own, faces, spatial, scale: Math.min(LARGEST, Math.min(WIDTH, HEIGHT) / (2 * radius)), rotation: IDENTITY, sticks };
         setState({ status: 'ready', lost: Boolean(model.conformationLost) });
         if (kept) {
           // its 3D model built meanwhile: for a molecule with labels its stick model (its groups drawn out are the 3D
@@ -425,8 +443,9 @@ export default function Turn3D({ editor, dark, onClose }) {
     draw(multiply(by, live.current.rotation));
     check();
   };
+  // (the clearest view: where it opened, unless it opened as drawn, a view used before; then the clearest found)
   const reset = () => {
-    draw(IDENTITY);
+    draw(live.current?.clearestTurn ?? IDENTITY);
     check();
   };
   // the stick model or the drawing, turned as it is
@@ -456,7 +475,7 @@ export default function Turn3D({ editor, dark, onClose }) {
   const save = (format) => {
     const now = live.current;
     const points = now.sticks.base.map((p) => turn(now.rotation, p));
-    savePicture(editor, stickPicture({ ...now.sticks, points }, now.scale, stickLook(shown.current, false, true, depthNow())), format, '-3d');
+    savePicture(editor, stickPicture({ ...now.sticks, points }, now.scale, stickLook(shown.current, false, true, depthNow(), editor.scene.settings.aromaticStyle)), format, '-3d');
   };
   // the stick model as it is turned and shown, onto the canvas beside its molecule (a 3D model)
   const putOnCanvas = async () => {

@@ -163,6 +163,32 @@ export default async function run() {
     return [atoms.reduce((s, a) => s + a.x, 0) / atoms.length, atoms.reduce((s, a) => s + a.y, 0) / atoms.length];
   }));
   check((await state(() => olomol.doc.fills.size)) === 1 && (await page.locator('.drawing').innerHTML()).includes('#b5dcff'), 'highlighter inside a ring: the ring filled');
+  // the fill clicked (selected), a pattern in the panel: the fill hatched, drawn so
+  const middle = await state(() => {
+    const atoms = [...olomol.doc.atoms.values()];
+    return [atoms.reduce((s, a) => s + a.x, 0) / atoms.length, atoms.reduce((s, a) => s + a.y, 0) / atoms.length];
+  });
+  await state(() => olomol.setTool({ name: 'select' }));
+  await clickAt(middle);
+  // (the Pattern row: icons, each named for screen readers and found by its name; 'hatched' exactly, not cross-hatched)
+  await page.getByTestId('highlight-section').getByRole('button', { name: 'hatched', exact: true }).click();
+  const hatchedFill = [await state(() => [...olomol.doc.fills.values()][0].color), (await page.locator('.drawing').innerHTML()).includes('olomol-hatch-b5dcff')];
+  check(hatchedFill[0] === 'hatch:#b5dcff' && hatchedFill[1], `a ring fill selected, Pattern → hatched in the panel: the fill hatched (${hatchedFill})`);
+  await page.getByTestId('highlight-section').getByRole('button', { name: 'cross-hatched', exact: true }).click();
+  const crossed = [await state(() => [...olomol.doc.fills.values()][0].color), (await page.locator('.drawing').innerHTML()).includes('olomol-cross-'),
+    await page.getByTestId('highlight-section').locator('.seg.patterns button').count()];
+  check(crossed[0] === 'cross:#b5dcff' && crossed[1] && crossed[2] === 8, `Pattern → cross-hatched (its icon button, by name): the fill cross-hatched, eight buttons in the row (${crossed})`);
+  // a bond highlighted with the highlighter (its atoms too), the bond selected, a pattern: the atoms take it as well
+  await clear();
+  await paste('CCO');
+  await state(() => olomol.setTool({ name: 'highlight', color: '#fff09a' }));
+  const firstBond = await state(() => [...olomol.doc.bonds.keys()][0]);
+  await clickAt(await bondMiddle(firstBond));
+  await state(() => olomol.setTool({ name: 'select' }));
+  await state((id) => olomol.select([id]), firstBond);
+  await page.getByTestId('highlight-section').getByRole('button', { name: 'dots', exact: true }).click();
+  const dotted = await state(() => [...olomol.doc.bonds.values(), ...olomol.doc.atoms.values()].filter((o) => o.highlight).map((o) => o.highlight));
+  check(dotted.length === 3 && dotted.every((h) => h === 'dots:#fff09a'), `a highlighted bond selected, Pattern → dots: its atoms highlighted with it dotted too (${dotted})`);
 
   // --- the theme button works twice in a row; the selection lies over the drawing (and its highlights) ---
   {

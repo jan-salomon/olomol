@@ -134,7 +134,7 @@ export const outOfDate = (doc, item) => moleculeSignature(doc, item.atoms) !== i
 // pictured without its molecule (svgOf) has them with it.
 export function modelMarks(doc, item) {
   if (item.marks) return item.marks;
-  const marks = { atomColour: new Map(), atomHighlight: new Map(), bondColour: new Map(), bondHighlight: new Map() };
+  const marks = { atomColour: new Map(), atomHighlight: new Map(), bondColour: new Map(), bondHighlight: new Map(), bondDelocalized: new Map(), ringFills: [] };
   const index = new Map(item.atoms.map((id, k) => [id, k]));
   item.atoms.forEach((id, k) => {
     const atom = doc.atoms.get(id);
@@ -147,7 +147,9 @@ export function modelMarks(doc, item) {
     const key = `${Math.min(a, b)}-${Math.max(a, b)}`;
     if (bond.color) marks.bondColour.set(key, bond.color);
     if (bond.highlight) marks.bondHighlight.set(key, bond.highlight);
+    if (bond.delocalized) marks.bondDelocalized.set(key, true);
   }
+  for (const fill of doc.fills?.values() ?? []) if (fill.atoms.every((id) => index.has(id))) marks.ringFills.push({ atoms: fill.atoms.map((id) => index.get(id)), color: fill.color });
   return marks;
 }
 
@@ -155,12 +157,13 @@ export function modelMarks(doc, item) {
 export const turnedPoints = (item) => item.model.points.map((p) => turn(item.rotation ?? IDENTITY, p).map((v) => v * (item.size ?? 1)));
 
 const look = (item) => ({ ...MODEL_LOOK, ...(item.look ?? {}) });
-// (back paler as much as the drawing's Depth says (Settings), where its molecule's depth cue is on: the panel's
-// Depth cue, one switch for the molecule and its model; off on any of its atoms: even)
+// (back paler as much as the drawing's Depth says (Settings), where the depth cue is on: a molecule drawn from a 3D
+// view, the Molecule section's Depth cue, off on any of its atoms: even; a 3D model, its own, the 3D model section's)
 export const depthCueOn = (doc, ids) => !(ids ?? []).some((id) => doc?.atoms.get(id)?.mist === false);
-const stickOptions = (doc, item, dark, depth) => {
+export const modelCueOn = (item) => look(item).fade !== false;
+const stickOptions = (doc, item, dark, depth, aromatic) => {
   const { style, hydrogens, groups } = look(item);
-  return { dark, style, hydrogens, collapsed: groups === 'balls', fade: depthCueOn(doc, item.atoms) ? depth : 0 };
+  return { dark, style, hydrogens, collapsed: groups === 'balls', fade: modelCueOn(item) ? depth : 0, aromatic };
 };
 
 // The box round the model on the page (drawing units, y down): its atoms shown, each with its ball (as stickMarkup
@@ -201,13 +204,13 @@ export function modelBox(item) {
 // The model's SVG markup at `k` units per bond length, in place (stickMarkup's, moved to the model's middle), with the
 // drawing's colours (`doc`). Worked out once for the same model, look, colours and size.
 const cache = new Map();
-export function modelMarkup(doc, item, k, { dark = false, depth = DEPTH } = {}) {
+export function modelMarkup(doc, item, k, { dark = false, depth = DEPTH, aromatic = 'circle' } = {}) {
   const marks = modelMarks(doc, item);
-  const cue = depthCueOn(doc, item.atoms);
-  const key = JSON.stringify([item.model, item.rotation, item.size, item.look, k, dark, depth, cue, [...marks.atomColour], [...marks.atomHighlight], [...marks.bondColour], [...marks.bondHighlight]]);
+  const cue = modelCueOn(item);
+  const key = JSON.stringify([item.model, item.rotation, item.size, item.look, k, dark, depth, aromatic, cue, [...marks.atomColour], [...marks.atomHighlight], [...marks.bondColour], [...marks.bondHighlight], [...(marks.bondDelocalized ?? [])], marks.ringFills ?? []]);
   let inner = cache.get(key);
   if (inner === undefined) {
-    inner = stickMarkup({ ...item.model, points: turnedPoints(item), marks }, k, stickOptions(doc, item, dark, depth));
+    inner = stickMarkup({ ...item.model, points: turnedPoints(item), marks }, k, stickOptions(doc, item, dark, depth, aromatic));
     if (cache.size > 200) cache.clear();
     cache.set(key, inner);
   }

@@ -4,34 +4,37 @@ import { addFill, getObject } from '../../model/doc.js';
 import { idsInRect } from '../hit.js';
 import { rectOf } from './shared.js';
 
-export function paintObjects(ed, ids, color) {
+export function paintObjects(ed, ids, color, step = null) {
   const targets = ids.filter((id) => getObject(ed.doc, id));
   if (!targets.length) return false;
   ed.change((doc) => targets.forEach((id) => {
     getObject(doc, id).color = color;
-  }));
+  }), { step });
   return true;
 }
 
 // Highlights atoms and bonds (null: takes it away, and the fills of rings
 // all of whose atoms are among them). A highlighted bond highlights its
 // atoms too, so a marked group looks like one region.
-export function highlightObjects(ed, ids, color) {
+export function highlightObjects(ed, ids, color, step = null) {
   const targets = new Set();
+  // (a ring's fill selected: its colour; none, the fill goes)
+  const filled = ids.filter((id) => ed.doc.fills.has(id));
   for (const id of ids) {
     // (a text too: a rounded box of the colour behind it)
     if (ed.doc.atoms.has(id) || ed.doc.texts.has(id)) targets.add(id);
     const bond = ed.doc.bonds.get(id);
     if (bond) [bond.id, bond.a, bond.b].forEach((x) => targets.add(x));
   }
-  if (!targets.size) return false;
-  const fills = color === null ? [...ed.doc.fills.values()].filter((fill) => fill.atoms.every((id) => targets.has(id))).map((fill) => fill.id) : [];
+  if (!targets.size && !filled.length) return false;
+  const fills = color === null ? [...new Set([...filled, ...[...ed.doc.fills.values()].filter((fill) => fill.atoms.every((id) => targets.has(id))).map((fill) => fill.id)])] : [];
   ed.change((doc) => {
     targets.forEach((id) => {
       getObject(doc, id).highlight = color;
     });
+    if (color !== null) filled.forEach((id) => { doc.fills.get(id).color = color; });
     fills.forEach((id) => doc.fills.delete(id));
-  });
+  }, { step });
   return true;
 }
 

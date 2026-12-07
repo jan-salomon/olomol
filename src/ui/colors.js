@@ -52,6 +52,21 @@ function hsl(h, s, l) {
   return `#${[0, 8, 4].map((n) => channel(n).toString(16).padStart(2, '0')).join('')}`;
 }
 
+// A colour's channels and back: #rrggbb ⇄ [red, green, blue] (0–255) ⇄ [hue (degrees), saturation, lightness (%)]
+export const rgbOf = (hex) => [1, 3, 5].map((k) => Number.parseInt(hex.slice(k, k + 2), 16));
+export const hexOfRgb = (rgb) => `#${rgb.map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('')}`;
+export const hexOfHsl = ([h, s, l]) => hsl(h % 360, s / 100, l / 100);
+export function hslOf(hex) {
+  const [r, g, b] = rgbOf(hex).map((v) => v / 255);
+  const [max, min] = [Math.max(r, g, b), Math.min(r, g, b)];
+  const l = (max + min) / 2;
+  const d = max - min;
+  if (!d) return [0, 0, Math.round(l * 100)];
+  const s = d / (1 - Math.abs(2 * l - 1));
+  const h = max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [Math.round(h * 60) % 360, Math.round(s * 100), Math.round(l * 100)];
+}
+
 // The larger choice, by list: rows from dark to light, twelve hues each,
 // and greys; for highlights and ring fills only pastels, light enough for
 // black bonds and labels on top.

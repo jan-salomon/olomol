@@ -16,6 +16,7 @@
 // only (it can't go onto the canvas), or saved as a picture (stickPicture). The hydrogens the model
 // added can be drawn small (smallHydrogens).
 import { elementColor } from '../chem/elements.js';
+import { plainColour } from '../model/colour.js';
 
 const BALL = 0.24; // an atom's radius, in bond lengths (a hydrogen's smaller, a label's larger)
 const HYDROGEN = 0.16;
@@ -267,8 +268,8 @@ export function labelColours(groups = []) {
 }
 
 // `model`: { elements, points (turned: x right, y up, z towards the viewer), bonds: [[a, b, order, kind]], groups,
-// (a patterned highlight, 'hatch:#f87171', 'dots:…', 'lines:…' as svg.js draws them on the page: a 3D model's balls in its plain colour)
-const plainHighlight = (colour) => /^(hatch|lines|dots):(.+)$/.exec(String(colour ?? ''))?.[2] ?? colour;
+// (a patterned highlight, 'hatch:#f87171', 'dots:…' and the others, as svg.js draws them on the page: a 3D model's balls in its plain colour)
+const plainHighlight = plainColour;
 
 // marks: the drawing's colours and highlights, { atomColour, atomHighlight: Map(atom -> colour), bondColour,
 // bondHighlight: Map("a-b", the smaller index first -> colour) } }; `scale`: pixels per unit of the points;
@@ -383,7 +384,7 @@ function withAdded(marks, bonds, drawn, count) {
   return out;
 }
 
-export function stickMarkup({ elements, points: given, bonds, groups = [], marks: drawnMarks = {}, drawn = Infinity }, scale, { dark = false, collapsed = false, smallHydrogens = false, style = 'balls', hydrogens = smallHydrogens ? 'small' : 'all', fade = true, fine = true } = {}) {
+export function stickMarkup({ elements, points: given, bonds, groups = [], marks: drawnMarks = {}, drawn = Infinity }, scale, { dark = false, collapsed = false, smallHydrogens = false, style = 'balls', hydrogens = smallHydrogens ? 'small' : 'all', fade = true, fine = true, aromatic = 'circle' } = {}) {
   const background = dark ? '#1f2125' : '#ffffff';
   const marks = withAdded(drawnMarks, bonds, drawn, elements.length);
   const { byAtom } = labelColours(groups);
@@ -444,6 +445,32 @@ export function stickMarkup({ elements, points: given, bonds, groups = [], marks
     neighbours[a].push(b);
     neighbours[b].push(a);
   }
+  // the aromatic rings (rings of bonds delocalized in the drawing, Rings → aromatic): each the shortest ring of them
+  // through one of its bonds, three to eight atoms; their bonds single sticks, a circle inside each (the rest of the
+  // delocalized bonds, a carboxylate's: one and a half, a stick and a dashed one)
+  const isDelocalized = (a, b) => marks.bondDelocalized?.has(key(a, b));
+  const rings = new Map();
+  for (const [a, b, , kind] of bonds) {
+    if (kind || !isDelocalized(a, b)) continue;
+    const from = new Map([[a, null]]);
+    let wave = [a];
+    for (let depth = 0; depth < 7 && wave.length && !from.has(b); depth++) {
+      const next = [];
+      for (const i of wave) {
+        for (const j of neighbours[i]) {
+          if (from.has(j) || !isDelocalized(i, j) || (i === a && j === b)) continue;
+          from.set(j, i);
+          next.push(j);
+        }
+      }
+      wave = next;
+    }
+    if (!from.has(b)) continue;
+    const ring = [];
+    for (let i = b; i !== null; i = from.get(i)) ring.push(i);
+    if (ring.length >= 3) rings.set([...ring].sort((p, q) => p - q).join(','), ring);
+  }
+  const inRing = new Set([...rings.values()].flatMap((ring) => ring.map((i, k) => key(i, ring[(k + 1) % ring.length]))));
   const items = [];
   const gradients = new Map(); // (and masks: the <defs>)
   const joints = new Map(); // in 'sticks': each joint's sticks as wide as its ball, { d: their way out of it, stroke, half }
@@ -631,7 +658,9 @@ export function stickMarkup({ elements, points: given, bonds, groups = [], marks
     const s = add(pa, times(direction, radius(a) * into));
     const e = sub(pb, times(direction, radius(b) * into));
     if (dot(sub(e, s), direction) <= 0) continue;
-    const lines = kind ? 1 : Math.max(1, Math.min(3, Math.round(order)));
+    // (a bond delocalized in the drawing, an aromatic ring's or a carboxylate's: one and a half, a stick and a dashed one)
+    const delocalized = !kind && isDelocalized(a, b) && !inRing.has(key(a, b));
+    const lines = delocalized ? 2 : kind || inRing.has(key(a, b)) ? 1 : Math.max(1, Math.min(3, Math.round(order)));
     const toSmall = shrunk.has(a) || shrunk.has(b);
     if (lines === 1) {
       // (a coordination bond thinner, a partial one dashed, a hydrogen bond dashed and thinner still)
@@ -640,15 +669,74 @@ export function stickMarkup({ elements, points: given, bonds, groups = [], marks
     }
     // the sticks of a double or triple bond side by side: in the plane of a neighbour, unless that plane is seen
     // edge on (then across the bond on the screen, so that they don't lie on each other)
+    // (a delocalized one: its dashed stick on the side of the ring or the group, towards its other delocalized atoms)
+    const inside = delocalized ? [...neighbours[a].filter((j) => j !== b && marks.bondDelocalized.has(key(a, j))), ...neighbours[b].filter((j) => j !== a && marks.bondDelocalized.has(key(b, j)))] : [];
+    const towards = inside.length ? times(inside.reduce((sum, j) => add(sum, points[j]), [0, 0, 0]), 1 / inside.length) : null;
     const other = neighbours[a].find((j) => j !== b && !hidden.has(j)) ?? neighbours[b].find((j) => j !== a && !hidden.has(j));
-    let across = other === undefined ? null : sub(sub(points[other], pa), times(direction, dot(sub(points[other], pa), direction)));
+    const from = towards ?? (other === undefined ? null : points[other]);
+    let across = from === null ? null : sub(sub(from, pa), times(direction, dot(sub(from, pa), direction)));
     const screen = unitOf([-direction[1], direction[0], 0]);
-    if (!across || norm(across) < 1e-6 || Math.abs(dot(unitOf(across), screen)) < 0.5) across = screen;
+    if (!across || norm(across) < 1e-6 || Math.abs(dot(unitOf(across), screen)) < 0.5) {
+      across = towards && across && dot(across, screen) < 0 ? times(screen, -1) : screen; // (a dashed stick still on its inner side)
+    }
     across = unitOf(sub(across, times(direction, dot(across, direction))));
     // (in 'sticks' the lines of a double or triple bond close enough to end within the joint's ball, half a stick wide)
     const [gap, width] = (style === 'sticks' ? (lines === 2 ? [0.14, 0.11] : [0.09, 0.07]) : lines === 2 ? [0.17, 0.085] : [0.2, 0.065]);
     const offsets = lines === 2 ? [-gap / 2, gap / 2] : [-gap, 0, gap];
-    for (const o of offsets) stick(add(s, times(across, o * unit)), add(e, times(across, o * unit)), a, b, width * unit * scale, false, drawnColour);
+    offsets.forEach((o, n) => stick(add(s, times(across, o * unit)), add(e, times(across, o * unit)), a, b, width * unit * scale, delocalized && n === 1, drawnColour));
+  }
+  // each aromatic ring's circle: in its plane, round its middle, a little more than half as far out as its atoms, a
+  // thin stick bent round in short pieces (shaded, paler at the back, behind and in front of the balls as it goes)
+  for (const ring of rings.values()) {
+    if (style === 'spacefill' || ring.some((i) => hidden.has(i))) continue;
+    const c = times(ring.reduce((sum, i) => add(sum, points[i]), [0, 0, 0]), 1 / ring.length);
+    let normal = [0, 0, 0];
+    ring.forEach((i, k) => { normal = add(normal, cross(sub(points[i], c), sub(points[ring[(k + 1) % ring.length]], c))); }); // (Newell's)
+    if (norm(normal) < 1e-9) continue;
+    normal = unitOf(normal);
+    const u = unitOf(sub(sub(points[ring[0]], c), times(normal, dot(sub(points[ring[0]], c), normal))));
+    const v = cross(normal, u);
+    const r = 0.6 * ring.reduce((sum, i) => sum + norm(sub(points[i], c)), 0) / ring.length;
+    const colours = new Set(ring.map((i, k) => marks.bondColour?.get(key(i, ring[(k + 1) % ring.length])) ?? groupBond(i, ring[(k + 1) % ring.length]) ?? own(i)));
+    const colour = colours.size === 1 ? [...colours][0] : colourOf('C', dark);
+    const width = (style === 'sticks' ? 0.11 : 0.085) * unit * scale;
+    // (one smooth line in two halves, the back one and the front one, each at its depth and paled as far back as it
+    // is: shaded as a stick is, darker at its edges, lighter along its middle)
+    const N = 48;
+    const round = Array.from({ length: N + 1 }, (_, k) => add(c, add(times(u, r * Math.cos((2 * Math.PI * k) / N)), times(v, r * Math.sin((2 * Math.PI * k) / N)))));
+    const deepest = round.reduce((best, p, k) => (p[2] < round[best][2] ? k : best), 0);
+    for (const half of [0, 1]) {
+      const part = Array.from({ length: N / 2 + 1 }, (_, k) => round[(deepest + half * (N / 2) + k) % N]);
+      const z = part.reduce((sum, p) => sum + p[2], 0) / part.length;
+      const tone = mix(colour, background, back(z));
+      const d = `M${part.map((p) => at(p).map(f).join(',')).join('L')}`;
+      // (dashed, as the drawing's are, Settings → Aromatic rings: Dashed; its dashes as long as the drawing's)
+      const ends = aromatic === 'dashed' ? ` stroke-linecap="butt" stroke-dasharray="${f(0.08 * unit * scale)} ${f(0.07 * unit * scale)}"` : ' stroke-linecap="round"';
+      items.push({ z, markup: `<path d="${d}" fill="none" stroke="${mix(tone, '#000000', 0.3)}" stroke-width="${f(width)}"${ends} stroke-linejoin="round"/><path d="${d}" fill="none" stroke="${mix(tone, '#ffffff', 0.25)}" stroke-width="${f(width * 0.45)}"${ends} stroke-linejoin="round"/>` });
+    }
+  }
+  // the drawing's ring fills (marks.ringFills: each { atoms, in the ring's order, color }): a flat polygon in the ring,
+  // up to its sticks (its own bonds and balls not tinted), see-through as a highlight is (THROUGH: what lies behind it
+  // shows, tinted), paler the further back; painted behind its ring's frontmost atom, so that the ring, its circle too,
+  // is drawn over it and what lies behind it is seen through it
+  for (const { atoms: ring, color } of marks.ringFills ?? []) {
+    if (style === 'spacefill' || ring.length < 3 || ring.some((i) => i >= points.length || hidden.has(i))) continue;
+    const c = times(ring.reduce((sum, i) => add(sum, points[i]), [0, 0, 0]), 1 / ring.length);
+    // (each edge in by 0.4 of a stick's width: under the ring's own sticks, which are drawn over it, a single bond's
+    // and a double bond's inner line alike, so that no gap shows between them and the fill; each corner moved in along
+    // its angle's bisector as far as keeps both its edges so)
+    const edge = 0.4 * (style === 'sticks' ? LICORICE : STICK) * unit;
+    const corners = ring.map((i, k) => {
+      const [before, after] = [points[ring[(k + ring.length - 1) % ring.length]], points[ring[(k + 1) % ring.length]]];
+      const [u, v] = [unitOf(sub(before, points[i])), unitOf(sub(after, points[i]))];
+      const half = Math.acos(Math.max(-1, Math.min(1, dot(u, v)))) / 2;
+      const bisector = unitOf(add(u, v));
+      const d = Math.min(edge / Math.max(Math.sin(half), 0.2), norm(sub(c, points[i])));
+      return norm(bisector) > 1e-9 ? add(points[i], times(bisector, d)) : points[i];
+    });
+    const z = Math.min(...ring.map((i) => points[i][2]));
+    const tone = mix(/^#[0-9a-f]{6}$/i.test(plainHighlight(color) ?? '') ? plainHighlight(color) : '#cccccc', background, back((z + Math.max(...ring.map((i) => points[i][2]))) / 2));
+    items.push({ z: z - 1e-6, markup: `<polygon points="${corners.map((p) => at(p).map(f).join(',')).join(' ')}" fill="${tone}" opacity="${THROUGH}"/>` });
   }
   // Space-filling balls overlap deeply. Drawn back to front by their middles' depth alone, a ball whose middle is
   // nearer covers the whole overlap even where the other ball's surface is in front (two equal balls side by side:

@@ -19,6 +19,15 @@ const median = (list) => [...list].sort((p, q) => p - q)[Math.floor(list.length 
 // (the median of the bonds between heavy atoms of these points)
 const medianBond = (points, links) => median(links.map(([a, b]) => Math.hypot(...sub(points[a], points[b]))).filter((d) => d > 1e-6));
 
+// The turn from a view (`points`) to its clearest (views()), round its middle: Turn in 3D's Clearest view for a
+// drawing it opens as drawn (a view used before), whose clearest is another; null if none is found
+function turnToClearest(points, pairs, labelled) {
+  const [best] = views(points, pairs, { count: 1, labelled });
+  if (!best) return null;
+  const [a, b] = [centroid(points), centroid(best.points3)];
+  return bestRotation(points.map((p) => sub(p, a)), best.points3.map((p) => sub(p, b)));
+}
+
 // The model's every atom (model.atoms) placed as the view starts (`start`: the molecule's own atoms as the
 // view has them), so that the stick model turns with the drawing: the same rigid move as from the model's points.
 // With the drawing's colours and highlights of the molecule's atoms and bonds (`doc`: the drawing).
@@ -31,7 +40,7 @@ export function sticksAt(model, start, molecule, doc) {
 
 // The drawing's colours and highlights of a molecule's atoms and bonds, as a stick model takes them
 export function marksOf(molecule, doc) {
-  const marks = { atomColour: new Map(), atomHighlight: new Map(), bondColour: new Map(), bondHighlight: new Map() };
+  const marks = { atomColour: new Map(), atomHighlight: new Map(), bondColour: new Map(), bondHighlight: new Map(), bondDelocalized: new Map(), ringFills: [] };
   molecule.atomIds.forEach((id, k) => {
     const atom = doc.atoms.get(id);
     if (atom?.color) marks.atomColour.set(k, atom.color);
@@ -43,7 +52,13 @@ export function marksOf(molecule, doc) {
     const key = `${Math.min(a, b)}-${Math.max(a, b)}`;
     if (bond?.color) marks.bondColour.set(key, bond.color);
     if (bond?.highlight) marks.bondHighlight.set(key, bond.highlight);
+    if (bond?.delocalized) marks.bondDelocalized.set(key, true); // (aromatic, COO⁻: drawn so, Rings → aromatic)
   });
+  // (its rings' fills: by its atoms' places)
+  for (const fill of doc.fills?.values() ?? []) {
+    const atoms = fill.atoms.map((id) => molecule.atomIds.indexOf(id));
+    if (atoms.every((k) => k >= 0)) marks.ringFills.push({ atoms, color: fill.color });
+  }
   return marks;
 }
 
@@ -119,7 +134,9 @@ export async function moleculeView(ed, targets, cancelled = () => false, { wait 
       unit = keptUnit(built, kept.points, molecule);
     }
   }
-  return { job, molecule, model, kept, clearest, sticks, unit };
+  // (opened as drawn: its clearest view another, Clearest view turns to it)
+  const clearestTurn = kept ? turnToClearest(kept.points, model.pairs, molecule.elements.map((el) => el !== 'C')) : null;
+  return { job, molecule, model, kept, clearest, clearestTurn, sticks, unit };
 }
 
 // Several molecules turned together (scene3d.js): each built in 3D on its own (or, all drawn from a 3D view before,
@@ -136,12 +153,17 @@ export async function sceneView(ed, pieces, cancelled = () => false, { inAngstro
   let bases;
   let sticks;
   let unit = SCENE_UNIT;
+  let clearestTurn = null;
   if (kept) {
     // as drawn: each molecule's part of the shape kept (and its stick model: the shape, its hydrogens placed on it)
     let start = 0;
     bases = job.molecules.map((m) => kept.points3.slice(start, (start += m.atomIds.length)));
     sticks = job.molecules.map((m, p) => shapeSticks(job.RDKit, m, bases[p]));
     unit = null;
+    // (its clearest view, for Clearest view: it opens as drawn)
+    const offsets = job.molecules.map((m, p) => job.molecules.slice(0, p).reduce((sum, x) => sum + x.atomIds.length, 0));
+    const pairs = [...job.molecules.flatMap((m, p) => m.links.map((l) => [l.a + offsets[p], l.b + offsets[p]])), ...hbonds.map(({ p, i, q, j }) => [i + offsets[p], j + offsets[q]])];
+    clearestTurn = turnToClearest(kept.points3, pairs, job.molecules.flatMap((m) => m.elements.map((el) => el !== 'C')));
     for (const [p, m] of job.molecules.entries()) {
       if (sticks[p]) continue;
       const built = await model3D(job, m);
@@ -193,5 +215,5 @@ export async function sceneView(ed, pieces, cancelled = () => false, { inAngstro
   }
   // (the hydrogen bonds' sticks from the hydrogens the force field gave them)
   pointHydrogenBonds({ points: together.base, bonds: together.bonds, elements: together.elements });
-  return { job, hbonds, all, kept, bases, together, unit };
+  return { job, hbonds, all, kept, bases, together, unit, clearestTurn };
 }

@@ -11,7 +11,7 @@ import { depthOf, styleOf } from '../render/style.js';
 import { canShareFiles, copyLink, copyPicture, exportAs, openFile, openRecent, printDrawing, reloadKeepingView, sharePicture } from './actions.js';
 import { COARSE, setTouchMode, touchMode } from './pointer.js';
 import { iconStyle, setIconStyle } from './iconStyle.js';
-import { COLOR_GRIDS, parseColor, recentColors, rememberColor } from './colors.js';
+import { COLOR_GRIDS, hexOfHsl, hexOfRgb, hslOf, parseColor, recentColors, rememberColor, rgbOf } from './colors.js';
 import { icons } from './icons.jsx';
 
 // A floating panel under (or beside) an anchor element; closes on Esc or a
@@ -453,7 +453,7 @@ export function SettingsMenu({ editor, anchor, onClose, theme, setTheme, onCusto
             editor.touched();
           }}
           onPointerUp={(e) => e.currentTarget.blur()} />
-        <span className="small value">{depthOf(editor.drawingStyle().depth) === 0 ? t('even') : `${Math.round(depthOf(editor.drawingStyle().depth) * 100)} %`}</span>
+        <span className="small value">{depthOf(editor.drawingStyle().depth) === 0 ? t('off') : `${Math.round(depthOf(editor.drawingStyle().depth) * 100)} %`}</span>
       </label>
       {/* (this drawing's style for new drawings too: only when it isn't already) */}
       {/* (its look as drawn, the settings' where it says none: compared whole) */}
@@ -472,7 +472,7 @@ export function SettingsMenu({ editor, anchor, onClose, theme, setTheme, onCusto
       </div>
       <div className="row" style={{ padding: '2px 10px' }} title={t('All C: every carbon written (CH₃, CH₂, CH), for those who don\'t yet read a corner as a carbon')}>
         <span className="name">{t('Carbons')}</span>
-        <Choice value={{ ends: 'on', line: 'off', all: 'all' }[editor.drawingLook().carbons]} options={[['on', 'CH₃'], ['off', t('Plain line')], ['all', t('All C')]]}
+        <Choice value={{ ends: 'on', line: 'off', all: 'all' }[editor.drawingLook().carbons]} options={[['on', 'CH₃'], ['off', t('line')], ['all', t('All C')]]}
           onChange={(v) => editor.setDrawingLook({ carbons: { on: 'ends', off: 'line', all: 'all' }[v] })} />
       </div>
       <div className="row" style={{ padding: '2px 10px' }}>
@@ -570,27 +570,64 @@ export function Swatches({ value, onPick, allowNone = true, palette = PALETTE, c
         <button type="button" className={`swatch custom${other ? ' on' : ''}`} title={t('More colours, or a colour code')} aria-label={t('More colours, or a colour code')}
           data-testid="more-colours" onClick={(e) => setPicker(picker ? null : e.currentTarget)} />
       )}
-      {picker && <ColorPicker anchor={picker} value={value} list={list} onClose={() => setPicker(null)} onPick={(color) => {
-        setPicker(null);
-        onPick(color);
+      {picker && <ColorPicker anchor={picker} value={value} list={list} onClose={() => setPicker(null)} onPick={(color, step) => {
+        if (!step) setPicker(null);
+        onPick(color, step);
       }} />}
     </div>
   );
 }
 
-// More colours: the ones used last, a grid by hue and lightness, a colour
-// code (#c05, #cc0055, rgb(…), a name) and the system's colour dialog.
-// Whatever is picked is remembered for next time, in `list` (highlights apart).
+// More colours, all in one: the ones used last, a grid by hue and lightness (a click takes one), sliders that mix
+// one from the colour now (hue, saturation and lightness, or red, green and blue: taken live as they move, one undo
+// step) and a colour code (#c05, #cc0055, rgb(…), a name; Enter or OK takes it). Whatever is picked is remembered for
+// next time, in `list` (highlights apart). `onPick(colour, step)`: `step` while the sliders move (the colour taken,
+// the picker staying open), none when it is picked for good (the picker closes).
+const MIXER_KEY = 'olomol-mixer';
 export function ColorPicker({ anchor, value, onPick, onClose, side = 'below', list = 'paint' }) {
+  const start = parseColor(value ?? '') ?? (list === 'highlight' ? '#ffd59e' : '#0044cc');
   const [text, setText] = useState(value ?? '');
+  const [channels, setChannels] = useState(() => hslOf(start)); // (hue, saturation, lightness: kept so, a grey keeps its hue)
+  const [mode, setMode] = useState(() => (localStorage.getItem(MIXER_KEY) === 'rgb' ? 'rgb' : 'hsl'));
+  const step = useRef({}); // (this picker's slider changes: one undo step)
+  const mixed = useRef(null);
   const typed = parseColor(text);
   const pick = (color) => {
     rememberColor(color, list);
-    onPick(color);
+    // (the colour the sliders gave already taken: only closing)
+    if (color === mixed.current) onClose();
+    else onPick(color);
+  };
+  const close = () => {
+    if (mixed.current) rememberColor(mixed.current, list);
+    onClose();
+  };
+  const mix = (next) => {
+    const color = hexOfHsl(next);
+    setChannels(next);
+    setText(color);
+    mixed.current = color;
+    onPick(color, step.current);
+  };
+  const current = hexOfHsl(channels);
+  const rgb = rgbOf(current);
+  const [h, sat, l] = channels;
+  const stops = (colours) => `linear-gradient(to right, ${colours.join(', ')})`;
+  const sliders = mode === 'hsl'
+    ? [['H', t('Hue'), 360, h, stops([0, 60, 120, 180, 240, 300, 360].map((x) => hexOfHsl([x, sat, l])))],
+      ['S', t('Saturation'), 100, sat, stops([hexOfHsl([h, 0, l]), hexOfHsl([h, 100, l])])],
+      ['L', t('Lightness'), 100, l, stops(['#000000', hexOfHsl([h, sat, 50]), '#ffffff'])]]
+    : [0, 1, 2].map((k) => [['R', 'G', 'B'][k], [t('Red'), t('Green'), t('Blue')][k], 255, rgb[k],
+      stops([0, 255].map((v) => hexOfRgb(rgb.map((c, j) => (j === k ? v : c)))))]);
+  const slide = (k, v) => {
+    if (mode === 'hsl') return mix(channels.map((c, j) => (j === k ? v : c)));
+    const next = hslOf(hexOfRgb(rgb.map((c, j) => (j === k ? v : c))));
+    // (a grey has no hue of its own: the one it had kept)
+    mix(next[1] ? next : [h, next[1], next[2]]);
   };
   const recent = recentColors(list);
   return (
-    <Popover anchor={anchor} onClose={onClose} side={side} className="menu color-picker">
+    <Popover anchor={anchor} onClose={close} side={side} className="menu color-picker">
       {recent.length > 0 && (
         <>
           <div className="title">{t('Used last')}</div>
@@ -603,15 +640,32 @@ export function ColorPicker({ anchor, value, onPick, onClose, side = 'below', li
       <div className="grid">
         {COLOR_GRIDS[list].flat().map((c) => <button key={c} type="button" className={`cell${value === c ? ' on' : ''}`} style={{ background: c }} title={c} aria-label={c} onClick={() => pick(c)} />)}
       </div>
+      <div className="mixer" data-testid="colour-mixer">
+        <div className="seg" role="group" aria-label={t('Mix by')}>
+          {[['hsl', 'HSL', t('Hue, saturation, lightness')], ['rgb', 'RGB', t('Red, green, blue')]].map(([key, name, title]) => (
+            <button key={key} type="button" className={mode === key ? 'on' : ''} aria-pressed={mode === key} title={title}
+              onClick={() => { setMode(key); localStorage.setItem(MIXER_KEY, key); }}>{name}</button>
+          ))}
+        </div>
+        {sliders.map(([name, title, max, v, track], k) => (
+          <label key={name} className="mix-row" title={title}>
+            <span className="mix-name">{name}</span>
+            <input type="range" min={0} max={max} step={1} value={v} aria-label={title} data-testid={`mix-${name}`} style={{ '--track': track }}
+              onChange={(e) => slide(k, Number(e.target.value))} />
+            <span className="mix-value">{Math.round(v)}</span>
+          </label>
+        ))}
+      </div>
       <div className="row code">
         <span className="swatch" style={{ background: typed ?? 'transparent' }} />
         <input className="field" value={text} placeholder="#cc0055" spellCheck={false} autoCapitalize="none" autoCorrect="off" data-testid="colour-code" aria-label={t('Colour code')}
-          title={t('A colour code: #cc0055, #c05, rgb(204, 0, 85) or a name (teal); Enter takes it')} autoFocus
-          onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && typed && pick(typed)} />
+          title={t('A colour code: #cc0055, #c05, rgb(204, 0, 85) or a name (teal); Enter takes it')} autoFocus={!COARSE}
+          onChange={(e) => {
+            setText(e.target.value);
+            const color = parseColor(e.target.value);
+            if (color) setChannels(hslOf(color));
+          }} onKeyDown={(e) => e.key === 'Enter' && typed && pick(typed)} />
         <button type="button" className="btn" disabled={!typed} onClick={() => pick(typed)}>{t('OK')}</button>
-        <label className="swatch custom" title={t("The system's colour dialog")} aria-label={t("The system's colour dialog")}>
-          <input type="color" value={typed ?? value ?? '#000000'} onChange={(e) => setText(e.target.value)} />
-        </label>
       </div>
     </Popover>
   );

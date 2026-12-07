@@ -358,7 +358,7 @@ export function buildScene(doc, settingsGiven = DEFAULT_SETTINGS, { debug = fals
     ringPolygons: ringAtoms.map((ring) => ring.map(pos)),
     fills: [...doc.fills.values()].filter((fill) => ringIntact(doc, fill, byAtom)).map((fill) => ({ fill, polygon: fillPolygon(fill.atoms.map((id) => atoms.get(id))) })),
     // (`atom`: one of the ring's, for the molecule it is drawn with)
-    circles: circles.map((ring) => ({ ...aromaticCircle(ring.map(pos), ring.map((id, k) => doc.bonds.get(byAtom.get(id).find((b) => otherEnd(b, id) === ring[(k + 1) % ring.length]).id).color), ink), dashed: settings.aromaticStyle === 'dashed', atom: ring[0] })),
+    circles: circles.map((ring) => ({ ...aromaticCircle(ring.map(pos), ring.map((id, k) => doc.bonds.get(byAtom.get(id).find((b) => otherEnd(b, id) === ring[(k + 1) % ring.length]).id)), ink), dashed: settings.aromaticStyle === 'dashed', atom: ring[0] })),
     // (circled as the atoms' charges are, with ⊕ and ⊖ set)
     ringCharges: spread.centred.map(({ ring, charge }) => ({ at: centroid(ring.map(pos)), text: chargeText(charge), charge, circled: settings.chargeStyle === 'circled', color: ink, atom: ring[0] })),
     curves: new Map(),
@@ -848,11 +848,16 @@ const chargeText = (charge) => `${Math.abs(charge) > 1 ? Math.abs(charge) : ''}$
 // (within 1 %) in a regular ring; in a ring seen in perspective it is that
 // curve seen alike, in the ring's plane; in one drawn out of shape it
 // follows the shape; it moves smoothly with the atoms. Coloured like the
-// bonds if they all have the same colour. { corners (the control points), color }
-function aromaticCircle(polygon, colors, ink) {
+// bonds if they all have the same colour; in Turn in 3D, its bonds paler the further back (bond.depth), as pale as
+// they are on average. { corners (the control points), color }
+const HEX = /^#[0-9a-f]{6}$/i;
+const meanColour = (list) => `#${[1, 3, 5].map((k) => Math.round(list.reduce((s, c) => s + Number.parseInt(c.slice(k, k + 2), 16), 0) / list.length).toString(16).padStart(2, '0')).join('')}`;
+function aromaticCircle(polygon, bonds, ink) {
   const [cx, cy] = centroid(polygon);
   const corners = polygon.map(([x, y]) => [cx + 0.62 * (x - cx), cy + 0.62 * (y - cy)]);
-  const color = colors.every((c) => c === colors[0]) && colors[0] ? colors[0] : ink;
+  const colors = bonds.map((b) => b.color);
+  const faded = bonds.every((b) => typeof b.depth === 'number' && HEX.test(b.color ?? ''));
+  const color = faded ? meanColour(colors) : colors.every((c) => c === colors[0]) && colors[0] ? colors[0] : ink;
   return { cx, cy, corners, color };
 }
 

@@ -30,12 +30,13 @@ import { backGroups, dihedralDrawn, drawnAngle, meantAngle, dihedralOf, groupsAr
 import { bracketAtoms, changeCharge, highlightObjects, keepApart, keepTogether, numberAtoms, paintObjects, setAtomNumber, toggleLonePairs } from '../editor/tools.js';
 import { t } from '../i18n/i18n.js';
 import { icons } from './icons.jsx';
+import { patternOf } from '../model/colour.js';
 import { pubchemLink } from './actions.js';
 import { allowed } from '../features.js';
 import { CycleControls, HIGHLIGHTS, Swatches } from './Menus.jsx';
 import { schemeIds, selectedCycle } from '../arrange/cycle.js';
 import { SHADE } from '../render/orbitals.js';
-import { MODEL_LOOK, outOfDate } from '../render/model3d.js';
+import { MODEL_LOOK, modelCueOn, outOfDate } from '../render/model3d.js';
 import { updateModel } from '../editor/models3d.js';
 import { multiply, rotationAbout } from '../layout/threeD.js';
 
@@ -44,12 +45,31 @@ import { copyText, nameSelected, noNameText, putUnder } from './naming.js';
 import { nameOf } from '../chem/naming.js';
 import { liveNameOf } from '../editor/liveNames.js';
 
-const Seg = ({ value, options, onChange }) => (
-  <span className="seg">
-    {options.map(([key, label, title]) => (
-      <button key={String(key)} type="button" title={title ?? label} className={value === key ? 'on' : ''} onClick={() => onChange(key)}>{label}</button>
+// (an option: [key, label, title, icon]; with an icon, the label is its accessible name and the tooltip's start)
+const Seg = ({ value, options, onChange, className = '', 'data-testid': testId }) => (
+  <span className={`seg ${className}`.trim()} data-testid={testId}>
+    {options.map(([key, label, title, icon]) => (
+      <button key={String(key)} type="button" title={title ?? label} aria-label={icon ? label : undefined} className={value === key ? 'on' : ''} onClick={() => onChange(key)}>{icon ?? label}</button>
     ))}
   </span>
+);
+
+// A one-off action as a tile: its icon over its name, three to a row (.tiles). In a fixed order, those that come and
+// go with the selection last: the others never move, so the hand learns where each is
+const Tile = ({ icon, label, children, className = 'btn tile', ...props }) => (
+  <button type="button" className={className} {...props}>{icon}<span className="label">{label}</span>{children}</button>
+);
+
+// An on or off choice as the other rows have theirs: its name on the left, a tick in a box as tall as their choices
+// at the end of the row (some of the selection on, some not: –; a click then puts it on for all)
+const Tick = ({ name, title, value, onChange, testId }) => (
+  <div className="row" title={title}>
+    <span className="name wide">{name}</span>
+    <span className="seg tickbox">
+      <button type="button" role="checkbox" aria-checked={value === undefined ? 'mixed' : value} aria-label={name} data-testid={testId}
+        className={value ? 'on' : ''} onClick={() => onChange(!value)}>{value === undefined ? '–' : value ? '✓' : ''}</button>
+    </span>
+  </div>
 );
 
 // Which side of its reaction arrow a text or a molecule (its atoms) is on,
@@ -105,44 +125,61 @@ function chargeText(charge) {
 // The value all objects share, or undefined if they differ.
 const common = (objects, key) => (objects.every((o) => o[key] === objects[0][key]) ? objects[0][key] : undefined);
 
-// A highlight's pattern and colour: 'hatch:#ffb3b3' → ['hatch', '#ffb3b3'], a plain one ['', its colour]
-const PATTERNED = /^(hatch|lines|dots):(.+)$/;
-const patternOf = (highlight) => { const m = PATTERNED.exec(highlight ?? ''); return m ? [m[1], m[2]] : ['', highlight ?? null]; };
+// The Pattern row's choices: [key, name, tooltip, icon], none first, in colour.js's order
+const PATTERN_CHOICES = () => [
+  ['', t('no pattern'), t('No pattern: the colour alone'), icons.patternNone],
+  ['hatch', t('hatched'), t('Diagonal stripes: told apart without colour, in black and white or by colour-blind readers'), icons.patternHatch],
+  ['lines', t('lines'), t('Upright lines: told apart without colour'), icons.patternLines],
+  ['dots', t('dots'), t('Dots: told apart without colour'), icons.patternDots],
+  ['cross', t('cross-hatched'), t('Cross-hatched: both diagonals, told apart without colour'), icons.patternCross],
+  ['rings', t('rings'), t('Rings: open circles, larger than the dots, told apart without colour'), icons.patternRings],
+  ['waves', t('waves'), t('Waves: wavy lines across, told apart without colour'), icons.patternWaves],
+  ['dashes', t('dashes'), t('Dashes: short and staggered, the lightest, told apart without colour'), icons.patternDashes],
+];
 
 // The selected atoms' and bonds' highlight: its colour (a swatch), and its pattern (plain, hatched, upright lines,
 // dots), told apart without colour (in black and white, for colour-blind readers); a pattern kept when the colour
-// changes, each highlight's own colour kept when the pattern does
-function HighlightSection({ editor, objects }) {
+// changes, each highlight's own colour kept when the pattern does. The pattern also of the ring fills in the
+// selection (`fills`: the fills selected, a click on one, and those whose rings are; a colour only for the ones
+// selected, not ones lying under a selected molecule's highlights) and of a selected bond's atoms highlighted with it
+// (the highlighter on a bond highlights its atoms too).
+function HighlightSection({ editor, objects: given, fills = [] }) {
+  const objects = [...given, ...fills.map((fill) => ({ id: fill.id, highlight: fill.color }))];
   const highlights = objects.map((o) => o.highlight ?? null);
   const none = highlights.every((h) => !h);
   const parts = highlights.filter(Boolean).map(patternOf);
   const shared = (k) => (parts.length && parts.every((part) => part[k] === parts[0][k]) ? parts[0][k] : undefined);
   const colour = none ? null : objects.every((o) => o.highlight) ? shared(1) : undefined;
   const pattern = none ? '' : shared(0);
-  const ids = objects.map((o) => o.id);
+  const ids = objects.map((o) => o.id).filter((id) => !editor.doc.fills.has(id) || editor.selection.has(id));
   const repattern = (kind) => editor.change((doc) => {
+    const turned = (value) => (kind ? `${kind}:${patternOf(value)[1]}` : patternOf(value)[1]);
+    const things = new Set();
     for (const o of objects) {
       const thing = doc.atoms.get(o.id) ?? doc.bonds.get(o.id) ?? doc.texts.get(o.id);
-      if (!thing?.highlight) continue;
-      const [, base] = patternOf(thing.highlight);
-      thing.highlight = kind ? `${kind}:${base}` : base;
+      if (thing?.highlight) things.add(thing);
+      // (a bond's atoms, highlighted in its colour)
+      const bond = doc.bonds.get(o.id);
+      if (bond?.highlight) {
+        for (const end of [doc.atoms.get(bond.a), doc.atoms.get(bond.b)]) if (end?.highlight && patternOf(end.highlight)[1] === patternOf(bond.highlight)[1]) things.add(end);
+      }
+      const fill = doc.fills.get(o.id);
+      if (fill?.color) fill.color = turned(fill.color);
     }
+    for (const thing of things) thing.highlight = turned(thing.highlight);
   });
   return (
-    <section data-testid="highlight-section">
-      <h3>{t('Highlight')}</h3>
+    <div className="highlight" data-testid="highlight-section">
+      <h4>{t('Highlight')}</h4>
       <Swatches value={colour} palette={HIGHLIGHTS} list="highlight" noneTitle={t('No highlight')}
-        onPick={(h) => highlightObjects(editor, ids, h && pattern ? `${pattern}:${h}` : h)} />
+        onPick={(h, step) => highlightObjects(editor, ids, h && pattern ? `${pattern}:${h}` : h, step)} />
       {!none && (
         <div className="row">
           <span className="name">{t('Pattern')}</span>
-          <Seg value={pattern} onChange={repattern} options={[
-            ['', t('no pattern')], ['hatch', t('hatched'), t('Diagonal stripes: told apart without colour, in black and white or by colour-blind readers')],
-            ['lines', t('lines'), t('Upright lines: told apart without colour')], ['dots', t('dots'), t('Dots: told apart without colour')],
-          ]} />
+          <Seg className="patterns" value={pattern} onChange={repattern} options={PATTERN_CHOICES()} />
         </div>
       )}
-    </section>
+    </div>
   );
 }
 
@@ -410,7 +447,7 @@ function useMoleculeLabel(editor) {
 // everything selected, as without orbitals) or the other phase's lobe (white unless painted), each button
 // showing that lobe's colour. The choice is kept while the page is open.
 let lobeChosen = 'shaded';
-function ColourSection({ editor, ids, color, orbitals }) {
+function ColourSection({ editor, ids, color, orbitals, children = null }) {
   const [lobe, setLobe] = useState(lobeChosen);
   const choose = (which) => {
     lobeChosen = which;
@@ -431,8 +468,9 @@ function ColourSection({ editor, ids, color, orbitals }) {
         </div>
       )}
       {other
-        ? <Swatches value={otherColour} noneTitle={t('White')} onPick={(colorOther) => editor.change(() => orbitals.forEach((o) => { o.colorOther = colorOther; }))} />
-        : <Swatches value={color} onPick={(c) => paintObjects(editor, ids, c)} />}
+        ? <Swatches value={otherColour} noneTitle={t('White')} onPick={(colorOther, step) => editor.change(() => orbitals.forEach((o) => { o.colorOther = colorOther; }), { step })} />
+        : <Swatches value={color} onPick={(c, step) => paintObjects(editor, ids, c, step)} />}
+      {children}
     </section>
   );
 }
@@ -444,7 +482,7 @@ const commonLook = (items, key) => (items.every((item) => lookOf(item, key) === 
 // each in degrees from how the models were turned when they were selected (`base`), so that the three stay
 // independent; a slide one undo step (a checkpoint as it starts, as a drag). Turned another way meanwhile (Turn in
 // 3D, undo): the sliders start again from there.
-const TURNS = [['y', () => t('Left–right')], ['x', () => t('Back–forward')], ['z', () => t('In the page')]];
+const TURNS = [['y', () => t('Left–right')], ['x', () => t('Tilt')], ['z', () => t('In the page')]];
 const DEG = Math.PI / 180;
 // (left–right first, then back–forward, then in the page: each about the page's own axis)
 const turnedBy = (angles, base) => multiply(rotationAbout([0, 0, 1], angles.z * DEG), multiply(rotationAbout([1, 0, 0], -angles.x * DEG), multiply(rotationAbout([0, 1, 0], angles.y * DEG), base)));
@@ -496,7 +534,7 @@ function ModelSection({ editor, models, onTurn3D }) {
       )}
       <div className="row">
         <span className="name">{t('Style')}</span>
-        <Seg value={commonLook(models, 'style')} onChange={(style) => look({ style })}
+        <Seg className="stack" value={commonLook(models, 'style')} onChange={(style) => look({ style })}
           options={[['balls', t('Ball and stick')], ['sticks', t('Sticks')], ['spacefill', t('Space-filling'), t('Each atom as large as the atom itself (its van der Waals radius)')]]} />
       </div>
       <div className="row">
@@ -511,9 +549,15 @@ function ModelSection({ editor, models, onTurn3D }) {
             options={[['out', t('drawn out'), t('Draw out groups')], ['balls', t('as balls'), t('Each label one ball with its name')]]} />
         </div>
       )}
+      <div className="row" title={t('Its back paler than its front: how much, Settings → Depth cue')}>
+        <span className="name">{t('Depth cue')}</span>
+        <Seg value={models.every((item) => modelCueOn(item)) ? true : models.some((item) => modelCueOn(item)) ? undefined : false}
+          onChange={(fade) => look({ fade })} data-testid="model-depth-cue"
+          options={[[true, t('on')], [false, t('off'), t('Every atom in its full colour')]]} />
+      </div>
       <div className="row">
         <span className="name">{t('Size')}</span>
-        <Seg value={size} onChange={(value) => editor.change(() => models.forEach((item) => { item.size = value; }))}
+        <Seg className="tight" value={size} onChange={(value) => editor.change(() => models.forEach((item) => { item.size = value; }))}
           options={[[0.5, '½'], [0.75, '¾'], [1, '1', t('A bond as long as in the drawing')], [1.5, '1½'], [2, '2']]} />
       </div>
       <div className="turns" data-testid="model-turn">
@@ -527,28 +571,24 @@ function ModelSection({ editor, models, onTurn3D }) {
           </label>
         ))}
       </div>
-      {models.some((item) => item.atoms?.some((id) => editor.doc.atoms.has(id))) && (() => {
-        // (hidden in all of them: Show; else Hide, for all)
-        const hidden = models.every((item) => item.hideDrawing);
-        return (
-          <div className="row">
-            <button type="button" className={`btn${hidden ? ' on' : ''}`} aria-pressed={hidden} data-testid="model-hide-drawing"
+      {/* (its drawing hidden or shown, Turn in 3D: tiles, as the other sections' actions) */}
+      <div className="tiles">
+        {models.some((item) => item.atoms?.some((id) => editor.doc.atoms.has(id))) && (() => {
+          // (hidden in all of them: Show; else Hide, for all)
+          const hidden = models.every((item) => item.hideDrawing);
+          return (
+            <Tile icon={hidden ? icons.eye : icons.eyeOff} label={hidden ? t('Show the drawing') : t('Hide the drawing')} className={`btn tile${hidden ? ' on' : ''}`}
+              aria-pressed={hidden} data-testid="model-hide-drawing"
               title={t('Only the 3D model shown: the drawing stays in the file, hidden (show it again to change its colours or highlights, which the model takes)')}
               onClick={() => {
                 editor.change(() => models.forEach((item) => { if (hidden) delete item.hideDrawing; else item.hideDrawing = true; }));
                 // (only the models stay selected: nothing hidden to move or delete by mistake)
                 editor.select(models.map((item) => item.id));
-              }}>
-              <span className="label">{hidden ? t('Show the drawing') : t('Hide the drawing')}</span>
-            </button>
-          </div>
-        );
-      })()}
-      {models.length === 1 && onTurn3D && (
-        <div className="row">
-          <button type="button" className="btn" onClick={onTurn3D} data-testid="model-turn3d">{icons.turn3d}<span className="label">{t('Turn in 3D…')}</span></button>
-        </div>
-      )}
+              }} />
+          );
+        })()}
+        {models.length === 1 && onTurn3D && <Tile icon={icons.turn3d} label={t('Turn in 3D…')} onClick={onTurn3D} data-testid="model-turn3d" />}
+      </div>
     </section>
   );
 }
@@ -621,6 +661,10 @@ function InspectorPanel({ editor, short, onTurn3D = null }) {
   const arrows = editor.selected('arrows').map((id) => doc.arrows.get(id));
   const brackets = editor.selected('brackets').map((id) => doc.brackets.get(id));
   const texts = editor.selected('texts').map((id) => doc.texts.get(id));
+  // ring fills: those selected (a click on one), and those whose rings are (a molecule selected); and what takes a colour
+  const fills = editor.selected('fills').map((id) => doc.fills.get(id));
+  const allFills = [...doc.fills.values()].filter((fill) => editor.selection.has(fill.id) || fill.atoms.every((id) => editor.selection.has(id)));
+  const painted = [...editor.selection].filter((id) => !doc.models?.has(id) && !doc.fills.has(id));
   const models = editor.selected('models').map((id) => doc.models.get(id)).filter((item) => item?.model);
   const newmans = newmansOf(doc, editor.selectedAtoms());
   const set = (objects, changes) => editor.change(() => objects.forEach((o) => Object.assign(o, changes)));
@@ -665,7 +709,7 @@ function InspectorPanel({ editor, short, onTurn3D = null }) {
   const inner = carbons.filter((a) => scene.atoms.get(a.id).degree > 1);
   // (a Newman projection's bond seen end on: no Order, Kind or Stereo, as the keys and the bond tool keep it single)
   const bondDetails = (bonds.length === 1 || !whole) && !bonds.some((b) => isEndOn(doc, b));
-  const colors = [...ids].map((id) => doc.atoms.get(id) ?? doc.bonds.get(id) ?? doc.curves.get(id) ?? doc.arrows.get(id) ?? doc.texts.get(id) ?? doc.pluses.get(id) ?? doc.brackets.get(id) ?? doc.orbitals.get(id) ?? doc.overlaps.get(id) ?? doc.models?.get(id)).filter(Boolean);
+  const colors = [...ids].map((id) => doc.atoms.get(id) ?? doc.bonds.get(id) ?? doc.curves.get(id) ?? doc.arrows.get(id) ?? doc.texts.get(id) ?? doc.pluses.get(id) ?? doc.brackets.get(id) ?? doc.orbitals.get(id) ?? doc.overlaps.get(id) ?? doc.models?.get(id) ?? doc.fills.get(id)).filter(Boolean);
   // only side arcs of reaction arrows: no settings of their own, they can be deleted (what is at their end stays)
   if (!colors.length) {
     return (
@@ -690,6 +734,7 @@ function InspectorPanel({ editor, short, onTurn3D = null }) {
         <section>
           <h3>{molecules.length === 1 ? t('Molecule') : t('{n} molecules', { n: molecules.length })}</h3>
           {allowed('molecule-info') && <MoleculeInfo editor={editor} doc={doc} atomIds={molecules.flat()} which={which} single={molecules.length === 1} />}
+          {/* (several molecules: Names where one molecule's Name is, under the formula) */}
           {allowed('names') && molecules.length > 1 && (
             <div className="row">
               <button type="button" className="btn" onClick={() => nameSelected(editor)} data-testid="name-molecule"
@@ -724,99 +769,76 @@ function InspectorPanel({ editor, short, onTurn3D = null }) {
               </div>
             );
           })()}
+          {allowed('structure') && (() => {
+            // its rings (and charged groups such as COO⁻) drawn with single and double bonds, or aromatic: one choice,
+            // the way they are drawn lit (aromatic: any bond of the selection delocalized). A click on aromatic does it
+            // again for what is still Kekulé; on Kekulé when nothing is aromatic it says so
+            const inside = new Set(molecules.flat());
+            const aromatic = [...doc.bonds.values()].some((b) => b.delocalized && inside.has(b.a) && inside.has(b.b));
+            return (
+              <div className="row" data-testid="rings">
+                <span className="name">{t('Rings')}</span>
+                <Seg value={aromatic ? 'aromatic' : 'kekule'} onChange={(v) => (v === 'aromatic' ? aromatize(editor) : kekulize(editor))}
+                  options={[['kekule', 'Kekulé', t('Single and double bonds again (Kekulé structure)')],
+                    ['aromatic', t('aromatic'), t('Draw aromatic rings with a circle (or dashed lines, see Settings) and charged groups such as COO⁻ and NO₂ delocalized, with δ charges. Files keep single and double bonds.')]]} />
+              </div>
+            );
+          })()}
           {(() => {
-            // a molecule drawn from a 3D view (Turn in 3D: its bonds' depth), or with a 3D model: its depth cue on (its
-            // back paler, and its model's, as much as Settings → Depth cue says) or off (every atom in its full colour)
+            // a molecule drawn from a 3D view (Turn in 3D: its bonds' depth): its depth cue on (its back paler, as much
+            // as Settings → Depth cue says) or off (every atom in its full colour); a flat one has none (its 3D model:
+            // its own, in the 3D model section)
             const members = new Set(molecules.flat());
             const deep = [...doc.bonds.values()].filter((b) => typeof b.z === 'number' && members.has(b.a) && members.has(b.b));
-            const modelled = [...(doc.models?.values() ?? [])].some((item) => item.atoms?.some((id) => members.has(id)));
-            if (deep.length < 2 && !modelled) return null;
+            if (deep.length < 2) return null;
             const atoms = [...members].map((id) => doc.atoms.get(id));
             const value = atoms.every((a) => a.mist === false) ? false : atoms.some((a) => a.mist === false) ? undefined : true;
             return (
-              <div className="row" title={t('Its back paler than its front, in the drawing from a 3D view and in its 3D model: how much, Settings → Depth cue')}>
+              <div className="row" title={t('Its back paler than its front, in the drawing from a 3D view: how much, Settings → Depth cue')}>
                 <span className="name">{t('Depth cue')}</span>
                 <Seg value={value} onChange={(on) => editor.change(() => atoms.forEach((a) => { if (on) delete a.mist; else a.mist = false; }))}
                   options={[[true, t('on')], [false, t('off'), t('Every atom in its full colour')]]} data-testid="molecule-depth-cue" />
               </div>
             );
           })()}
-          {allowed('turn-in-3d') && onTurn3D && (
-            // (a molecule drawn from a 3D view opens on its shape kept, as drawn; any other is built in 3D)
-            <div className="row">
-              <button type="button" className="btn" onClick={onTurn3D} data-testid="molecule-turn3d" title={t('Turn in 3D (Shift+3): turn the selected molecule as you like, see it as it will be drawn, then use that view')}>{icons.turn3d}<span className="label">{t('Turn in 3D…')}</span></button>
-            </div>
-          )}
           {allowed('text') && (() => {
-            // IUPAC numbers, worked out again after each change; or numbers set by hand
+            // IUPAC numbers, worked out again after each change; numbers set by hand: – (a click numbers it by the rules
+            // instead; off takes every number away)
             const auto = molecules.map((members) => members.some((id) => doc.atoms.get(id).autoNumber));
             const on = auto.every(Boolean);
             const own = molecules.some((members, k) => !auto[k] && members.some((id) => doc.atoms.get(id).number != null));
             const numbering = molecules.length === 1 && on ? scene.numbering.get(scene.fragOf.get(molecules[0][0])) : null;
             return (
               <>
-                <label className="row tick" title={t('Number the main chain or ring by the IUPAC rules, again after every change; the atom number tool (with Text) numbers atoms in your own order')}>
-                  <input type="checkbox" checked={on} ref={(el) => el && (el.indeterminate = !on && auto.some(Boolean))} data-testid="atom-numbers"
-                    onChange={(e) => numberAtoms(editor, molecules, e.target.checked)} />
-                  {t('IUPAC numbering')}
-                </label>
+                <Tick name={t('IUPAC numbering')} testId="atom-numbers" value={on ? true : auto.some(Boolean) || own ? undefined : false}
+                  onChange={(v) => numberAtoms(editor, molecules, v)}
+                  title={t('Number the main chain or ring by the IUPAC rules, again after every change; the atom number tool (with Text) numbers atoms in your own order')} />
                 {numbering && <div className="why" data-testid="numbering-why">{numberingReasons(numbering).map((line) => <p key={line}>{line}</p>)}</div>}
-                {own && (
-                  <button type="button" className="btn" onClick={() => numberAtoms(editor, molecules, false)}>
-                    {icons.trash}<span className="label">{t('Remove own numbers')}</span>
-                  </button>
-                )}
               </>
             );
           })()}
           {allowed('molecule-info') && (() => {
-            // R/S and E/Z labels for the selected atoms and bonds (a whole molecule: all of its)
+            // R/S and E/Z labels for the selected atoms and bonds (a whole molecule: all of its); Λ/Δ at a metal too
             const ids = editor.selectedAtoms();
             const inside = new Set(ids);
             const targets = [...ids.map((id) => doc.atoms.get(id)), ...[...doc.bonds.values()].filter((b) => inside.has(b.a) && inside.has(b.b) && !b.kind)];
             const on = targets.filter((o) => o.cipLabel).length;
             return (
-              <label className="row tick" title={t('R/S at stereocentres and E/Z at double bonds (from RDKit), Λ/Δ at an octahedral metal with chelates, for the selected atoms and bonds: a whole molecule, or single ones; they go into pictures and files')}>
-                <input type="checkbox" checked={on === targets.length} ref={(el) => el && (el.indeterminate = on > 0 && on < targets.length)} data-testid="cip-labels"
-                  onChange={(e) => set(targets, { cipLabel: e.target.checked || undefined })} />
-                {t('R/S, E/Z, Λ/Δ')}
-              </label>
+              <Tick name={t('R/S, E/Z, Λ/Δ')} testId="cip-labels" value={on && on === targets.length ? true : on ? undefined : false}
+                onChange={(v) => set(targets, { cipLabel: v || undefined })}
+                title={t('R/S at stereocentres and E/Z at double bonds (from RDKit), Λ/Δ at an octahedral metal with chelates, for the selected atoms and bonds: a whole molecule, or single ones; they go into pictures and files')} />
             );
           })()}
-          {(allowed('structure') || allowed('brackets')) && (
-          <div className="row">
-            {allowed('structure') && (<>
-            <button type="button" className="btn" onClick={() => aromatize(editor)}
-              title={t('Draw aromatic rings with a circle (or dashed lines, see Settings) and charged groups such as COO⁻ and NO₂ delocalized, with δ charges. Files keep single and double bonds.')}>
-              {icons.aromatic}<span className="label">{t('Aromatize')}</span>
-            </button>
-            <button type="button" className="btn" onClick={() => kekulize(editor)} title={t('Single and double bonds again (Kekulé structure)')}>
-              {icons.benzene}<span className="label">Kekulé</span>
-            </button>
-            </>)}
-            {allowed('brackets') && (
-            <button type="button" className="btn" onClick={() => bracketAtoms(editor, editor.selectedAtoms())}
-              title={t('Brackets round the selected atoms: whole molecules for a transition state or an ion, part of a chain for a repeating unit (with n)')}>
-              {icons.bracket}<span className="label">{t('Brackets')}</span>
-            </button>
+          <div className="tiles">
+            {/* (Turn in 3D: the top bar's; Brackets: the left bar's, with the atoms selected) */}
+            {molecules.length > 1 && allowed('structure') && (
+              <Tile icon={icons.link} label={t('One compound')} data-testid="keep-together" onClick={() => keepTogether(editor, molecules)}
+                title={t('The selected molecules as one compound (a salt such as K₂SiF₆): they move, line up and count as one, in its formula and SMILES; an invisible link joins them (Settings shows it)')} />
+            )}
+            {linked && allowed('structure') && (
+              <Tile icon={icons.ungroup} label={t('Separate')} data-testid="keep-apart" onClick={() => keepApart(editor, molecules.flat())} title={t('Separate the molecules again')} />
             )}
           </div>
-          )}
-          {(molecules.length > 1 || linked) && allowed('structure') && (
-            <div className="row">
-              {molecules.length > 1 && (
-                <button type="button" className="btn" data-testid="keep-together" onClick={() => keepTogether(editor, molecules)}
-                  title={t('The selected molecules as one compound (a salt such as K₂SiF₆): they move, line up and count as one, in its formula and SMILES; an invisible link joins them (Settings shows it)')}>
-                  {icons.link}<span className="label">{t('One compound')}</span>
-                </button>
-              )}
-              {linked && (
-                <button type="button" className="btn" data-testid="keep-apart" onClick={() => keepApart(editor, molecules.flat())} title={t('Separate the molecules again')}>
-                  <span className="label">{t('Separate')}</span>
-                </button>
-              )}
-            </div>
-          )}
           {whole && molecules.every((members) => members.some((id) => doc.arrows.has(doc.atoms.get(id).arrow))) && (
             <ArrowSide editor={editor} objects={molecules.flat().map((id) => doc.atoms.get(id))} slotKey="arrowSlot" orderKey="arrowOrder" />
           )}
@@ -880,7 +902,7 @@ function InspectorPanel({ editor, short, onTurn3D = null }) {
                     Lewis symbol; or set: each unpaired electron on a place of its own, the singlet's two together. On
                     an atom without bonds its lone pairs come on too: a Lewis symbol shows all its electrons, ·Ṇ̈·.
                     A value that is what auto gives is kept as auto) */}
-                <Seg value={common(atoms.map((a) => ({ v: a.radical || 0 })), 'v')} options={[[0, atoms.length === 1 && scene.atoms.get(atoms[0].id)?.chem.implied ? `${t('auto')} (${scene.atoms.get(atoms[0].id).chem.radicalCode === 1 ? '••' : scene.atoms.get(atoms[0].id).chem.implied})` : t('auto'), t('as the electron count gives: an odd electron left by the H count unpaired (·CH₃), a lone atom with H 0 as its Lewis symbol')], [2, '1', t('one unpaired electron (a radical)')], [3, '2', t('two unpaired electrons, each on its own side (triplet; ·Ö̤· in a Lewis symbol)')],
+                <Seg className="tight" value={common(atoms.map((a) => ({ v: a.radical || 0 })), 'v')} options={[[0, atoms.length === 1 && scene.atoms.get(atoms[0].id)?.chem.implied ? `${t('auto')} (${scene.atoms.get(atoms[0].id).chem.radicalCode === 1 ? '••' : scene.atoms.get(atoms[0].id).chem.implied})` : t('auto'), t('as the electron count gives: an odd electron left by the H count unpaired (·CH₃), a lone atom with H 0 as its Lewis symbol')], [2, '1', t('one unpaired electron (a radical)')], [3, '2', t('two unpaired electrons, each on its own side (triplet; ·Ö̤· in a Lewis symbol)')],
                   [4, '3', t('three unpaired electrons, each on its own side (·Ṇ̈· in a Lewis symbol)')], [5, '4', t('four unpaired electrons, each on its own side (·Ċ̣· in a Lewis symbol)')],
                   [1, '••', t('two electrons together (a singlet carbene)')]]}
                   onChange={(radical) => editor.change((doc) => {
@@ -927,7 +949,7 @@ function InspectorPanel({ editor, short, onTurn3D = null }) {
           {atomDetails && (
             <div className="row">
               <span className="name">{t('Hydrogens')}</span>
-              <Seg value={common(atoms, 'hCount') ?? (atoms.every((a) => a.hCount === null) ? 'auto' : undefined)}
+              <Seg className="tight" value={common(atoms, 'hCount') ?? (atoms.every((a) => a.hCount === null) ? 'auto' : undefined)}
                 options={[['auto', atoms.length === 1 && atoms[0].hCount === null && scene.atoms.get(atoms[0].id) ? `${t('auto')} (${scene.atoms.get(atoms[0].id).chem.hydrogens})` : t('auto')], [0, '0'], [1, '1'], [2, '2'], [3, '3']]}
                 onChange={(v) => editor.change((doc) => {
                   const byAtom = bondsByAtom(doc);
@@ -949,23 +971,19 @@ function InspectorPanel({ editor, short, onTurn3D = null }) {
             const gather = (ids.length >= 2 && (moleculeName || (!drawOut && canAbbreviate(doc, ids)))) || isLoneMethyl(doc, ids);
             if (!action && !drawOut && !gather) return null;
             return (
-              <div className="row buttons">
+              <div className="tiles">
                 {action && (
-                  <button type="button" className="btn" data-testid="draw-h"
+                  <Tile icon={action === 'draw' ? icons.drawH : icons.hideH} label={action === 'draw' ? t('Draw the H') : t('Hide the H')} data-testid="draw-h"
                     title={action === 'draw' ? t('Draw the hydrogens as atoms of their own (for arrows to and from them)') : t('Back to implicit hydrogens (drawn H with arrows or wedges stay)')}
-                    onClick={() => (action === 'draw' ? drawHydrogens(editor, ids) : hideHydrogens(editor, ids))}>
-                    {icons.atom}<span className="label">{action === 'draw' ? t('Draw the H') : t('Hide drawn H')}</span>
-                  </button>
+                    onClick={() => (action === 'draw' ? drawHydrogens(editor, ids) : hideHydrogens(editor, ids))} />
                 )}
                 {drawOut && (
-                  <button type="button" className="btn" data-testid="draw-out" title={t('Draw the group the label stands for (Ph as a benzene ring)')} onClick={() => drawOutAbbreviations(editor, ids)}>
-                    {icons.benzene}<span className="label">{t('Draw out')}</span>
-                  </button>
+                  <Tile icon={icons.drawOut} label={t('Draw out')} data-testid="draw-out" title={t('Draw the group the label stands for (Ph as a benzene ring)')} onClick={() => drawOutAbbreviations(editor, ids)} />
                 )}
                 {gather && (
-                  <button type="button" className="btn" data-testid="abbreviate" title={t('Write the selected group as its abbreviation (Ph, Boc, Ts, OMe, CO2Et…)')} onClick={() => abbreviateSelection(editor, ids)}>
-                    {icons.text}<span className="label">{t('Abbreviate')}</span>{moleculeName && <span className="small"> {moleculeName}</span>}
-                  </button>
+                  <Tile icon={icons.abbreviate} label={t('Abbreviate')} data-testid="abbreviate" title={t('Write the selected group as its abbreviation (Ph, Boc, Ts, OMe, CO2Et…)')} onClick={() => abbreviateSelection(editor, ids)}>
+                    {moleculeName && <span className="small"> {moleculeName}</span>}
+                  </Tile>
                 )}
               </div>
             );
@@ -1075,7 +1093,7 @@ function InspectorPanel({ editor, short, onTurn3D = null }) {
         <section>
           <h3>{arrows.length === 1 ? t('Reaction arrow') : t('{n} reaction arrows', { n: arrows.length })}</h3>
           <div className="row">
-            <Seg value={common(arrows, 'kind')} options={[['forward', icons.rxn, t('Reaction arrow')], ['equilibrium', icons.equilibrium, t('Equilibrium arrow')], ['resonance', icons.resonance, t('Resonance arrow')],
+            <Seg className="kinds" value={common(arrows, 'kind')} options={[['forward', icons.rxn, t('Reaction arrow')], ['equilibrium', icons.equilibrium, t('Equilibrium arrow')], ['resonance', icons.resonance, t('Resonance arrow')],
                 ['multistep', icons.multistep, t('Multistep arrow: drawn as two arrows, one object')], ['retro', icons.retro, t('Retrosynthesis arrow')],
                 ['failed', icons.failed, t('Crossed arrow: the reaction does not go')], ['same', icons.same, t('Equals sign: the same thing drawn another way (chair = Haworth)')],
                 ['dipole', icons.dipole, t('dipole (from δ+ to δ−)')]]} onChange={(kind) => set(arrows, { kind })} />
@@ -1101,17 +1119,17 @@ function InspectorPanel({ editor, short, onTurn3D = null }) {
               </div>
             );
           })()}
+          {/* (its length; and, after turning an arrow in a cycle, flipped: its direction, or the side its arcs and stacks
+              are on: one row) */}
           <div className="row">
             <span className="name" title={t('In bond lengths; or drag an end of the arrow')}>{t('Length')}</span>
             <LengthField editor={editor} arrows={arrows} />
-          </div>
-          {/* (after turning an arrow in a cycle: its direction, or the side its arcs and stacks are on) */}
-          <div className="row">
-            <span className="name">{t('Flip')}</span>
+            <span className="flips" title={t('Flip')}>
             <button type="button" className="btn" data-testid="arrow-reverse" title={t('The other way round: from right to left (its side arcs and stacks stay on their sides)')}
               onClick={() => editor.change(() => arrows.forEach(reverseArrow))}>{icons.flipH}</button>
             <button type="button" className="btn" data-testid="arrow-flip-sides" title={t('Its side arcs and what is stacked on it to the other side (each stack in its order)')}
               onClick={() => editor.change((doc) => arrows.forEach((arrow) => flipArrowSides(doc, arrow)))}>{icons.flipV}</button>
+            </span>
           </div>
         </section>
       )}
@@ -1315,10 +1333,8 @@ function InspectorPanel({ editor, short, onTurn3D = null }) {
       {texts.length > 0 && allowed('text') && (
         <section>
           <h3>{texts.length === 1 ? t('Text') : t('{n} texts', { n: texts.length })}</h3>
-          <label className="row tick" title={t('Bold text, for example a compound number')}>
-            <input type="checkbox" checked={texts.every((text) => text.bold)} onChange={(e) => set(texts, { bold: e.target.checked })} />
-            {t('Bold')}
-          </label>
+          <Tick name={t('Bold')} title={t('Bold text, for example a compound number')} value={texts.every((text) => text.bold) ? true : texts.some((text) => text.bold) ? undefined : false}
+            onChange={(bold) => set(texts, { bold })} />
           {texts.every((text) => text.arrow != null && doc.arrows.has(text.arrow)) ? (
             <ArrowSide editor={editor} objects={texts} slotKey="slot" orderKey="order" />
           ) : doc.atoms.size > 0 && (
@@ -1368,8 +1384,16 @@ function InspectorPanel({ editor, short, onTurn3D = null }) {
       {models.length > 0 && allowed('turn-in-3d') && <ModelSection editor={editor} models={models} onTurn3D={onTurn3D} />}
 
       {/* (a 3D model's colours are its molecule's: no colour of its own) */}
-      {models.length < editor.selection.size && allowed('colors') && <ColourSection editor={editor} ids={ids.filter((id) => !doc.models?.has(id))} color={common(colors.filter((o) => !doc.models?.has(o.id)), 'color')} orbitals={orbitals} />}
-      {(atoms.length > 0 || bonds.length > 0 || texts.length > 0) && allowed('colors') && <HighlightSection editor={editor} objects={[...atoms, ...bonds, ...texts]} />}
+      {/* (the highlight of atoms, bonds and texts under their colour, in one section) */}
+      {/* (a ring's fill selected: its colour and pattern are a highlight's, in the Highlight part alone) */}
+      {models.length + fills.length < editor.selection.size && allowed('colors') && (
+        <ColourSection editor={editor} ids={painted} color={common(colors.filter((o) => painted.includes(o.id)), 'color')} orbitals={orbitals}>
+          {(atoms.length > 0 || bonds.length > 0 || texts.length > 0 || fills.length > 0) && <HighlightSection editor={editor} objects={[...atoms, ...bonds, ...texts]} fills={allFills} />}
+        </ColourSection>
+      )}
+      {models.length + fills.length === editor.selection.size && fills.length > 0 && allowed('colors') && (
+        <section><HighlightSection editor={editor} objects={[]} fills={allFills} /></section>
+      )}
       <section className="row">
         <button type="button" className="btn" onClick={() => editor.deleteSelection()} title={t('Delete (Del)')}>{icons.trash}<span className="label">{t('Delete')}</span></button>
         <span className="small" style={{ marginLeft: 'auto' }}>{t('{n} selected', { n: editor.selection.size })}</span>

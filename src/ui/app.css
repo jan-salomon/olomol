@@ -469,10 +469,41 @@ html[data-embed] .inspector { top: 100px; max-height: calc(100vh - 176px); max-h
 .charge-row .seg:not(.charge) button { min-width: 0; padding: 4px 6px; }
 .inspector .seg { flex-wrap: wrap; } /* longer words in other languages */
 /* a 3D model's turns: a slider each, its name before and its angle after */
-.inspector .turns .slider { display: flex; align-items: center; gap: 8px; }
-.inspector .turns .slider .name { flex: 0 0 92px; }
+.inspector .turns .slider { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; } /* (its name on its left, as every row's) */
+.inspector .turns .slider .name { flex: 0 0 74px; }
+/* a choice of long names (a 3D model's Style): one under another, beside its name */
+.inspector .seg.stack { display: inline-grid; flex: 1; }
+.inspector .seg.stack button { text-align: left; }
+.inspector .row:has(> .seg.stack) { align-items: flex-start; }
+.inspector .row:has(> .seg.stack) > .name { padding-top: 6px; }
+/* (the Pattern row's eight swatches: two rows of four beside its name, as the panel is narrow) */
+.inspector .seg.patterns { display: inline-grid; grid-template-columns: repeat(4, auto); }
+.inspector .row:has(> .seg.patterns) { align-items: flex-start; }
+.inspector .row:has(> .seg.patterns) > .name { padding-top: 6px; }
 .inspector .turns .slider input { flex: 1 1 auto; min-width: 0; accent-color: var(--accent); }
 .inspector .turns .slider .value { flex: 0 0 34px; text-align: right; font-variant-numeric: tabular-nums; }
+/* a reaction cycle's (Turn, Size): its names as wide as the rows under them, room for "300 %" */
+.inspector .turns.cycle .slider .value { flex-basis: 42px; }
+/* one-off actions (Aromatize, Brackets, Draw the H…): tiles, three to a row, each its icon over its name */
+.inspector .tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; margin: 6px 0; }
+.inspector .tiles:empty { display: none; }
+.inspector .btn.tile { flex-direction: column; height: auto; min-height: 50px; padding: 6px 2px 5px; gap: 3px; white-space: normal; text-align: center; box-shadow: inset 0 0 0 1px var(--edge); }
+.inspector .btn.tile .label { font-size: 11.5px; line-height: 1.15; }
+.inspector .btn.tile .small { font-size: 10.5px; line-height: 1.1; }
+/* an on or off choice (Tick): its name as wide as it needs, the tick in a box as tall as the choices, at the row's end */
+.row > .name.wide { width: auto; flex: 1; }
+.seg.tickbox button { width: 26px; height: 23px; min-width: 0; padding: 0; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+html.touch .seg.tickbox button { width: 36px; height: 36px; }
+/* the kinds of reaction arrow: all eight in one row */
+.inspector .seg.kinds button:has(svg) { padding: 4px 2px; }
+/* an arrow's flips on its Length row, at its end */
+.inspector .row .flips { margin-left: auto; display: inline-flex; }
+/* Colour: smaller swatches, the highlight under them in the same section (touch: as large as before, below) */
+.inspector .swatches { display: grid; grid-template-columns: repeat(auto-fill, 18px); justify-content: space-between; gap: 4px 0; } /* (a swatch 14 px and its 2 px rim) */
+.inspector .swatch { width: 14px; height: 14px; }
+/* an atom's Unpaired and Hydrogens: narrower choices, beside their names */
+.inspector .seg.tight button { min-width: 18px; padding: 4px 4px; }
+.inspector .highlight h4 { margin: 10px 0 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
 .seg button.on { background: var(--glass-strong); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); color: var(--accent); font-weight: 600; }
 .formula-row {
   display: flex;
@@ -590,6 +621,15 @@ select.field { height: 28px; border: 1px solid var(--edge); border-radius: 8px; 
 .color-picker .code { display: flex; align-items: center; gap: 6px; padding: 4px 10px 8px; }
 .color-picker .code .field { flex: 1; min-width: 0; font-family: ui-monospace, monospace; }
 .color-picker .code .swatch { flex: none; }
+.color-picker .mixer { display: grid; gap: 4px; padding: 2px 10px 4px; }
+.color-picker .mixer .seg { justify-self: start; }
+.color-picker .mix-row { display: grid; grid-template-columns: 14px 1fr 30px; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
+.color-picker .mix-value { text-align: right; font-variant-numeric: tabular-nums; }
+/* (a track of the colours the slider goes through, the same in every browser) */
+.color-picker .mix-row input[type=range] { -webkit-appearance: none; appearance: none; height: 12px; margin: 4px 0; border-radius: 6px; background: var(--track); border: 1px solid var(--edge); cursor: pointer; }
+.color-picker .mix-row input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%; background: #fff; border: 2px solid #222; box-shadow: 0 0 0 1px #fff; }
+.color-picker .mix-row input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 50%; background: #fff; border: 2px solid #222; box-shadow: 0 0 0 1px #fff; }
+.color-picker .mix-row input[type=range]::-moz-range-track { background: transparent; }
 .swatch.none { background: repeating-linear-gradient(45deg, var(--glass-strong) 0 3px, var(--hover) 3px 6px); }
 
 /* --- menus and dialogs --- */
@@ -1369,10 +1409,15 @@ html.touch .inspector .seg.charge { width: 120px; }
 html.touch .seg.charge button, html.touch .charge-row .seg:not(.charge) button { min-height: 36px; }
 html.touch input.field, html.touch select.field { height: 38px; }
 html.touch .swatches { gap: 8px; }
+html.touch .inspector .swatches { grid-template-columns: repeat(auto-fill, 36px); gap: 8px 0; }
+html.touch .inspector .seg.tight button { min-width: 36px; padding: 6px 8px; }
 html.touch .swatch, html.touch .settings .swatch { width: 32px; height: 32px; }
 html.touch .color-picker { width: min(360px, calc(100vw - 16px)); }
 html.touch .color-picker .grid { gap: 6px; }
 html.touch .color-picker .cell { width: 32px; height: 32px; }
+html.touch .color-picker .mix-row input[type=range] { height: 20px; margin: 8px 0; border-radius: 10px; }
+html.touch .color-picker .mix-row input[type=range]::-webkit-slider-thumb { width: 28px; height: 28px; }
+html.touch .color-picker .mix-row input[type=range]::-moz-range-thumb { width: 24px; height: 24px; }
 html.touch .menu .item { min-height: 42px; }
 html.touch .tab { height: 36px; touch-action: pan-x; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; } /* (a swipe scrolls the strip; Tabs.jsx: held still, then dragged) */
 html.touch .tab.lifted { background: var(--glass-strong); box-shadow: var(--shadow); color: var(--text); }

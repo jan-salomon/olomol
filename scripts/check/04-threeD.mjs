@@ -558,14 +558,13 @@ export default async function run() {
     await page.waitForTimeout(200);
     check(kept && reopened < 0.01 && sticksAtOnce === 1 && again, `a drawing from Turn in 3D keeps its shape (${kept}); Turn in 3D opens on it as drawn (its view used at once: atoms ${reopened.toFixed(3)} from where they were), its stick model there at once (${sticksAtOnce}) and the same each time (${again})`);
 
-    // the molecule's panel: Turn in 3D… (the same as the top bar's), opening on it as drawn
+    // selected, the top bar's Turn in 3D opening on it as drawn
     await state(() => olomol.selectAll());
-    const panelButton = await page.getByTestId('molecule-turn3d').count();
-    await page.getByTestId('molecule-turn3d').click();
-    const openedFromPanel = await page.getByTestId('turn3d-stage').waitFor({ timeout: 60_000 }).then(() => true, () => false);
+    await page.getByTestId('turn3d').click();
+    const openedFromBar = await page.getByTestId('turn3d-stage').waitFor({ timeout: 60_000 }).then(() => true, () => false);
     await page.keyboard.press('Escape');
     await page.waitForTimeout(200);
-    check(panelButton === 1 && openedFromPanel, `a drawing from 3D: its panel's Turn in 3D… (${panelButton}) opens Turn in 3D (${openedFromPanel})`);
+    check(openedFromBar, `a drawing from 3D, selected: the top bar's Turn in 3D opens on it (${openedFromBar})`);
     // a complex drawn from its 3D view (cisplatin, plain bonds to Pt): reopened on its shape, round its Pt; its 3D
     // model (and an XYZ file of it) UFF's, Pt–N and Pt–Cl their own length, not the drawing's longer ones
     {
@@ -687,10 +686,6 @@ export default async function run() {
     await page.getByTestId('turn3d-use').click();
     await page.waitForTimeout(300);
     const used = (await drawnSmiles()) === gcSmiles;
-    // (the pair's panel: Turn in 3D… there for both)
-    await state(() => olomol.selectAll());
-    const pairButton = await page.getByTestId('molecule-turn3d').count();
-    check(pairButton === 1, `a hydrogen-bonded pair drawn from 3D: its panel's Turn in 3D… (${pairButton})`);
     await putModelOfAll();
     const gc = await geometry(11);
     check(used && gc.bonds.length === 3 && gc.planes < 5 && gc.bonds.every((b) => b.length > 1.7 && b.length < 2.05 && b.angle > 160),

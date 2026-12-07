@@ -10,7 +10,7 @@ import {
 //   texts and molecules on reaction arrows
 //   brackets
 //   text: typed as it is; the Formula button formats the selected part
-//   a filled ring: a click selects the ring, a double click the molecule, a drag moves it
+//   a filled ring: a click selects the fill, a double click the molecule, a drag moves it
 //   names typed with the text tool under molecules are theirs: a grid keeps each under its molecule
 export default async function run() {
   // --- Fit with a note of several paragraphs under a molecule: the drawing seen, not zoomed out to a speck
@@ -103,7 +103,8 @@ export default async function run() {
   await clear();
   await paste('CCO');
   await state(() => olomol.selectAll());
-  await page.locator('.inspector').getByRole('button', { name: 'Brackets' }).click();
+  await page.getByTestId('tool-bracket').click(); // (the left bar's Brackets, atoms selected: round them)
+  await state(() => olomol.setTool({ name: 'select' }));
   const bracketWidth = () => state(() => { const b = [...olomol.doc.brackets.values()][0]; return b ? Math.abs(b.x2 - b.x1) : null; });
   const bracketHeight = () => state(() => { const b = [...olomol.doc.brackets.values()][0]; return Math.abs(b.y2 - b.y1); });
   const [w0, h0] = [await bracketWidth(), await bracketHeight()];
@@ -350,7 +351,8 @@ export default async function run() {
     const atoms = [...olomol.doc.atoms.values()].sort((p, q) => p.x - q.x);
     olomol.select([atoms[1].id, atoms[2].id]);
   });
-  await page.locator('.inspector').getByRole('button', { name: 'Brackets' }).click();
+  await page.getByTestId('tool-bracket').click(); // (the left bar's Brackets, atoms selected: round them)
+  await state(() => olomol.setTool({ name: 'select' }));
   const unit = await state(() => {
     const [b] = [...olomol.doc.brackets.values()];
     const atoms = [...olomol.doc.atoms.values()].sort((p, q) => p.x - q.x);
@@ -511,7 +513,7 @@ export default async function run() {
   const newScale = await state(() => olomol.view.scale);
   check(keptByEsc === 'kept' && newScale === 42, `Esc in a text keeps it (${JSON.stringify(keptByEsc)}); a new drawing at 100 % (scale ${newScale})`);
 
-  // --- a filled ring: a click selects the ring, a double click the molecule, a drag moves it ---
+  // --- a filled ring: a click selects the fill (its colour in the panel), a double click the molecule, a drag moves it ---
   await clear();
   await paste('c1ccccc1CC(=O)O');
   await state(() => {
@@ -525,7 +527,21 @@ export default async function run() {
     return [ring.reduce((s, a) => s + a.x, 0) / 6, ring.reduce((s, a) => s + a.y, 0) / 6];
   });
   await clickAt(ringMiddle);
-  const ringSelected = await state(() => olomol.selection.size);
+  const ringSelected = await state(() => [...olomol.selection].every((id) => olomol.doc.fills.has(id)) ? `fill ${olomol.selection.size}` : olomol.selection.size);
+  // its colour from the panel's highlight swatches, the fill kept
+  await page.getByTestId('highlight-section').getByRole('button', { name: 'Pink highlight' }).click();
+  const fillColour = await state(() => [...olomol.doc.fills.values()].map((f) => f.color).join());
+  // a drag on it with nothing selected: its ring moves
+  await state(() => olomol.clearSelection());
+  const [fx, fy] = await screen(ringMiddle);
+  const before = await state(() => olomol.doc.atoms.get(olomol.scene.rings.find((r) => r.length === 6)[0]).x);
+  await page.mouse.move(fx, fy);
+  await page.mouse.down();
+  await page.mouse.move(fx + 40, fy, { steps: 5 });
+  await page.mouse.up();
+  const ringDragged = await state((b) => olomol.doc.atoms.get(olomol.scene.rings.find((r) => r.length === 6)[0]).x - b, before);
+  await state(() => olomol.undo());
+  check(fillColour === '#ffbde4' && ringDragged > 0.5, `filled ring: a highlight colour from the panel colours the selected fill (${fillColour}); dragged, the ring moves (${ringDragged.toFixed(2)})`);
   const [ringX, ringY] = await screen(ringMiddle);
   await page.mouse.dblclick(ringX, ringY);
   const moleculeSelected = await state(() => [olomol.selection.size, olomol.doc.atoms.size + olomol.doc.bonds.size]);
@@ -535,7 +551,7 @@ export default async function run() {
   await page.mouse.move(ringX + 80, ringY, { steps: 6 });
   await page.mouse.up();
   const ringMoved = await state((b) => [...olomol.doc.atoms.values()][0].x - b, xBefore);
-  check(ringSelected === 12 && moleculeSelected[0] === moleculeSelected[1] && ringMoved > 1, `filled ring: a click selects the ring (${ringSelected}), a double click the molecule (${moleculeSelected.join('/')}), a drag moves it (${ringMoved.toFixed(2)})`);
+  check(ringSelected === 'fill 1' && moleculeSelected[0] === moleculeSelected[1] && ringMoved > 1, `filled ring: a click selects the fill (${ringSelected}), a double click the molecule (${moleculeSelected.join('/')}), a drag moves it (${ringMoved.toFixed(2)})`);
 
   // --- names typed with the text tool under molecules are theirs: a grid keeps each under its molecule
   // (they used to be free texts, cells of their own, and came out under the wrong molecules); a text typed

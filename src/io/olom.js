@@ -102,7 +102,7 @@ const VALUES = {
   curves: { electrons: oneOf(1, 2) },
   brackets: { shape: oneOf('square', 'round') },
   orbitals: { kind: oneOf('p', 'hybrid', 's'), phase: oneOf(1, -1), plane: oneOf(1, -1) },
-  models: { 'look.style': oneOf('balls', 'sticks', 'spacefill'), 'look.hydrogens': oneOf('all', 'small', 'none'), 'look.groups': oneOf('out', 'balls') },
+  models: { 'look.style': oneOf('balls', 'sticks', 'spacefill'), 'look.hydrogens': oneOf('all', 'small', 'none'), 'look.groups': oneOf('out', 'balls'), 'look.fade': oneOf(true, false) },
 };
 const WRITTEN = { atoms: { 'onArrow.slot': 'above' }, texts: { 'onMolecule.slot': 'below', 'onArrow.slot': 'above' } };
 const pathOf = (path) => path.split('.');
@@ -770,6 +770,15 @@ export function readOlom(input, doc = emptyDoc()) {
   if (keepIds) doc.nextId = Math.max(0, ...fileIds, ...unknownIds) + 1;
   // what refers to other objects, now that all have their ids
   for (const [kind, record, object] of made) IN[kind].links?.(object, record, ref);
+  // (a file from before a model had its own depth cue: one off on a flat molecule's atoms said its model's)
+  for (const item of doc.models?.values() ?? []) {
+    const atoms = (item.atoms ?? []).map((id) => doc.atoms.get(id));
+    if (!atoms.length || !atoms.every((a) => a?.mist === false)) continue;
+    const inside = new Set(item.atoms);
+    if ([...doc.bonds.values()].some((b) => typeof b.z === 'number' && inside.has(b.a) && inside.has(b.b))) continue;
+    item.look = { ...item.look, fade: false };
+    atoms.forEach((a) => { delete a.mist; });
+  }
 
   const style = styleIn(file.style, { look: saysLook });
   if (style) doc.style = style;

@@ -563,8 +563,8 @@ export function Rail({ editor, dark = false }) {
       )}
       {picker && (
         <ColorPicker anchor={picker.anchor} side="right" list={picker.tool} value={editor.tool.name === picker.tool ? editor.tool.color : null} onClose={() => setPicker(null)}
-          onPick={(color) => {
-            setPicker(null);
+          onPick={(color, step) => {
+            if (!step) setPicker(null);
             editor.setTool({ name: picker.tool, color });
           }} />
       )}

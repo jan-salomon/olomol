@@ -187,12 +187,12 @@ function all(editor, ui, { say, tool, opens, page, zoom }) {
       const ids = [...new Set([...editor.selection, ...editor.selectedAtoms()])];
       if (abbreviatable(editor.doc, ids)) abbreviateSelection(editor, ids);
       else say(t('Select a group to abbreviate first (a phenyl, an OMe).'));
-    }),
+    }, { icon: icons.abbreviate }),
     entry(t('Draw out'), () => {
       const ids = editor.selectedAtoms();
       if (canDrawOut(editor.doc, ids)) drawOutAbbreviations(editor, ids);
       else say(t('Select an abbreviation to draw out first (Ph, OMe).'));
-    }),
+    }, { icon: icons.drawOut }),
     // windows
     opens(t('Templates'), 'templates', { key: 'Shift+T', icon: icons.templates }),
     opens(t('Periodic table'), 'periodic', { icon: icons.table }),

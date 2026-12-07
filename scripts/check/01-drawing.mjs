@@ -648,7 +648,7 @@ export default async function run() {
   await clear();
   await paste('OC(=O)c1ccccc1.CC(=O)[O-]');
   await state(() => olomol.selectAll());
-  await page.locator('.inspector').getByRole('button', { name: 'Aromatize' }).click();
+  await page.locator('.inspector [data-testid=rings]').getByRole('button', { name: 'aromatic' }).click();
   await page.waitForFunction(() => olomol.scene.circles.length === 1, null, { timeout: 20_000 }).catch(() => {});
   const aromatic = await state(() => ({
     circles: olomol.scene.circles.length,
@@ -657,8 +657,12 @@ export default async function run() {
   }));
   check(aromatic.circles === 1 && aromatic.dashed === 2 && aromatic.partial === 2, `aromatize: a circle in benzene, acetate's C–O bonds dashed with δ− (${JSON.stringify(aromatic)})`);
   check((await drawnSmiles()) === canonical('OC(=O)c1ccccc1.CC(=O)[O-]'), 'aromatized: files still hold the same molecules');
-  await page.locator('.inspector').getByRole('button', { name: 'Kekulé' }).click();
-  check((await state(() => olomol.scene.circles.length + [...olomol.doc.bonds.values()].filter((b) => b.delocalized).length)) === 0, 'Kekulé: single and double bonds again');
+  const lit = () => state(() => document.querySelector('.inspector [data-testid=rings] button.on')?.textContent);
+  const litAromatic = await lit();
+  await page.locator('.inspector [data-testid=rings]').getByRole('button', { name: 'Kekulé' }).click();
+  const litKekule = await lit();
+  check(litAromatic === 'aromatic' && litKekule === 'Kekulé' && (await state(() => olomol.scene.circles.length + [...olomol.doc.bonds.values()].filter((b) => b.delocalized).length)) === 0,
+    `Kekulé: single and double bonds again; the panel's Rings lit as drawn (${litAromatic}, then ${litKekule})`);
 
   // --- pulling a bond onto an atom; keeping molecules together; colours; Cl=O ---
   await clear();
@@ -733,6 +737,28 @@ export default async function run() {
   await page.keyboard.press('Enter');
   const marker = await state(() => olomol.tool);
   check(marker.name === 'highlight' && marker.color === '#a0e0ff', `the highlighter's rainbow: any colour for highlights and ring fills (${marker.color})`);
+  // More colours: sliders under the grid, from the colour now, taken live (the picker stays open)
+  await page.getByTestId('tool-highlight').click();
+  await page.locator('.flyout .btn').nth(-2).click();
+  const startColour = await state(() => olomol.tool.color);
+  await page.getByTestId('mix-L').fill('60');
+  const slid = [startColour, await state(() => olomol.tool.color), await page.locator('.color-picker').count()];
+  check(slid[0] === '#a0e0ff' && slid[1] !== slid[0] && /^#[0-9a-f]{6}$/.test(slid[1]) && slid[2] === 1, `More colours: the lightness slider changes the highlighter's colour at once, the picker open (${slid})`);
+  await page.keyboard.press('Escape');
+  // a selection's colour mixed: live, and the moves one undo step
+  await state(() => olomol.setTool({ name: 'select' }));
+  await clear();
+  await paste('CCO');
+  await state(() => olomol.selectAll());
+  await page.locator('.inspector [data-testid=more-colours]').first().click();
+  for (const v of ['20', '40', '70']) await page.getByTestId('mix-L').fill(v);
+  await page.getByTestId('mix-H').fill('120');
+  const mixedAtoms = await state(() => [...new Set([...olomol.doc.atoms.values()].map((a) => a.color))]);
+  await page.keyboard.press('Escape');
+  await state(() => olomol.undo());
+  const undone = await state(() => [...new Set([...olomol.doc.atoms.values()].map((a) => a.color ?? null))]);
+  check(mixedAtoms.length === 1 && /^#[0-9a-f]{6}$/.test(mixedAtoms[0]) && undone.length === 1 && undone[0] === null,
+    `the selection's colour mixed on the sliders, live; one undo takes all the moves back (${mixedAtoms} → ${undone})`);
   // R/S and E/Z for the atoms and bonds chosen, also in an exported picture
   await state(() => olomol.setTool({ name: 'select' }));
   await clear();

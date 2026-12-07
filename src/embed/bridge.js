@@ -88,7 +88,7 @@ function selectionOf(editor) {
     curvedArrows: ids.filter((id) => doc.curves.has(id)), texts: ids.filter((id) => doc.texts.has(id)) };
 } // (what pick marks with, unless the page says)
 // (a page's colour that isn't one: refused, never written into the drawing's markup; src/model/colour.js)
-const NOT_A_COLOUR = "a colour is a hex colour ('#2563eb', '#26e') or one with a pattern ('hatch:#f87171', 'lines:#2563eb', 'dots:#7c3aed')";
+const NOT_A_COLOUR = "a colour is a hex colour ('#2563eb', '#26e') or one with a pattern ('hatch:#f87171', 'lines:', 'dots:', 'cross:', 'rings:', 'waves:' or 'dashes:' and a hex colour)";
 const pair = (a, b) => (a < b ? [a, b] : [b, a]);
 
 // Returns { stop, own, opened }: own(change) makes a change of the page's (a new #drawing in the address) without

@@ -12,8 +12,10 @@ const EVIL = 'red"/><image href="x" onerror="alert(1)';
 
 test('what a colour is: hex, and for highlights also a pattern', () => {
   for (const ok of ['#000', '#2563eb', '#ABCDEF']) assert.ok(isColour(ok) && isHighlight(ok), ok);
-  for (const ok of ['hatch:#f87171', 'lines:#2563eb', 'dots:#7c3aed']) assert.ok(isHighlight(ok) && !isColour(ok), ok);
-  for (const bad of [EVIL, 'red', '#12', '#1234567', 'url(#x)', 'hatch:red', 'hatch:#f87171"', null, 3, {}]) {
+  for (const ok of ['hatch:#f87171', 'lines:#2563eb', 'dots:#7c3aed', 'cross:#f87171', 'rings:#2563eb', 'waves:#7c3aed', 'dashes:#26e']) {
+    assert.ok(isHighlight(ok) && !isColour(ok), ok);
+  }
+  for (const bad of [EVIL, 'red', '#12', '#1234567', 'url(#x)', 'hatch:red', 'hatch:#f87171"', 'cross:red', 'waves:#12', 'back:#f87171', null, 3, {}]) {
     assert.ok(!isColour(bad) && !isHighlight(bad), String(bad));
   }
 });
@@ -39,9 +41,11 @@ test('a file\'s colours that aren\'t one: taken away when read, the drawing draw
     for (const thing of things.values()) assert.ok(!String(thing.color ?? '').includes('"') && !String(thing.highlight ?? '').includes('"'));
   }
   // real colours stay
-  const kept = readOlom(writeOlom(painted('hatch:#f87171'))).doc;
-  cleanColours(kept);
-  assert.equal([...kept.atoms.values()][0].highlight, 'hatch:#f87171');
+  for (const pattern of ['hatch:#f87171', 'rings:#2563eb']) {
+    const kept = readOlom(writeOlom(painted(pattern))).doc;
+    cleanColours(kept);
+    assert.equal([...kept.atoms.values()][0].highlight, pattern);
+  }
 });
 
 test('the markup never holds a colour that isn\'t one, even one put in the drawing directly', () => {
@@ -53,4 +57,21 @@ test('the markup never holds a colour that isn\'t one, even one put in the drawi
   assert.ok(!sceneToSVG(buildScene(doc)).includes('onerror'));
   // a real colour is drawn as it is
   assert.ok(sceneToSVG(buildScene(painted('#d0021b'))).includes('#d0021b'));
+});
+
+// A ring's fill is a highlight: a pattern on it ('hatch:#…') kept when the drawing is read again, not taken away
+// (drawn black); anything else on it still taken away
+test('a ring fill keeps its pattern when read', async () => {
+  const { addFill } = await import('../src/model/doc.js');
+  const doc = emptyDoc();
+  const ring = [0, 1, 2, 3, 4, 5].map((k) => addAtom(doc, Math.cos(k), Math.sin(k)).id);
+  ring.forEach((id, k) => addBond(doc, id, ring[(k + 1) % 6]));
+  const hatched = addFill(doc, ring, 'hatch:#b5dcff');
+  const evil = addFill(doc, ring, EVIL);
+  assert.equal(cleanColours(doc), 1);
+  assert.equal(doc.fills.get(hatched.id).color, 'hatch:#b5dcff');
+  assert.equal(doc.fills.get(evil.id).color, null);
+  const again = readOlom(writeOlom(doc)).doc;
+  cleanColours(again);
+  assert.ok([...again.fills.values()].some((fill) => fill.color === 'hatch:#b5dcff'));
 });

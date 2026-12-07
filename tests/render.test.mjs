@@ -290,6 +290,60 @@ test('ring fills leave written atoms out, at inward corners too', async () => {
   }
 });
 
+// A ring fill with a pattern (as a highlight has: 'hatch:#…') drawn with it, on the page and in a 3D model (there its
+// plain colour)
+test('ring fills take a highlight\'s pattern', async () => {
+  const { addFill } = await import('../src/model/doc.js');
+  const { sceneMarkup } = await import('../src/render/svg.js');
+  const { stickMarkup } = await import('../src/render/sticks.js');
+  const doc = emptyDoc();
+  const ring = [0, 1, 2, 3, 4, 5].map((k) => addAtom(doc, Math.cos((k * Math.PI) / 3), Math.sin((k * Math.PI) / 3)).id);
+  ring.forEach((id, k) => addBond(doc, id, ring[(k + 1) % 6]));
+  const fill = addFill(doc, ring, 'hatch:#b5dcff');
+  const markup = sceneMarkup(buildScene(doc), 40);
+  assert.match(markup, new RegExp(`<polygon data-id="${fill.id}"[^>]*fill="url\\(#olomol-hatch-b5dcff`), 'the fill painted with the hatch');
+  assert.match(markup, /<pattern id="olomol-hatch-b5dcff/, 'its pattern defined');
+  const points = ring.map((id) => [doc.atoms.get(id).x, doc.atoms.get(id).y, 0]);
+  const model = (color) => ({ elements: Array(6).fill('C'), points, bonds: ring.map((_, k) => [k, (k + 1) % 6, 1, null]), marks: { ringFills: [{ atoms: [0, 1, 2, 3, 4, 5], color }] } });
+  const sticks = stickMarkup(model('hatch:#b5dcff'), 50, { fade: false });
+  assert.ok(/<polygon/.test(sticks) && sticks === stickMarkup(model('#b5dcff'), 50, { fade: false }), 'in 3D its own colour, as without the pattern');
+});
+
+// Each pattern drawn with a <pattern> of its own (kind, colour and size in its id), on the page and on the dark
+// screen; in a 3D model, its plain colour
+test('the seven highlight patterns: each its own <pattern>, light and dark; plain in 3D', async () => {
+  const { PATTERNS } = await import('../src/model/colour.js');
+  const { sceneLayers } = await import('../src/render/svg.js');
+  const { stickMarkup } = await import('../src/render/sticks.js');
+  assert.deepEqual(PATTERNS, ['hatch', 'lines', 'dots', 'cross', 'rings', 'waves', 'dashes']);
+  for (const kind of PATTERNS) {
+    const doc = emptyDoc();
+    const [a, b] = [addAtom(doc, 0, 0, 'O').id, addAtom(doc, 1, 0).id];
+    addBond(doc, a, b, 1, { highlight: `${kind}:#b5dcff` });
+    doc.atoms.get(a).highlight = doc.atoms.get(b).highlight = `${kind}:#b5dcff`;
+    for (const dark of [false, true]) {
+      const markup = sceneLayers(buildScene(doc), 40, { dark }).map(([, m]) => m).join('');
+      const ids = [...markup.matchAll(/<pattern id="([^"]+)"[^>]*width="([\d.]+)" height="([\d.]+)"/g)];
+      assert.ok(ids.length && ids.every(([, id]) => id.startsWith(`olomol-${kind}-`)), `${kind} ${dark ? 'dark' : 'light'}: its own pattern (${ids.map(([, id]) => id)})`);
+      assert.ok(ids.every(([, , w, h]) => Number(w) > 0 && Number(h) > 0), `${kind}: a tile with a size`);
+      assert.match(markup, new RegExp(`fill="url\\(#olomol-${kind}-`), `${kind}: painted with it`);
+    }
+    const model = (colour) => ({ elements: ['O', 'C'], points: [[0, 0, 0], [1, 0, 0]], bonds: [[0, 1, 1, null]], marks: { atomHighlight: new Map([[0, colour], [1, colour]]), bondHighlight: new Map([['0-1', colour]]) } });
+    assert.equal(stickMarkup(model(`${kind}:#b5dcff`), 50, { fade: false }), stickMarkup(model('#b5dcff'), 50, { fade: false }), `${kind} in 3D: its plain colour`);
+    assert.notEqual(stickMarkup(model(`${kind}:#b5dcff`), 50, { fade: false }), stickMarkup({ ...model(null), marks: {} }, 50, { fade: false }), `${kind} in 3D: drawn`);
+  }
+  // (the cross-hatch's tile and the hatch's turned; the waves' and the dashes' not square)
+  const tile = (kind) => {
+    const doc = emptyDoc();
+    addAtom(doc, 0, 0, 'C', { highlight: `${kind}:#ffb3b3` });
+    return /<pattern[^>]*>/.exec(sceneLayers(buildScene(doc), 40, {}).map(([, m]) => m).join(''))[0];
+  };
+  assert.match(tile('cross'), /rotate\(45\)/);
+  assert.doesNotMatch(tile('rings'), /rotate/);
+  const [, w, h] = /width="([\d.]+)" height="([\d.]+)"/.exec(tile('waves'));
+  assert.ok(Number(w) > Number(h), `waves: wider than high (${w} × ${h})`);
+});
+
 // Highlights of several colours: the larger region first, so a small mark
 // lies on top of a large one, whichever was stored first.
 test('highlights: smaller marks on top of larger ones, in a fixed order', async () => {
@@ -1554,4 +1608,52 @@ test("a homolysis's fishhook pair goes to the open side of the bond: tBuO–OtBu
   const pair = [addCurve(doc, { bond: bond.id }, { atom: a.id }, 1), addCurve(doc, { bond: bond.id }, { atom: b.id }, 1)];
   const scene = buildScene(doc);
   for (const curve of pair) assert.ok(scene.curves.get(curve.id).tip[1] < 0, `fishhook to ${curve.to.atom}: above the bond (y ${scene.curves.get(curve.id).tip[1].toFixed(2)})`);
+});
+
+test('a 3D model: a bond delocalized in the drawing (a carboxylate) one and a half, whichever Kekulé order it has', async () => {
+  const { stickMarkup } = await import('../src/render/sticks.js');
+  // C bonded to two O and to a C, flat; the O–C–O bonds marked delocalized or not
+  const model = (orders, marked) => ({
+    elements: ['C', 'O', 'O', 'C'],
+    points: [[0, 0, 0], [0.87, 0.5, 0], [-0.87, 0.5, 0], [0, -1, 0]],
+    bonds: [[0, 1, orders[0], null], [0, 2, orders[1], null], [0, 3, 1, null]],
+    marks: { bondDelocalized: new Map(marked ? [['0-1', true], ['0-2', true]] : []) },
+  });
+  const plain = stickMarkup(model([2, 1], false), 50, { fade: false });
+  const spread = stickMarkup(model([2, 1], true), 50, { fade: false });
+  assert.notEqual(spread, plain);
+  // (the same either way round: the mark, not where the double bond was drawn)
+  assert.equal(stickMarkup(model([1, 2], true), 50, { fade: false }), spread);
+});
+
+test('a 3D model: an aromatic ring (delocalized in the drawing) its bonds single and a circle inside, whichever Kekulé structure', async () => {
+  const { stickMarkup } = await import('../src/render/sticks.js');
+  const ring = Array.from({ length: 6 }, (_, k) => [Math.cos((k * Math.PI) / 3), Math.sin((k * Math.PI) / 3), 0.3 * Math.sin((k * Math.PI) / 3)]);
+  const model = (shift, marked) => ({
+    elements: Array(6).fill('C'),
+    points: ring,
+    bonds: ring.map((_, k) => [k, (k + 1) % 6, (k + shift) % 2 ? 2 : 1, null]),
+    marks: { bondDelocalized: new Map(marked ? ring.map((_, k) => [`${Math.min(k, (k + 1) % 6)}-${Math.max(k, (k + 1) % 6)}`, true]) : []) },
+  });
+  const kekule = stickMarkup(model(0, false), 50, { fade: false });
+  const aromatic = stickMarkup(model(0, true), 50, { fade: false });
+  assert.notEqual(aromatic, kekule);
+  assert.equal(stickMarkup(model(1, true), 50, { fade: false }), aromatic);
+  // (six single sticks as for single bonds, and the circle: its two halves, each two lines)
+  const singles = stickMarkup({ ...model(0, false), bonds: model(0, false).bonds.map(([a, b]) => [a, b, 1, null]) }, 50, { fade: false });
+  assert.equal(aromatic.split('<rect').length, singles.split('<rect').length);
+  assert.equal(aromatic.split('<path d="M').length - singles.split('<path d="M').length, 4);
+  // (Settings → Aromatic rings: Dashed, the circle dashed, as in the drawing)
+  const dashed = stickMarkup(model(0, true), 50, { fade: false, aromatic: 'dashed' });
+  assert.ok(!aromatic.includes('stroke-dasharray') && (dashed.match(/stroke-dasharray/g) ?? []).length === 4);
+});
+
+test('a 3D model: a filled ring (the drawing\'s fill) a see-through polygon in it, none in space-filling', async () => {
+  const { stickMarkup } = await import('../src/render/sticks.js');
+  const ring = Array.from({ length: 6 }, (_, k) => [Math.cos((k * Math.PI) / 3), Math.sin((k * Math.PI) / 3), 0.4 * Math.sin((k * Math.PI) / 3)]);
+  const model = (fills) => ({ elements: Array(6).fill('C'), points: ring, bonds: ring.map((_, k) => [k, (k + 1) % 6, 1, null]), marks: { ringFills: fills } });
+  const polygons = (markup) => (markup.match(/<polygon [^>]*opacity="0.6"/g) ?? []).length;
+  assert.equal(polygons(stickMarkup(model([]), 50)), 0);
+  assert.equal(polygons(stickMarkup(model([{ atoms: [0, 1, 2, 3, 4, 5], color: '#9ec5fe' }]), 50)), 1);
+  assert.equal(polygons(stickMarkup(model([{ atoms: [0, 1, 2, 3, 4, 5], color: '#9ec5fe' }]), 50, { style: 'spacefill' })), 0);
 });

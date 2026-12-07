@@ -53,7 +53,19 @@ export const paintIcon = (colour = 'currentColor') => (
   </Icon>
 );
 
+// The Pattern row's swatches (Inspector.jsx): a 16 × 16 frame with rounded corners, its pattern in it
+const swatch = <rect x="4" y="4" width="16" height="16" rx="2.6" />;
+const GRID = [8.5, 12, 15.5];
+
 export const icons = {
+  patternNone: <Icon><rect x="4" y="4" width="16" height="16" rx="2.6" fill="currentColor" fillOpacity="0.3" /></Icon>,
+  patternHatch: <Icon>{swatch}<path strokeWidth="1.35" d="M4.6 11.4L11.4 4.6M5.2 18.8L18.8 5.2M12.6 19.4L19.4 12.6" /></Icon>,
+  patternLines: <Icon>{swatch}<path strokeWidth="1.35" d="M9.3 4v16M14.7 4v16" /></Icon>,
+  patternDots: <Icon>{swatch}<g fill="currentColor" stroke="none">{GRID.flatMap((x) => GRID.map((y) => <circle key={`${x},${y}`} cx={x} cy={y} r="1.15" />))}</g></Icon>,
+  patternCross: <Icon>{swatch}<path strokeWidth="1.35" d="M4.6 11.4L11.4 4.6M5.2 18.8L18.8 5.2M12.6 19.4L19.4 12.6M4.6 12.6L11.4 19.4M5.2 5.2L18.8 18.8M12.6 4.6L19.4 11.4" /></Icon>,
+  patternRings: <Icon>{swatch}<g strokeWidth="1.35">{[9, 15].flatMap((x) => [9, 15].map((y) => <circle key={`${x},${y}`} cx={x} cy={y} r="2" />))}</g></Icon>,
+  patternWaves: <Icon>{swatch}<path strokeWidth="1.35" d="M7 9.2c1.25-1.5 2.5-1.5 3.3 0s2.05 1.5 3.3 0 2.05-1.5 3.3 0M7 14.8c1.25-1.5 2.5-1.5 3.3 0s2.05 1.5 3.3 0 2.05-1.5 3.3 0" /></Icon>,
+  patternDashes: <Icon>{swatch}<path strokeWidth="1.6" strokeLinecap="butt" d="M6 8.5h4M14 8.5h4M4 12h2.6M10 12h4M17.4 12h2.6M6 15.5h4M14 15.5h4" /></Icon>,
   select: <Icon><path d="M5 3.5l13 6.2-5.6 1.7-2.2 5.6z" /><path d="M12.6 11.6l5 5" /></Icon>,
   // Select more (the selection bar, touch): a box selected, one more dashed, a + (was ⊕, the positive charge)
   selectMore: <Icon><rect x="3" y="3" width="11" height="11" rx="2" /><rect x="10" y="10" width="11" height="11" rx="2" strokeDasharray="2.2 2" /><path d="M13.2 15.5h4.6M15.5 13.2v4.6" /></Icon>,
@@ -73,6 +85,12 @@ export const icons = {
   aromatic: <Icon>{hexagon(12, 12, 8)}<circle cx="12" cy="12" r="4.3" fill="none" /></Icon>,
   ring: <Icon>{hexagon(12, 12, 8)}</Icon>,
   atom: <Icon><circle cx="12" cy="12" r="8" /><text x="12" y="16" fontSize="10" textAnchor="middle" fill="currentColor" stroke="none" fontWeight="600">C</text></Icon>,
+  // Draw the H / Hide the H, Draw out / Abbreviate: what gets drawn solid, what stays implied faded and dashed (the H
+  // as balls on their bonds; a label R and the group it stands for), each pair one picture both ways
+  drawH: <Icon><path d="M3 20.5L9 15M9 15V8.5M9 15l6.2 3.1" /><circle cx="9" cy="6.3" r="2.2" fill="currentColor" stroke="none" /><circle cx="17.3" cy="19.2" r="2.2" fill="currentColor" stroke="none" /><text x="18" y="9.5" fontSize="10" textAnchor="middle" fill="currentColor" stroke="none" fontWeight="650">H</text></Icon>,
+  hideH: <Icon><path d="M3 20.5L9 15" /><g opacity=".5"><path d="M9 15V8.5M9 15l6.2 3.1" strokeDasharray="1.4 2" /><circle cx="9" cy="6.3" r="2.2" /><circle cx="17.3" cy="19.2" r="2.2" /><text x="18" y="9.5" fontSize="10" textAnchor="middle" fill="currentColor" stroke="none" fontWeight="650">H</text></g></Icon>,
+  drawOut: <Icon><g opacity=".5"><text x="7" y="10.5" fontSize="10.5" textAnchor="middle" fill="currentColor" stroke="none" fontWeight="650">R</text><path d="M3.5 13h7" strokeDasharray="1.4 2" /></g>{hexagon(15.8, 15.8, 5.4)}</Icon>,
+  abbreviate: <Icon><g opacity=".5">{hexagon(8.2, 15.8, 5.4, { strokeDasharray: '1.4 2' })}</g><text x="17" y="10.5" fontSize="10.5" textAnchor="middle" fill="currentColor" stroke="none" fontWeight="650">R</text><path d="M13.5 13h7" /></Icon>,
   deltaPlus: <Icon><text x="3" y="17" fontSize="13" fill="currentColor" stroke="none">δ</text><path d="M14 10h7M17.5 6.5v7" /></Icon>,
   deltaMinus: <Icon><text x="3" y="17" fontSize="13" fill="currentColor" stroke="none">δ</text><path d="M14 10h7" /></Icon>,
   plusCharge: <Icon><circle cx="12" cy="12" r="8" /><path d="M12 8.5v7M8.5 12h7" /></Icon>,
@@ -189,6 +207,9 @@ export const icons = {
   // wider): H alone at the top left, the s block two columns, the d block ten and sunk two rows, the p block five,
   // He at the top right; the f block below
   table: <Icon><path d="M2.2 3H3.8V4.7H5.4V8.1H14.9V4.7H20.15V3H21.75V14.9H2.2z" /><path d="M5.4 17h13.3v3.4H5.4z" /></Icon>,
+  // the drawing shown (an eye), hidden (the eye struck through): a 3D model's drawing
+  eye: <Icon><path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z" /><circle cx="12" cy="12" r="2.8" /></Icon>,
+  eyeOff: <Icon><path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z" /><circle cx="12" cy="12" r="2.8" /><path d="M4 20L20 4" /></Icon>,
   // the theme (Settings): as the system (half dark), light, dark
   themeAuto: <Icon><circle cx="12" cy="12" r="8" /><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" /></Icon>,
   // the icons' styles (Settings): a ring in lines, tinted grey, tinted blue (the grey from the text's colour, not the

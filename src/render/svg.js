@@ -7,7 +7,7 @@ import { lobePath } from './orbitals.js';
 import { FONTS, STYLE } from './style.js';
 import { modelMarkup } from './model3d.js';
 import { SIGN_SIZE } from './scene.js';
-import { isColour, isHighlight } from '../model/colour.js';
+import { isColour, isHighlight, patternOf, plainColour } from '../model/colour.js';
 
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 // Only colours go into the markup (src/model/colour.js): anything else, black (a highlight: none of its own)
@@ -47,31 +47,60 @@ function dimmed(color) {
   return `#${[0, 2, 4].map((i, k) => Math.round(parseInt(full.slice(i, i + 2), 16) * 0.42 + dark[k] * 0.58).toString(16).padStart(2, '0')).join('')}`;
 }
 
-// A highlight with a pattern, told apart without its colour (an embedding page's marks): 'hatch:#f87171' diagonal
-// stripes (a page's "not right"), 'lines:#2563eb' upright ones, 'dots:#7c3aed' dots; each over a faint wash of
-// its colour, as an SVG pattern: the pattern's markup and how to paint with it. Any other highlight: its colour.
+// A highlight with a pattern, told apart without its colour (an embedding page's marks, colour.js PATTERNS):
+// 'hatch:#f87171' diagonal stripes (a page's "not right"), 'lines:#2563eb' upright ones, 'dots:#7c3aed' dots,
+// 'cross:' both diagonals, 'rings:' open circles, 'waves:' wavy lines across, 'dashes:' short dashes staggered like
+// bricks; each over a faint wash of its colour, as an SVG pattern: the pattern's markup and how to paint with it.
+// Any other highlight: its colour.
 const HATCH = 0.16; // (one stripe and its gap, in bond lengths; `f`: the drawing's units for bond lengths)
-const PATTERNED = /^(hatch|lines|dots):(.+)$/;
+// Each pattern's tile, `f` its units, `ink` its colour: { w, h (its size), mark (what is in it), turned (by 45°) }
+const TILES = {
+  hatch: (f, ink) => ({ w: f(HATCH), h: f(HATCH), turned: true, mark: `<rect width="${f(HATCH * 0.45)}" height="${f(HATCH)}" fill="${ink}"/>` }),
+  // (upright stripes thinner than the hatch's: they cross the labels)
+  lines: (f, ink) => ({ w: f(HATCH), h: f(HATCH), mark: `<rect width="${f(HATCH * 0.22)}" height="${f(HATCH)}" fill="${ink}"/>` }),
+  dots: (f, ink) => ({ w: f(HATCH), h: f(HATCH), mark: `<circle cx="${f(HATCH) / 2}" cy="${f(HATCH) / 2}" r="${f(HATCH * 0.2)}" fill="${ink}"/>` }),
+  // (both diagonals, thinner than the hatch: an upright and a level bar in a tile turned 45°)
+  cross: (f, ink) => {
+    const [c, bar] = [f(HATCH * 1.3), f(HATCH * 0.24)];
+    return { w: c, h: c, turned: true, mark: `<rect width="${bar}" height="${c}" fill="${ink}"/><rect width="${c}" height="${bar}" fill="${ink}"/>` };
+  },
+  // (open circles, bigger than the dots: told from them in print, lighter over a label)
+  rings: (f, ink) => {
+    const c = f(0.24);
+    return { w: c, h: c, mark: `<circle cx="${c / 2}" cy="${c / 2}" r="${f(0.062)}" fill="none" stroke="${ink}" stroke-width="${f(0.024)}"/>` };
+  },
+  // (one S-shaped wave across the tile: the only pattern lying across. Drawn a tile further on each side, round at
+  // its ends: the tile's edge cuts through the line, no notch where one tile meets the next)
+  waves: (f, ink) => {
+    const [w, h, a] = [f(0.34), f(0.17), f(0.045)];
+    const m = h / 2;
+    const r = (v) => Math.round(v * 1000) / 1000;
+    const wave = (x) => `M${r(x)} ${r(m)}C${r(x + w / 6)} ${r(m - a * 2)} ${r(x + w / 3)} ${r(m - a * 2)} ${r(x + w / 2)} ${r(m)}S${r(x + (w * 5) / 6)} ${r(m + a * 2)} ${r(x + w)} ${r(m)}`;
+    return { w, h, mark: `<path d="${[-w, 0, w].map(wave).join('')}" fill="none" stroke="${ink}" stroke-width="${f(0.03)}" stroke-linecap="round"/>` };
+  },
+  // (short dashes, every other row moved on half a dash: bricks)
+  dashes: (f, ink) => {
+    const [long, thick] = [f(0.13), f(0.04)];
+    return { w: f(0.32), h: f(0.26), mark: `<rect x="${f(0.02)}" y="${f(0.045)}" width="${long}" height="${thick}" fill="${ink}"/><rect x="${f(0.18)}" y="${f(0.175)}" width="${long}" height="${thick}" fill="${ink}"/>` };
+  },
+};
 function highlightPaint(given, dark, f = (v) => v) {
   const color = isHighlight(given) ? given : '#000000';
-  const patterned = PATTERNED.exec(String(color));
-  if (!patterned) return { paint: dark ? dimmed(color) : color, defs: '' };
-  const [, kind, base] = patterned;
+  const [kind, base] = patternOf(color);
+  if (!kind) return { paint: dark ? dimmed(color) : color, defs: '' };
   const ink = dark ? dimmed(base) : base;
   const name = `olomol-${kind}-${ink.replace(/[^\w]/g, '')}`;
-  const [w, stripe] = [f(HATCH), f(HATCH * 0.45)];
   // (the wash solid, a pale mix of the colour with the page: shapes lying over each other show no seam)
   const page = dark ? [0x13, 0x15, 0x1b] : [0xff, 0xff, 0xff];
   const hex = ink.replace('#', '');
   const wash = `#${[0, 2, 4].map((i, k) => Math.round(parseInt(hex.slice(i, i + 2), 16) * 0.25 + page[k] * 0.75).toString(16).padStart(2, '0')).join('')}`;
-  // (named by its size too: the screen's zoom and a file's scale each their own)
-  const id = `${name}-${String(w).replace('.', '_')}`;
-  // (upright stripes thinner than the hatch's: they cross the labels)
-  const mark = kind === 'dots' ? `<circle cx="${w / 2}" cy="${w / 2}" r="${f(HATCH * 0.2)}" fill="${ink}"/>` : `<rect width="${kind === 'lines' ? f(HATCH * 0.22) : stripe}" height="${w}" fill="${ink}"/>`;
-  return { paint: `url(#${id})`, defs: `<pattern id="${id}" patternUnits="userSpaceOnUse" width="${w}" height="${w}"${kind === 'hatch' ? ' patternTransform="rotate(45)"' : ''}><rect width="${w}" height="${w}" fill="${wash}"/>${mark}</pattern>` };
+  // (named by its size too, the hatch's: the screen's zoom and a file's scale each their own)
+  const id = `${name}-${String(f(HATCH)).replace('.', '_')}`;
+  const { w, h, mark, turned } = TILES[kind](f, ink);
+  return { paint: `url(#${id})`, defs: `<pattern id="${id}" patternUnits="userSpaceOnUse" width="${w}" height="${h}"${turned ? ' patternTransform="rotate(45)"' : ''}><rect width="${w}" height="${h}" fill="${wash}"/>${mark}</pattern>` };
 }
 // (the colour a patterned highlight is in: for what can't show a pattern, a 3D model's balls)
-export const highlightColour = (color) => PATTERNED.exec(String(color ?? ''))?.[2] ?? color;
+export const highlightColour = plainColour;
 
 // Markup of the drawing (no <svg> element around it), `k` pixels per bond
 // length: on screen the current zoom, so text is laid out at its real size
@@ -192,9 +221,10 @@ export function sceneLayers(scene, k = 1, { dark = false, skip = null, pieces = 
       under.push(`${defs}<polyline points="${pts(geometry.samples)}" fill="none" stroke="${shade}" stroke-width="${f(STYLE.highlightWidth)}" stroke-linecap="round" stroke-linejoin="round"/>`);
     }
   }
-  // filled rings under everything
+  // filled rings under everything (a fill with a pattern as a highlight has it: highlightPaint)
   for (const { fill, polygon } of scene.fills) {
-    under.push(`<polygon data-id="${fill.id}" points="${pts(polygon)}" fill="${dark ? dimmed(colourOnly(fill.color)) : colourOnly(fill.color)}" stroke="none"/>`);
+    const { paint: shade, defs } = highlightPaint(fill.color, dark, f);
+    under.push(`${defs}<polygon data-id="${fill.id}" points="${pts(polygon)}" fill="${shade}" stroke="none"/>`);
   }
   for (const [color, elements] of [...marks].sort((a, b) => b[1].length - a[1].length)) {
     const { paint: shade, defs } = highlightPaint(color, dark, f);
@@ -329,7 +359,7 @@ export function sceneLayers(scene, k = 1, { dark = false, skip = null, pieces = 
     over.push(`<g data-id="${bracket.id}" stroke="${paint(color)}" stroke-width="${f(STYLE.line)}" stroke-linecap="square" stroke-linejoin="miter">${parts.join('')}</g>`);
   }
   // 3D models, in their molecules' colours (as pictures: the same light or dark as the canvas), behind everything
-  for (const { item } of scene.models?.values() ?? []) models.push(`<g data-id="${item.id}">${modelMarkup(scene.doc, item, k, { dark, depth: scene.settings.depthCue })}</g>`);
+  for (const { item } of scene.models?.values() ?? []) models.push(`<g data-id="${item.id}">${modelMarkup(scene.doc, item, k, { dark, depth: scene.settings.depthCue, aromatic: scene.settings.aromaticStyle })}</g>`);
   // R/S and E/Z
   for (const mark of scene.stereo) {
     over.push(`<text x="${f(mark.x)}" y="${f(mark.y + (mark.size ?? STYLE.stereoFont) * 0.36)}" font-size="${f(mark.size ?? STYLE.stereoFont)}" font-style="italic" text-anchor="middle" fill="${paint(STYLE.stereoColor)}">${mark.text}</text>`);
