@@ -342,6 +342,7 @@ const examples = {};
   // second row: Cl• + H–CH3 → H–Cl + •CH3
   const cl = addAtom(doc, 0, 20, 'Cl', { radical: 2, lonePairs: 'auto' });
   const methane = place(doc, 'C', 0, 30);
+  methane[0].carbonLabel = true; // (CH3 written out: a bare line end next to H reads as nothing)
   const hm = addAtom(doc, methane[0].x - 1, methane[0].y, 'H');
   const ch = addBond(doc, hm.id, methane[0].id);
   addCurve(doc, { atom: cl.id, radical: true }, { atom: hm.id }, 1, { color: RED });
@@ -357,6 +358,7 @@ const examples = {};
 }
 
 // conformations: butane anti ⇄ gauche (Newman), methylcyclohexane axial ⇄ equatorial (chairs)
+// (laid out again with their sawhorses by scripts/help-examples.mjs: run it after this)
 {
   const doc = emptyDoc();
   const chairAt = (flip, x, y) => {
@@ -710,24 +712,7 @@ const neighbours = (doc, atom) => [...doc.bonds.values()].filter((b) => b.a === 
   examples.partial = doc;
 }
 
-// texts: a reaction written in texts (Fenton), formatted with the text window's Formula and characters,
-// its conditions on the arrow, a note in italic with a bold word
-{
-  const doc = emptyDoc();
-  const parts = ['Fe^{2+}', '+', 'H_{2}O_{2}', '→', 'Fe^{3+}', '+', 'HO^{•}', '+', 'OH^{−}'];
-  let x = 0;
-  let arrow = null;
-  for (const part of parts) {
-    if (part === '+') { addPlus(doc, x + 0.35, -0.25); x += 0.9; continue; }
-    if (part === '→') { arrow = addArrow(doc, x, -0.25, x + 2.2, -0.25, 'forward'); x += 2.6; continue; }
-    addText(doc, x, 0, part);
-    x += 0.32 * part.replace(/[_^{}]/g, '').length + 0.5;
-  }
-  addText(doc, 0, 0, 'pH 3', { arrow: arrow.id });
-  addText(doc, 0, 0, '25 °C', { arrow: arrow.id, slot: 'below' });
-  addText(doc, 0, 1.6, '~{the} *{Fenton} ~{reaction: HO^{•} oxidises almost anything}');
-  examples.texts = doc;
-}
+// (texts, the Chapman cycle: scripts/help-examples.mjs, which measures each text as drawn)
 
 // Info: aspirin, and what the Info card says of it (worked out by the app's own formula code)
 {

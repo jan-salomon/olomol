@@ -371,6 +371,25 @@ export async function exportAs(ed, format, { background = ed.settings.whiteBackg
   }
 }
 
+// The SVG file's text (as Export → SVG saves it) on the clipboard as plain text: Inkscape (1.1 or later) pastes it as
+// the drawing itself, in any browser (Firefox puts no SVG picture on the clipboard: copyPicture), with no file between.
+export async function copySvgCode(ed, { background = ed.settings.whiteBackground ? '#ffffff' : null, selectionOnly = false } = {}) {
+  if (!allowed('export')) return refused(ed, 'export');
+  if (isEmpty(ed.doc)) {
+    ed.say(t('Nothing to copy yet.'));
+    return;
+  }
+  const ids = selectionOnly && ed.selection.size ? [...new Set([...ed.selection, ...ed.selectedAtoms()])] : null;
+  try {
+    const svg = svgOf(ed.doc, ed.settings, { ids, background, ...(await pictureLabels(ed.doc)) });
+    await navigator.clipboard.writeText(svgWithDrawing(svg, ids ? partText(ed, ids) : drawingNow(ed)));
+    ed.say(t('The SVG code is on the clipboard: paste it into Inkscape.'));
+  } catch (error) {
+    console.error('[copy svg]', error);
+    ed.say(t('Export failed: {reason}', { reason: error.message }), 'error', 8000);
+  }
+}
+
 // A part of the drawing (its ids) as .olom text
 function partText(ed, ids) {
   const part = emptyDoc();

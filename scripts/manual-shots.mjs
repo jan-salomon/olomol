@@ -9,7 +9,7 @@
 // tycinkovy-model (and tycinkovy-model-male-h), skupiny, lambda-delta, orbitaly-diels-alder, orbitaly-sn2, nova-vazba, plochy-kruh, sipky,
 // lewis, or new for all of them; znacka-ulozeno, kontextove-menu, objekty, karty, styl-vlastni, or 05 for all of them; napoveda,
 // Help's window; and nahlaseni, the report window; model-platno, fischer-cikcak, vlozeni, or 06 for all of
-// them), only those pictures, the others left as they are.
+// them; sit, Align → Network as drawn and after, or 08), only those pictures, the others left as they are.
 // The pictures are then made 256-colour PNGs (scripts/shrink-pictures.py, needs Pillow).
 // Then compile the manual: typst compile --root . docs/manual.typ (and
 // docs/rychly-start.typ).
@@ -21,7 +21,7 @@ import { writeOlom } from '../src/io/olom.js';
 import { readMolfile, writeMolfile } from '../src/io/molfile.js';
 import { addAtom, addBond, addFill, deleteObjects, emptyDoc, KINDS } from '../src/model/doc.js';
 import { fragments } from '../src/model/graph.js';
-import { CATECHOLAMINES, catecholamines, friedelCrafts, FRIEDEL_CRAFTS, PENICILLIN_SALT, penicillinCover, sn2, zwitterion } from './manual-scenes.mjs';
+import { CATECHOLAMINES, catecholamines, friedelCrafts, FRIEDEL_CRAFTS, PENICILLIN_SALT, penicillinCover, sn2, suzukiCycle, zwitterion } from './manual-scenes.mjs';
 
 const args = process.argv.slice(2);
 // the stick model's pictures: N-acetyl-β-D-glucosamine, small enough for its atoms to show large, and how far the
@@ -761,6 +761,34 @@ async function shots06(wanted = null) {
   }
 }
 
+// --- the pictures of 0.8: taken after the others, or alone with --only (their names, or 08 for all of them) ---
+// Align → Network, what is drawn and what it makes of it: a Suzuki coupling's four steps drawn with straight arrows
+// round a crooked quadrilateral (sit-pred, manual-scenes.mjs), and the same after Align → Network (sit-po): round a
+// circle, the arrows bent along it, what goes in and out outside
+async function shots08(wanted = null) {
+  const take = (name) => !wanted || wanted.includes('08') || wanted.includes(name);
+  if (take('sit')) {
+    await clear();
+    await state(async (file) => {
+      const { readOlom } = await import('/src/io/olom.js');
+      const read = readOlom(file);
+      olomol.setDoc(read.doc ?? read);
+      olomol.setTool({ name: 'select' });
+      void olomol.scene; // (the molecules on the side arcs put at their ends)
+    }, suzukiCycle());
+    await svg('sit-pred');
+    await state(async () => {
+      const { arrangeCycle } = await import('/src/arrange/cycle.js');
+      olomol.selectAll();
+      arrangeCycle(olomol);
+      olomol.clearSelection();
+      void olomol.scene;
+    });
+    await page.waitForTimeout(300);
+    await svg('sit-po');
+  }
+}
+
 const only = args.includes('--only') ? args[args.indexOf('--only') + 1].split(',') : null;
 // the screenshots in 256 colours: a third of the size, the same to the eye (scripts/shrink-pictures.py)
 const shrink = () => {
@@ -774,6 +802,7 @@ if (only) {
   await newShots(only.filter((name) => name !== 'napoveda' && name !== 'nahlaseni'));
   await shots05(only);
   await shots06(only);
+  await shots08(only);
   await browser.close();
   shrink();
   console.log(`pictures in ${OUT}/: ${only.join(', ')}`);
@@ -1086,6 +1115,7 @@ for (const [example, name] of [['aspirin', 'kotvy'], ['enzyme', 'bocni-oblouky']
 await newShots();
 await shots05();
 await shots06();
+await shots08();
 await context.close();
 
 // 26. the login window and the Install button of a built site (the login is in Czech only)

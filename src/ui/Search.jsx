@@ -4,17 +4,19 @@
 //     a text that looks like a SMILES is never sent to PubChem as a name)
 //   an element (Fe: the atom tool), the templates of that name, olomol's tools and actions (commands.jsx), the
 //     drawings open and the recent files of that name
-// A SMILES, InChI or CID puts the structure first; words put what olomol has first and PubChem last, so Enter
-// never sends a word to PubChem that something here matches. ↑ ↓ choose, Enter does it, Esc leaves.
+// A SMILES, InChI or CID puts the structure first, and so does a name OPSIN reads (carbonate, pentane: before the
+// templates; not an element's name, iron); other words put what olomol has first and PubChem last, so Enter never
+// sends a word to PubChem that something here matches. ↑ ↓ choose, Enter does it, Esc leaves.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { SYMBOLS } from '../chem/elements.js';
 import { ELEMENT_NAMES } from '../chem/elementNames.js';
 import { matchScore, plain, ranked } from '../editor/match.js';
 import { cidOf } from '../io/pubchem.js';
+import { structureFromName } from '../chem/naming.js';
 import { looksLikeSmiles } from '../io/smiles.js';
 import { language, t } from '../i18n/i18n.js';
-import { EMBEDDED } from '../features.js';
+import { allowed, EMBEDDED } from '../features.js';
 import { openLink, openRecent } from './actions.js';
 import { olomolLink, structuresIn } from '../io/link.js';
 import { commands } from './commands.jsx';
@@ -107,8 +109,12 @@ export function SearchBar({ editor, ui, field, floating = false, fill = null, pl
   // word: aspirin's "as", "asp" are aromatic arsenic to a SMILES reader, but a name to whoever types them)
   const word = /^[a-z]+$/.test(text);
   // (several at once, `;` or arrows between: those first too)
-  // (a name OPSIN reads: first too, unless it is one plain word, which may be a template's, an element's or an action's: ethanol, iron)
-  const structureFirst = part === null && !link && Boolean(text) && (text.startsWith('InChI=') || Boolean(cidOf(text)) || Boolean(splitStructures(text)) || (!word && (lookup.smiles || lookup.named || lookup.peptide || looksLikeSmiles(text))));
+  // (a name OPSIN reads: first too, also one plain word, before a template of that name (carbonate: the ion, not
+  // the dimethyl ester); not an element's name or symbol, iron, fe: its atom tool)
+  const elementWord = word && SYMBOLS.some((el) => el.toLowerCase() === text
+    || (ELEMENT_NAMES[el] && [nameOf(el), ...Object.values(ELEMENT_NAMES[el]), ...(OTHER_NAMES[el] ?? [])].some((name) => plain(name) === plain(text))));
+  const structureFirst = part === null && !link && Boolean(text) && (text.startsWith('InChI=') || Boolean(cidOf(text)) || Boolean(splitStructures(text))
+    || (word ? lookup.named && !elementWord : lookup.smiles || lookup.named || lookup.peptide || looksLikeSmiles(text)));
 
   // what the text can mean, in sections: [{ key, section, label, hint, icon, picture, run, href, testId }]
   const rows = useMemo(() => {
@@ -166,8 +172,13 @@ export function SearchBar({ editor, ui, field, floating = false, fill = null, pl
     // a SMILES, InChI or CID: the structure first, else last
     const best = (list) => Math.max(0, ...list.map((row) => row.score ?? 0));
     const local = [element, templates, actions, files].filter((list) => list.length).sort((a, b) => best(b) - best(a));
+    // (one word OPSIN reads: its drawing first, then what olomol has, PubChem last)
+    if (structureFirst && word) {
+      const read = structure.filter((row) => row.key === 'structure:name');
+      return [...read, ...local.flat(), ...structure.filter((row) => !read.includes(row))];
+    }
     return structureFirst ? [...structure, ...local.flat()] : [...local.flat(), ...structure];
-  }, [text, part, link, containing, lookup.actions, structureFirst, editor.tabs, editor.recent, editor.title]);
+  }, [text, part, link, containing, lookup.actions, structureFirst, word, editor.tabs, editor.recent, editor.title]);
   useEffect(() => {
     setActive(0);
     setChosen(false);
@@ -197,7 +208,11 @@ export function SearchBar({ editor, ui, field, floating = false, fill = null, pl
     remember(text);
     // a SMILES, InChI or CID: drawn or looked up (also before its check is in), unless another row was chosen
     if (structureFirst && !chosen) lookup.submit();
-    else if (rows.length) run(rows[active]);
+    // (a word OPSIN hasn't read yet, Enter quicker than it, a template first: its reading waited for, a name drawn
+    // from it; an action or anything else first is done at once)
+    else if (word && !elementWord && !chosen && text.length >= 3 && rows[active]?.section === 'templates' && allowed('structures-from-names')) {
+      structureFromName(text).then((smiles) => (smiles ? lookup.submit() : run(rows[active])), () => run(rows[active]));
+    } else if (rows.length) run(rows[active]);
     else lookup.submit();
   };
   const onKeyDown = (e) => {

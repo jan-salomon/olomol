@@ -202,7 +202,9 @@ export async function ctrlO() {
 export async function exportFile(label) {
   await page.getByTitle(/^Export:/).click();
   const wait = page.waitForEvent('download');
-  await page.locator('.menu .item', { hasText: label }).first().click();
+  // (a picture: its File button; a structure file: its row)
+  if (label === 'SVG' || label === 'PNG') await page.getByTestId(`export-${label.toLowerCase()}`).click();
+  else await page.locator('.menu .item', { hasText: label }).first().click();
   if (label === 'XYZ') await page.getByTestId('xyz-save').click({ timeout: 60_000 }); // (worked out in the background)
   await page.getByTestId('save-name').click(); // the name as suggested
   return readFileSync(await (await wait).path());

@@ -5,7 +5,7 @@
 // against the other). Generic labels (R, X, Nu, Ar) stay placeholders.
 // Ac and Ts are acetyl and tosyl here, not actinium and tennessine (the
 // periodic table still has those); Pr is left out (praseodymium or propyl?).
-import { condensedGroup, reversedCondensed } from './condensed.js';
+import { condensedGroup, labelParts, reversedCondensed } from './condensed.js';
 
 export const ABBREVIATIONS = {
   Me: ['*C', 'CH3'],
@@ -63,6 +63,11 @@ export const ABBREVIATIONS = {
   CF3: ['*C(F)(F)F', 'CF3'],
   NO2: ['*[N+](=O)[O-]', 'NO2'],
   SO3H: ['*S(=O)(=O)O', 'HO3S'],
+  COCl: ['*C(=O)Cl', 'CClO'],
+  CONH2: ['*C(N)=O', 'CH2NO'],
+  N3: ['*N=[N+]=[N-]', 'N3'],
+  SO2NH2: ['*S(N)(=O)=O', 'H2NO2S'],
+  OPO3H2: ['*OP(=O)(O)O', 'H2O4P'],
 };
 
 // Charged groups, written with their charge on the label (the SO3⁻ of a sulfonate, the OPO3²⁻ of a sugar
@@ -124,6 +129,7 @@ const REVERSED = {
   OMe: 'MeO', OEt: 'EtO', OtBu: 'tBuO', OPh: 'PhO', OBn: 'BnO', OAc: 'AcO', OBz: 'BzO', OPiv: 'PivO', OTs: 'TsO', OMs: 'MsO',
   OTf: 'TfO', OTMS: 'TMSO', OTBS: 'TBSO', NHAc: 'AcHN', NHBoc: 'BocHN', NMe2: 'Me2N', CO2H: 'HO2C', COOH: 'HOOC', CO2Me: 'MeO2C',
   CO2Et: 'EtO2C', CO2tBu: 'tBuO2C', CHO: 'OHC', CH2OH: 'HOH2C', CN: 'NC', CF3: 'F3C', NO2: 'O2N', SO3H: 'HO3S',
+  COCl: 'ClOC', CONH2: 'H2NOC', SO2NH2: 'H2NO2S', OPO3H2: 'H2O3PO',
   SO3: 'O3S', CO2: 'O2C', COO: 'OOC', OPO3: 'O3PO', OPO3H: 'HO3PO', PO3: 'O3P',
 };
 
@@ -137,11 +143,30 @@ export function labelLayout(alias, bondAngles, left = false) {
     // an atom with groups on a bond (PPh3): that atom on the bond (`lead`: its symbol's length), the
     // label written Ph3P when the bond comes from the right
     const reversed = bondAngles.length ? reversedCondensed(alias) : null;
-    if (!reversed) return { text: alias, anchor: 'centre' };
+    if (!reversed) return bondAngles.length ? elementsLayout(alias, bondAngles, left) : { text: alias, anchor: 'centre' };
     const lead = condensedGroup(alias).centre.length;
     if (left || (bondAngles.length === 1 && Math.cos(bondAngles[0]) > 0.3)) return { text: reversed, anchor: 'end', lead };
     return { text: alias, anchor: 'start', lead };
   }
   if (left || (bondAngles.length === 1 && Math.cos(bondAngles[0]) > 0.3)) return { text: REVERSED[alias], anchor: 'end' };
   return { text: alias, anchor: 'start' };
+}
+
+// Any other label written in elements alone (SO2Cl, CH2CH3, N3), on a bond: its first atom on the bond, as one
+// expects of a condensed formula, not its middle; written backwards by element for a bond from the right (ClO2S,
+// H3CH2C). Anything else (a word, R): centred.
+function elementsLayout(alias, bondAngles, left) {
+  const parts = labelParts(alias);
+  if (!parts?.[0]?.el || !parts.every((part) => part.el || /^[0-9]$/.test(part.text))) return { text: alias, anchor: 'centre' };
+  const lead = parts[0].el.length;
+  // (each element with its count)
+  const units = [];
+  for (const part of parts) {
+    if (part.el) units.push(part.text);
+    else units[units.length - 1] += part.text;
+  }
+  if (units.length > 1 && (left || (bondAngles.length === 1 && Math.cos(bondAngles[0]) > 0.3))) {
+    return { text: units.reverse().join(''), anchor: 'end', lead };
+  }
+  return { text: alias, anchor: 'start', lead };
 }

@@ -128,16 +128,24 @@ export default async function run() {
   check(tagged === 'sugars,conformations' && stepLit && !stepOff, `Examples: the tag Templates shows only ${tagged}; in the sugars' steps, Templates pointed at lights its button (${stepLit}), and not after (${stepOff})`);
   await page.getByTestId('examples-all').click();
   await page.getByTestId('example-catecholamines').click();
+  const tabsBefore = await state(() => olomolTest.tabs().length);
   await page.getByTestId('example-open').click();
+  await page.waitForTimeout(300);
   const opened = [await page.getByTestId('examples').count(), await state(() => olomol.doc.atoms.size)];
-  await page.keyboard.press('Control+z');
+  const tab = await state(() => olomolTest.tabs());
+  // (in a tab of its own, named as the example; the drawing that was there in the tab before it)
+  const ownTab = tab.length === tabsBefore + 1 && tab.find((x) => x.front)?.title === 'What molecules share: catecholamines in a grid';
+  await page.keyboard.press('Control+Shift+Tab');
+  await page.waitForTimeout(300);
   const undone = await state(() => olomol.doc.atoms.size);
+  await page.keyboard.press('Control+Tab');
+  await page.waitForTimeout(200);
   await page.getByTestId('help').click();
   await page.keyboard.press('Escape');
   const escClosed = await page.getByTestId('examples').count();
   await state((v) => olomol.setView(v), viewBeforeExamples); // (opening it fitted the view)
-  check(arcTip.startsWith('Side arc') && arcLit === 'tool-rxn' && afterArrow[0] === 'example-orbitals' && afterArrow[1] === beforeExamples && opened[0] === 0 && opened[1] > 20 && undone === 2 && escClosed === 0,
-    `Examples: pointed at the enzyme's side arc "${arcTip.slice(0, 30)}…" lights ${arcLit}; ↓ goes to ${afterArrow[0]}, the selection left where it was (${afterArrow[1] === beforeExamples}); opened as the drawing (window ${opened[0]}, ${opened[1]} atoms), Ctrl+Z gives the ${undone} atoms back; Esc closes it (${escClosed})`);
+  check(arcTip.startsWith('Side arc') && arcLit === 'tool-rxn' && afterArrow[0] === 'example-orbitals' && afterArrow[1] === beforeExamples && opened[0] === 0 && opened[1] > 20 && ownTab && undone === 2 && escClosed === 0,
+    `Examples: pointed at the enzyme's side arc "${arcTip.slice(0, 30)}…" lights ${arcLit}; ↓ goes to ${afterArrow[0]}, the selection left where it was (${afterArrow[1] === beforeExamples}); opened in a tab of its own named as the example (${ownTab}; window ${opened[0]}, ${opened[1]} atoms), the ${undone} atoms in the tab before; Esc closes it (${escClosed})`);
 
   // --- colours and settings ---
   await clear();
@@ -355,6 +363,24 @@ export default async function run() {
     && (inFirefox || reportCopied.startsWith('Version: ')), `Report a problem: the table (version, browser…), copied as lines, and an e-mail to start (${reportCopied.split('\n')[0]})`);
   check(contact.startsWith('mailto:contact@olomol.org'), `Report a problem: ideas and questions go to contact@, not bugs@ (${contact})`);
   check(mailBody.includes('Version: ') && mailBody.includes('Browser: ') && !mailBody.includes('#d='), `the e-mail has the table in it already, without the drawing's link (${mailBody.length} characters)`);
+
+  // Export → Copy SVG code: the SVG file's text on the clipboard, as plain text (Inkscape pastes it as the drawing)
+  if (!inFirefox) {
+    await clear();
+    await paste('CC(=O)O');
+    await page.getByTestId('export').click();
+    await page.getByTestId('copy-svg').click();
+    await page.waitForTimeout(500);
+    const code = await state(() => navigator.clipboard.readText());
+    check(code.startsWith('<svg xmlns="http://www.w3.org/2000/svg"') && code.trim().endsWith('</svg>') && code.includes('<olomol:ket'),
+      `Export → SVG → Copy: the whole SVG file as text, the drawing inside it (${code.length} characters)`);
+    // PNG → Copy: as Ctrl+Shift+C, a picture (not text: Word and Docs would paste text as text)
+    await page.getByTestId('export').click();
+    await page.getByTestId('copy-picture').click();
+    await page.waitForTimeout(800);
+    const kinds = await state(async () => (await navigator.clipboard.read()).flatMap((item) => item.types));
+    check(kinds.includes('image/png') && !kinds.includes('text/plain'), `Export → PNG → Copy: a picture on the clipboard, no text (${kinds.join(', ')})`);
+  }
 
   // --- languages ---
   // Settings → Čeština: the page loads again in Czech, the drawing still there

@@ -379,7 +379,10 @@ export default async function run() {
 
 // (the canonical SMILES of each part of a SMILES, by RDKit here in Node; a reaction's parts in order; a transition
 // state's five bonds to a carbon, SN2's, unchecked)
-const canonicalParts = (smiles) => smiles.split('>').map((part) => part.split('.').map((one) => canonical(one) ?? canonical(one, { sanitize: false }) ?? one).sort().join('.')).join('>');
+// (a part read whole first: Indigo writes bonds across its dots with ring closures, [*][Zn+2]%81%82.[*]%81.[*]%82,
+// which a split at the dots would cut)
+const canonicalParts = (smiles) => smiles.split('>').map((part) => canonical(part)
+  ?? part.split('.').map((one) => canonical(one) ?? canonical(one, { sanitize: false }) ?? one).sort().join('.')).join('>');
 const sameMolecules = (a, b) => canonicalParts(a) === canonicalParts(b);
 
 async function standardSmiles() {

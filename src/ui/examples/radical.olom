@@ -7,7 +7,7 @@
   {"id": 2, "element": "Cl", "x": 1.3843, "y": 0, "lonePairs": "auto"},
   {"id": 4, "element": "Cl", "x": 6.353, "y": 0, "multiplicity": 2, "lonePairs": "auto"},
   {"id": 5, "element": "Cl", "x": 0.3843, "y": -3.2, "multiplicity": 2, "lonePairs": "auto"},
-  {"id": 6, "element": "C", "x": 4.6708, "y": -3.2},
+  {"id": 6, "element": "C", "x": 4.6708, "y": -3.2, "showCarbon": true},
   {"id": 7, "element": "H", "x": 3.6708, "y": -3.2},
   {"id": 9, "element": "Cl", "x": 10.8974, "y": -3.2, "lonePairs": "auto"},
   {"id": 10, "element": "H", "x": 9.8974, "y": -3.2},

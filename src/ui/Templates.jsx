@@ -508,7 +508,10 @@ export default function Templates({ editor, onClose }) {
           <span className="as-labels">
             {labels.map((label) => (
               <button key={label} type="button" className="as-label" onClick={() => pick(labelEntry(label))}
-                title={t('{label}: the group written as one atom, its abbreviation', { label })} data-testid={`as-label-${label}`}>{label}</button>
+                title={t('{label}: the group written as one atom, its abbreviation', { label })} data-testid={`as-label-${label}`}>
+                {/* (its counts as subscripts, as on the drawing: CO₂H) */}
+                {label.split(/(\d+)/).map((part, j) => (j % 2 ? <sub key={j}>{part}</sub> : part))}
+              </button>
             ))}
           </span>
         )}

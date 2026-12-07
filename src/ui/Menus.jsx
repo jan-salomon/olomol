@@ -8,7 +8,7 @@ import { lostIn } from '../io/lost.js';
 import { language, LANGUAGES, pickLanguage, t } from '../i18n/i18n.js';
 import { EMBEDDED } from '../features.js';
 import { depthOf, styleOf } from '../render/style.js';
-import { canShareFiles, copyLink, copyPicture, exportAs, openFile, openRecent, printDrawing, reloadKeepingView, sharePicture } from './actions.js';
+import { canShareFiles, copyLink, copyPicture, copySvgCode, exportAs, openFile, openRecent, printDrawing, reloadKeepingView, sharePicture } from './actions.js';
 import { COARSE, setTouchMode, touchMode } from './pointer.js';
 import { iconStyle, setIconStyle } from './iconStyle.js';
 import { COLOR_GRIDS, hexOfHsl, hexOfRgb, hslOf, parseColor, recentColors, rememberColor, rgbOf } from './colors.js';
@@ -137,19 +137,31 @@ export function ExportMenu({ editor, anchor, onClose, onEmbed }) {
   return (
     <Popover anchor={anchor} onClose={onClose} closable>
       <div className="title">{t('Picture')}</div>
-      <button type="button" className="item" onClick={() => run('svg')}>SVG<span className="hint">{t('vector, for Inkscape')}</span></button>
-      <button type="button" className="item" onClick={() => run('png')}>PNG<span className="hint">{t('4× resolution')}</span></button>
-      {/* (a phone, a tablet: to another app at once, not into Downloads) */}
-      {COARSE && canShareFiles() && (
-        <button type="button" className="item" data-testid="share-picture" onClick={() => {
+      {/* each picture: to a file, or onto the clipboard (SVG: its code as text, for Inkscape; PNG: as Ctrl+Shift+C
+          copies it, with an SVG picture beside it where the browser can) */}
+      <div className="item pair">
+        SVG<span className="hint">{t('vector, for Inkscape')}</span>
+        <button type="button" className="btn" data-testid="export-svg" onClick={() => run('svg')}>{t('File')}</button>
+        <button type="button" className="btn" data-testid="copy-svg" title={t('The SVG code, to paste into Inkscape')} onClick={() => {
           onClose();
-          sharePicture(editor, { background: background ? '#ffffff' : null, selectionOnly });
-        }}>{t('Share picture…')}<span className="hint">{t('PNG, to another app')}</span></button>
-      )}
-      <button type="button" className="item" onClick={() => {
-        onClose();
-        copyPicture(editor, { background: background ? '#ffffff' : null });
-      }}>{t('Copy as picture')}<span className="hint">{t('Ctrl+Shift+C')}</span></button>
+          copySvgCode(editor, { background: background ? '#ffffff' : null, selectionOnly });
+        }}>{t('Copy')}</button>
+      </div>
+      <div className="item pair">
+        PNG<span className="hint">{t('4× resolution')}</span>
+        <button type="button" className="btn" data-testid="export-png" onClick={() => run('png')}>{t('File')}</button>
+        <button type="button" className="btn" data-testid="copy-picture" title={t('Copy as picture') + ' (' + t('Ctrl+Shift+C') + ')'} onClick={() => {
+          onClose();
+          copyPicture(editor, { background: background ? '#ffffff' : null });
+        }}>{t('Copy')}</button>
+        {/* (a phone, a tablet: to another app at once, not into Downloads) */}
+        {COARSE && canShareFiles() && (
+          <button type="button" className="btn" data-testid="share-picture" title={t('PNG, to another app')} onClick={() => {
+            onClose();
+            sharePicture(editor, { background: background ? '#ffffff' : null, selectionOnly });
+          }}>{t('Share')}</button>
+        )}
+      </div>
       <button type="button" className="item" data-testid="print" onClick={() => {
         onClose();
         printDrawing(editor, { selectionOnly });

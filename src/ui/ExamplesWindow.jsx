@@ -6,8 +6,9 @@
 // only those); on the right the one chosen, with the tips of the empty
 // canvas (how each part was drawn, its button lit in the bars, which stay
 // in view: no scrim) and under it the steps that can't be pointed at
-// (Layout, Templates, Align). An example can be opened as the drawing, to
-// look at it closer or change it (Ctrl+Z brings back what was there). Above
+// (Layout, Templates, Align). An example can be opened as a drawing, in a
+// tab of its own named as the example (its file's name when saved), to look
+// at it closer or change it; the drawing that was there stays in its tab. Above
 // the tags, in the ? button's colours, a link to the about page's videos of
 // olomol at work.
 import { useEffect, useState } from 'react';
@@ -15,6 +16,11 @@ import ExampleDrawing, { EXAMPLES, ExampleLooks, ExampleThumb, exampleDoc, TAGS 
 import { language, t } from '../i18n/i18n.js';
 import { icons } from './icons.jsx';
 import { ABOUT_PAGE, DOCS, WHATS_NEW } from './report.js';
+import { openInTab } from './tabs.js';
+
+// The words of an example's title (some have markup: S<sub>N</sub>2), for its tab's name
+const wordsOf = (node) => (node == null || typeof node === 'boolean' ? '' : typeof node === 'string' || typeof node === 'number' ? String(node)
+  : Array.isArray(node) ? node.map(wordsOf).join('') : wordsOf(node.props?.children));
 
 
 export default function ExamplesWindow({ editor, dark, fit, onClose, onKeys, onReport }) {
@@ -36,11 +42,11 @@ export default function ExamplesWindow({ editor, dark, fit, onClose, onKeys, onR
     window.addEventListener('keydown', key, true);
     return () => window.removeEventListener('keydown', key, true);
   }, [onClose, shown, example]);
-  const open = () => {
-    editor.setDoc(exampleDoc(example));
+  const open = async () => {
     onClose();
+    if (!(await openInTab(editor, exampleDoc(example), { title: wordsOf(example.title()).trim() }))) return;
     fit();
-    editor.say(t('The example is your drawing now: change it as you like. Ctrl+Z brings back what was there.'));
+    editor.say(t('The example opened in a tab of its own: change it as you like.'));
   };
   const steps = example.steps?.() ?? [];
   return (

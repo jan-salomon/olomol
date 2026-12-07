@@ -673,6 +673,12 @@ select.field { height: 28px; border: 1px solid var(--edge); border-radius: 8px; 
 .menu .title { padding: 6px 10px 4px; font-size: 12px; font-weight: 650; color: var(--text); }
 .menu hr { border: 0; border-top: 1px solid var(--edge); margin: 5px 4px; }
 .menu label.item { cursor: pointer; }
+/* a picture in the Export menu: its name, then a button each for a file and for the clipboard */
+.menu .item.pair { cursor: default; padding-block: 4px; }
+@media (hover: hover) { .menu .item.pair:hover { background: transparent; } }
+.menu .item.pair .hint { margin-right: 4px; }
+.menu .item.pair .btn { padding: 3px 10px; font-size: 12.5px; border: 1px solid var(--edge); border-radius: 6px; background: var(--panel, transparent); }
+@media (hover: hover) { .menu .item.pair .btn:hover { background: var(--hover); } }
 
 .dialog {
   top: 50%;
@@ -771,9 +777,11 @@ select.field { height: 28px; border: 1px solid var(--edge); border-radius: 8px; 
 /* a functional group's card with its abbreviations: small buttons on its top right corner */
 .card-place { position: relative; display: flex; }
 .card-place > .card { flex: 1; }
-.as-labels { position: absolute; top: 6px; right: 6px; display: flex; gap: 3px; }
-.as-label { padding: 1px 6px; border: 1px solid var(--edge); border-radius: 6px; background: var(--panel, white); color: var(--accent); font: inherit; font-size: 11.5px; font-weight: 600; cursor: pointer; }
+.as-labels { position: absolute; top: 5px; right: 5px; left: 5px; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 3px; pointer-events: none; }
+.as-labels .as-label { pointer-events: auto; } /* (the card under the gaps between them: still clicked) */
+.as-label { padding: 1px 4px; border: 1px solid var(--edge); border-radius: 6px; background: var(--panel, white); color: var(--accent); font: inherit; font-size: 11.5px; font-weight: 600; cursor: pointer; }
 .as-label:hover { background: var(--accent); color: white; }
+.as-label sub { font-size: 0.75em; line-height: 0; vertical-align: -0.25em; }
 .card .warn { font-size: 11.5px; color: #c2410c; }
 .debug-box { font: 11.5px/1.45 ui-monospace, 'SF Mono', Menlo, Consolas, monospace; color: var(--muted); white-space: pre-wrap; word-break: break-word; }
 .skipped { margin-top: 14px; font-size: 12px; color: var(--muted); }

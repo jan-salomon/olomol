@@ -384,3 +384,132 @@ export function penicillinCover(RDKit, { english = false } = {}) {
   addCurve(doc, { bond: bondOf(c7, o7).id }, { atom: o7.id }, 2, { color: RED });
   return doc;
 }
+
+// Align → Network (the pictures sit-pred, sit-po): a Suzuki coupling as a catalytic cycle, concrete, its four steps as
+// drawn by hand: 4-bromoanisole adds to Pd(PPh3)2, hydroxide takes the bromide's place, phenylboronic acid gives its
+// phenyl (B(OH)3 leaving), 4-methoxybiphenyl leaves. The four palladium species round a roomy, slightly crooked
+// quadrilateral of straight arrows, Pd(0) at the top, what goes in and out on side arcs (outside it); an olomol file
+// (y up, bond length 1).
+export function suzukiCycle() {
+  const COS30 = Math.sqrt(3) / 2;
+  const mol = () => {
+    const m = { atoms: [], bonds: [] };
+    m.atom = (props, x, y) => m.atoms.push({ ...props, x, y }) - 1;
+    m.bond = (a, b, extra = {}) => m.bonds.push({ a, b, ...extra });
+    // a benzene ring hung on atom `from` towards (dx, dy) (a unit step): its ipso one bond away; returns its six atoms,
+    // the ipso first (the double bonds on the same sides of every ring, whichever way it hangs: from 0°, 120°, 240°)
+    m.ring = (from, dx, dy) => {
+      const f = m.atoms[from];
+      const [cx, cy] = [f.x + dx * 2, f.y + dy * 2];
+      const start = Math.atan2(-dy, -dx);
+      const ids = [];
+      for (let i = 0; i < 6; i++) ids.push(m.atom({ element: 'C' }, cx + Math.cos(start + (i * Math.PI) / 3), cy + Math.sin(start + (i * Math.PI) / 3)));
+      m.bond(from, ids[0]);
+      const degrees = (i) => Math.round(((start + (i * Math.PI) / 3) * 180) / Math.PI + 720) % 360;
+      for (let i = 0; i < 6; i++) m.bond(ids[i], ids[(i + 1) % 6], degrees(i) % 120 ? {} : { order: 2 });
+      return ids;
+    };
+    // 4-methoxyphenyl on `from` towards (dx, dy)
+    m.anisyl = (from, dx, dy) => {
+      const r = m.ring(from, dx, dy);
+      const p = m.atoms[r[3]];
+      const o = m.atom({ element: 'O' }, p.x + dx, p.y + dy);
+      m.bond(r[3], o);
+      m.bond(o, m.atom({ element: 'C' }, p.x + dx * 1.5 + dy * COS30, p.y + dy * 1.5 - dx * COS30));
+      return r;
+    };
+    return m;
+  };
+  const L = { group: 'PPh3' };
+  // Ar–Pd(PPh3)2–X, the anisyl on the left, X (put by `right`) on the right
+  const arylPalladium = (right) => {
+    const m = mol();
+    const pd = m.atom({ element: 'Pd' }, 0, 0);
+    m.bond(pd, m.atom(L, 0, 1.2));
+    m.bond(pd, m.atom(L, 0, -1.2));
+    m.anisyl(pd, -1, 0);
+    right(m, pd);
+    return m;
+  };
+  const pd0 = mol();
+  {
+    const pd = pd0.atom({ element: 'Pd' }, 0, 0);
+    pd0.bond(pd, pd0.atom(L, -1.2, 0));
+    pd0.bond(pd, pd0.atom(L, 1.2, 0));
+  }
+  const species = [
+    pd0,
+    arylPalladium((m, pd) => m.bond(pd, m.atom({ element: 'Br' }, 1.2, 0))),
+    arylPalladium((m, pd) => m.bond(pd, m.atom({ element: 'O', hydrogens: 1 }, 1.2, 0))),
+    arylPalladium((m, pd) => m.ring(pd, 1, 0)),
+  ];
+  const bromoanisole = mol();
+  bromoanisole.anisyl(bromoanisole.atom({ element: 'Br' }, 0, 0), 1, 0);
+  const boronic = mol();
+  {
+    const b = boronic.atom({ element: 'B' }, 0, 0);
+    boronic.bond(b, boronic.atom({ element: 'O', hydrogens: 1 }, -COS30, 0.5));
+    boronic.bond(b, boronic.atom({ element: 'O', hydrogens: 1 }, -COS30, -0.5));
+    boronic.ring(b, 1, 0);
+  }
+  const biphenyl = mol();
+  {
+    const ids = [];
+    for (let i = 0; i < 6; i++) ids.push(biphenyl.atom({ element: 'C' }, Math.cos((i * Math.PI) / 3), Math.sin((i * Math.PI) / 3)));
+    for (let i = 0; i < 6; i++) biphenyl.bond(ids[i], ids[(i + 1) % 6], i % 2 ? {} : { order: 2 });
+    biphenyl.anisyl(ids[0], 1, 0);
+  }
+  // what goes in and out at each step: [in, out], a text or a molecule
+  const steps = [[bromoanisole, null], ['OH^{−}', 'Br^{−}'], [boronic, 'B(OH)_{3}'], [null, biphenyl]];
+  const CORNERS = [[0.6, 10.5], [13.5, 0.6], [-0.6, -10], [-13, -0.5]]; // top, right, bottom, left
+  const WOBBLE = [0.3, -0.4, 0.25, -0.3];
+  let id = 1;
+  const file = { format: 'olom', version: '1.3', atoms: [], bonds: [], reactionArrows: [], texts: [] };
+  // a molecule put with its middle at (cx, cy); its box, with room for labels
+  const place = (m, cx, cy, extra = {}) => {
+    const xs = m.atoms.map((a) => a.x), ys = m.atoms.map((a) => a.y);
+    const [mx, my] = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
+    const ids = m.atoms.map(({ x, y, ...props }) => {
+      file.atoms.push({ id, ...props, x: cx + x - mx, y: cy + y - my, ...extra });
+      return id++;
+    });
+    for (const { a, b, ...rest } of m.bonds) file.bonds.push({ id: id++, atoms: [ids[a], ids[b]], ...rest });
+    const [w, h] = [Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)];
+    return { x1: cx - w / 2 - 0.5, x2: cx + w / 2 + 0.5, y1: cy - h / 2 - 0.5, y2: cy + h / 2 + 0.5 };
+  };
+  const boxes = species.map((m, k) => place(m, ...CORNERS[k]));
+  // where the line from a to b leaves a's box, and a gap further
+  const leave = (box, [ax, ay], [bx, by], gap) => {
+    const [dx, dy] = [bx - ax, by - ay];
+    let t = 1;
+    if (dx) t = Math.min(t, ((dx > 0 ? box.x2 : box.x1) - ax) / dx);
+    if (dy) t = Math.min(t, ((dy > 0 ? box.y2 : box.y1) - ay) / dy);
+    const len = Math.hypot(dx, dy);
+    return [ax + dx * t + (dx / len) * gap, ay + dy * t + (dy / len) * gap];
+  };
+  steps.forEach(([into, out], k) => {
+    const [a, b] = [CORNERS[k], CORNERS[(k + 1) % 4]];
+    const from = leave(boxes[k], a, b, 0.7), to = leave(boxes[(k + 1) % 4], b, a, 0.7);
+    from[1] += WOBBLE[k];
+    to[0] += WOBBLE[(k + 2) % 4];
+    const [ux, uy] = [to[0] - from[0], to[1] - from[1]];
+    const len = Math.hypot(ux, uy);
+    // (the side arcs outside: "above" is above the arrow as read, for one pointing left the other way round)
+    const above = ux >= 0 ? [-uy / len, ux / len] : [uy / len, -ux / len];
+    const mid = [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2];
+    const outward = mid[0] * above[0] + mid[1] * above[1] > 0;
+    const side = outward ? 'above' : 'below';
+    const n = outward ? above : [-above[0], -above[1]];
+    const arrow = { id: id++, from, to, sideArcs: [] };
+    file.reactionArrows.push(arrow);
+    for (const [what, way, along] of [[into, 'in', -0.3], [out, 'out', 0.3]]) {
+      if (!what) continue;
+      arrow.sideArcs.push({ id: id++, side, way, reach: 1.3 });
+      const [x, y] = [mid[0] + ux * along + n[0] * 2.8, mid[1] + uy * along + n[1] * 2.8];
+      const onArrow = { arrow: arrow.id, slot: `${side}-${way}` };
+      if (typeof what === 'string') file.texts.push({ id: id++, x, y, text: what, onArrow });
+      else place(what, x, y, { onArrow });
+    }
+  });
+  return file;
+}

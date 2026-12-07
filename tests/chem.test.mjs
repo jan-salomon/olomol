@@ -795,8 +795,15 @@ test('a functional group template and the abbreviations its card offers are the 
     }
   };
   const groups = new Map(TEMPLATES.find(([name]) => name === 'Functional groups')[1]);
+  const { chargedAbbreviation } = await import('../src/chem/abbreviations.js');
+  const { labelCharge } = await import('../src/chem/labels.js');
   for (const [group, labels] of Object.entries(ABBREVIATED)) {
-    for (const label of labels) assert.equal(canonical(ABBREVIATIONS[label][0]), canonical(groups.get(group)), `${group} = ${label}`);
+    for (const label of labels) {
+      // (a charged one, OPO3²⁻: the same group, as it is at another pH)
+      const { alias, charge } = labelCharge(label);
+      const smiles = charge ? chargedAbbreviation(alias, charge)[2].replace(/\[O-\]/g, 'O') : ABBREVIATIONS[label][0];
+      assert.equal(canonical(smiles), canonical(groups.get(group)), `${group} = ${label}`);
+    }
   }
 });
 
@@ -1088,4 +1095,21 @@ test('a Haworth projection with both groups of each carbon drawn: R/S as it mean
       });
     }
   }
+});
+
+// A label in elements alone on a bond: its first atom on the bond, not its middle; backwards by element for a bond
+// from the right (SO2Cl → ClO2S); a word stays centred. SO2NH2, COCl, CONH2, N3 and OPO3H2 are abbreviations.
+test('a label of elements: its first atom on the bond; the new abbreviations', async () => {
+  const { abbreviationOf, labelLayout } = await import('../src/chem/abbreviations.js');
+  const fromLeft = [Math.PI];
+  const fromRight = [0];
+  assert.deepEqual(labelLayout('SO2Cl', fromLeft), { text: 'SO2Cl', anchor: 'start', lead: 1 });
+  assert.deepEqual(labelLayout('SO2Cl', fromRight), { text: 'ClO2S', anchor: 'end', lead: 1 });
+  assert.deepEqual(labelLayout('SiO2Cl', fromLeft), { text: 'SiO2Cl', anchor: 'start', lead: 2 });
+  assert.equal(labelLayout('N3', fromRight).anchor, 'start');
+  assert.equal(labelLayout('Hello', fromLeft).anchor, 'centre');
+  assert.equal(labelLayout('SO2Cl', []).anchor, 'centre');
+  assert.deepEqual(labelLayout('SO2NH2', fromRight), { text: 'H2NO2S', anchor: 'end' });
+  assert.deepEqual(labelLayout('SO2NH2', fromLeft), { text: 'SO2NH2', anchor: 'start' });
+  for (const alias of ['SO2NH2', 'COCl', 'CONH2', 'N3', 'OPO3H2']) assert.ok(abbreviationOf({ el: '*', alias }), alias);
 });

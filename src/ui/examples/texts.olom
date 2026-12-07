@@ -1,23 +1,33 @@
 {
  "format": "olom",
  "version": "1.0",
- "app": "olomol 0.5.0-dev",
+ "app": "olomol 0.7.0",
+ "title": "drawing-2026-12-07-1303",
+ "style": "screen",
  "reactionArrows": [
-  {"id": 1, "from": [4.46, 0.25], "to": [6.66, 0.25]}
+  {"id": 2, "from": [5.5307, 0.25], "to": [8.3307, 0.25]},
+  {"id": 9, "from": [5.5307, -2.15], "to": [8.3307, -2.15]},
+  {"id": 14, "from": [5.5307, -4.55], "to": [8.3307, -4.55]}
  ],
  "plusSigns": [
-  {"id": 2, "x": 2.13, "y": 0.25},
-  {"id": 3, "x": 9.19, "y": 0.25},
-  {"id": 4, "x": 11.55, "y": 0.25}
+  {"id": 7, "x": 4.0971, "y": -2.15},
+  {"id": 18, "x": 9.7643, "y": -4.55}
  ],
  "texts": [
-  {"id": 5, "x": 0, "y": 0, "text": "Fe^{2+}"},
-  {"id": 6, "x": 2.68, "y": 0, "text": "H_{2}O_{2}"},
-  {"id": 7, "x": 7.06, "y": 0, "text": "Fe^{3+}"},
-  {"id": 8, "x": 9.74, "y": 0, "text": "HO^{•}"},
-  {"id": 9, "x": 12.1, "y": 0, "text": "OH^{−}"},
-  {"id": 10, "x": 5.032, "y": 0.71, "text": "pH 3", "onArrow": {"arrow": 1, "slot": "above"}},
-  {"id": 11, "x": 4.932, "y": -0.468, "text": "25 °C", "onArrow": {"arrow": 1, "slot": "below"}},
-  {"id": 12, "x": 0, "y": -1.6, "text": "~{the} *{Fenton} ~{reaction: HO^{•} oxidises almost anything}"}
+  {"id": 1, "x": 4.5471, "y": 0, "text": "O_{2}"},
+  {"id": 3, "x": 6.6667, "y": 0.71, "text": "~{h}ν", "color": "#7a00b0", "onArrow": {"arrow": 2, "slot": "above"}},
+  {"id": 4, "x": 5.687, "y": -0.468, "text": "λ < 242 nm", "onArrow": {"arrow": 2, "slot": "below"}},
+  {"id": 5, "x": 8.6307, "y": 0, "text": "2 O^{•}", "color": "#d40000"},
+  {"id": 6, "x": 3.0356, "y": -2.4, "text": "O^{•}", "color": "#d40000"},
+  {"id": 8, "x": 4.5471, "y": -2.4, "text": "O_{2}"},
+  {"id": 10, "x": 6.7225, "y": -1.69, "text": "M", "onArrow": {"arrow": 9, "slot": "above"}},
+  {"id": 11, "x": 8.6307, "y": -2.4, "text": "O_{3}"},
+  {"id": 12, "x": 10.5144, "y": -2.4, "text": "ΔH° = −106 kJ/mol", "color": "#0044cc"},
+  {"id": 13, "x": 4.5471, "y": -4.8, "text": "O_{3}"},
+  {"id": 15, "x": 6.6667, "y": -4.09, "text": "~{h}ν", "color": "#7a00b0", "onArrow": {"arrow": 14, "slot": "above"}},
+  {"id": 16, "x": 5.687, "y": -5.268, "text": "λ < 320 nm", "onArrow": {"arrow": 14, "slot": "below"}},
+  {"id": 17, "x": 8.6307, "y": -4.8, "text": "O_{2}"},
+  {"id": 19, "x": 10.2143, "y": -4.8, "text": "O^{•}", "color": "#d40000"},
+  {"id": 20, "x": 0, "y": -6.8, "text": "*{Chapman cycle:} ~{ozone takes up the Sun’s UV-B and UV-C in the stratosphere}"}
  ]
 }

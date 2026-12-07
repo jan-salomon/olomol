@@ -5,7 +5,11 @@
 // drawing (0.5.0, files) has small pictures of the interface instead (ui below): drawn here in the app's look, with
 // its own icons and molecules drawn by olomol, file names but no words. 0.6.0 has both: a Fischer projection as the
 // Fischer tool draws it (its spine lit, as when read), a molecule with its 3D model put on the canvas, and a web page
-// with olomol embedded in it (ui: embedded).
+// with olomol embedded in it (ui: embedded). 0.8.0: touch, a tablet with a fingertip on a curved arrow it drew (as
+// screen recordings show touches); a reaction whose two reactants' arrows merge into one (a Diels–Alder reaction); a
+// molecule drawn aromatic, its ring filled, beside its 3D model (the circle, the fill and the carboxylate's 1½ bonds
+// in 3D too); a peptide from its sequence; adrenaline highlighted with patterns (its ring hatched, the catechol OH
+// groups dotted, the N-methylamine cross-hatched), as on a black-and-white handout.
 //   node banners.mjs public/changelog [0.5.0 …]   banner-0.1.0.svg … banner-0.5.0.svg, or only the versions named
 //                                                 (OLOMOL_URL: a dev server)
 import { writeFileSync } from 'node:fs';
@@ -25,6 +29,11 @@ const RELEASES = {
   '0.5.0': [{ ui: 'tabs' }, { ui: 'styles' }, { ui: 'show' }, { ui: 'search' }],
   // D-threose, ibuprofen
   '0.6.0': [{ fischer: 'O=C[C@@H](O)[C@H](O)CO', spine: '#bbf7d0' }, { model: 'CC(C)Cc1ccc(cc1)[C@H](C)C(=O)O' }, { ui: 'embedded' }],
+  // an SN2 step drawn with a finger on a tablet; butadiene + maleic anhydride, merging arrows; aspirin's anion, aromatic
+  // and its ring filled, with its 3D model; Met-enkephalin from its sequence
+  '0.8.0': [{ ui: 'tablet' }, { merging: ['C=CC=C', 'O=C1OC(=O)C=C1', 'O=C1OC(=O)C2CC=CCC12'] },
+    { model: 'CC(=O)Oc1ccccc1C(=O)[O-]', aromatic: true, fill: '#cfe2ff', alone: true }, { ui: 'peptide' },
+    { patterns: 'CNC[C@H](O)c1ccc(O)c(O)c1' }],
 };
 const WORDLESS = /^[\d\s.,°+−\-–]*$|[_^]\{|^hν$|^(NADH|NAD|LDH|Et|Ph)/; // texts kept: numbers, formulas
 
@@ -81,14 +90,102 @@ const fischer = (smiles, spine = null) => page.evaluate(async ([smiles, spine]) 
   return svgOf(made.doc, olomol.settings, { ids: [...made.atoms, ...bonds], scale: 40 });
 }, [smiles, spine]);
 
-// a molecule and its 3D model beside it, put on the canvas as a user puts it: Turn in 3D, Stick model, Put on canvas
-const withModel = async (smiles) => {
-  await page.evaluate(async (smiles) => {
+// two reactants and their product, the reactants one above the other, their arrows merging into one (a reaction arrow
+// with a second tail, as one drawn into another's head makes it)
+const merging = ([a, b, product]) => page.evaluate(async ([a, b, product]) => {
+  const { smilesToMolfile } = await import('/src/io/rdkit.js');
+  const { readMolfile } = await import('/src/io/molfile.js');
+  const { emptyDoc } = await import('/src/model/doc.js');
+  const { svgOf } = await import('/src/io/files.js');
+  const doc = emptyDoc();
+  // each molecule's atoms and bonds moved so that its box's middle is at `at`; its box
+  const put = async (smiles, at) => {
+    const own = readMolfile(await smilesToMolfile(smiles)).doc;
+    const xs = [...own.atoms.values()].map((t) => t.x);
+    const ys = [...own.atoms.values()].map((t) => t.y);
+    const [mx, my] = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
+    const ids = new Map();
+    for (const atom of own.atoms.values()) {
+      const id = doc.nextId++;
+      ids.set(atom.id, id);
+      doc.atoms.set(id, { ...atom, id, x: atom.x - mx + at[0], y: atom.y - my + at[1] });
+    }
+    for (const bond of own.bonds.values()) {
+      const id = doc.nextId++;
+      doc.bonds.set(id, { ...bond, id, a: ids.get(bond.a), b: ids.get(bond.b) });
+    }
+    return { x1: Math.min(...xs) - mx + at[0], x2: Math.max(...xs) - mx + at[0], y: at[1] };
+  };
+  const top = await put(a, [0, -1.6]);
+  const bottom = await put(b, [0, 1.6]);
+  const made = await put(product, [6.3, 0]);
+  const gap = 0.6;
+  const id = doc.nextId++;
+  doc.arrows.set(id, { id, kind: 'forward', x1: Math.max(top.x2, bottom.x2) + gap, y1: top.y, x2: made.x1 - gap - 0.2, y2: 0, tails: [[Math.max(top.x2, bottom.x2) + gap, bottom.y]] });
+  return svgOf(doc, olomol.settings, { scale: 40 });
+}, [a, b, product]);
+
+// a molecule highlighted with patterns: its benzene ring filled and hatched, the O of its phenols (and their bonds)
+// dotted, an N with its methyl cross-hatched; each pattern in its own colour
+const patterned = (smiles) => page.evaluate(async (smiles) => {
+  const { smilesToMolfile } = await import('/src/io/rdkit.js');
+  const { readMolfile } = await import('/src/io/molfile.js');
+  const { addFill } = await import('/src/model/doc.js');
+  const { svgOf } = await import('/src/io/files.js');
+  const { doc } = readMolfile(await smilesToMolfile(smiles));
+  const bondsOf = (id) => [...doc.bonds.values()].filter((b) => b.a === id || b.b === id);
+  const near = (id) => bondsOf(id).map((b) => (b.a === id ? b.b : b.a));
+  const el = (id) => doc.atoms.get(id).el;
+  const walk = (path) => {
+    if (path.length === 6) return near(path[5]).includes(path[0]) ? path : null;
+    for (const next of near(path.at(-1))) if (!path.includes(next)) { const found = walk([...path, next]); if (found) return found; }
+    return null;
+  };
+  const ring = [...doc.atoms.keys()].map((id) => walk([id])).find(Boolean);
+  addFill(doc, ring, 'hatch:#3b82f6');
+  const mark = (ids, colour) => {
+    for (const id of ids) doc.atoms.get(id).highlight = colour;
+    for (const b of doc.bonds.values()) if (ids.includes(b.a) && ids.includes(b.b)) b.highlight = colour;
+  };
+  // the phenols' O (on the ring) with the ring atom they hang on; the N with its methyl
+  for (const id of doc.atoms.keys()) {
+    if (el(id) === 'O' && near(id).some((n) => ring.includes(n))) mark([id, near(id).find((n) => ring.includes(n))], 'dots:#db2777');
+    if (el(id) === 'N') mark([id, ...near(id).filter((n) => near(n).length === 1)], 'cross:#ea580c');
+  }
+  return svgOf(doc, olomol.settings, { scale: 40 });
+}, smiles);
+
+// a molecule and its 3D model beside it, put on the canvas as a user puts it: Turn in 3D, Stick model, Put on canvas;
+// `aromatic`: drawn so first (the panel's Rings), `fill`: its benzene ring filled in this colour; `alone`: the model
+// only, its drawing hidden (Hide the drawing)
+const withModel = async (smiles, { aromatic = false, fill = null, alone = false } = {}) => {
+  await page.evaluate(async ([smiles, fill]) => {
     const { smilesToMolfile } = await import('/src/io/rdkit.js');
     const { readMolfile } = await import('/src/io/molfile.js');
-    olomol.setDoc(readMolfile(await smilesToMolfile(smiles)).doc);
-  }, smiles);
+    const { addFill } = await import('/src/model/doc.js');
+    const { doc } = readMolfile(await smilesToMolfile(smiles));
+    if (fill) {
+      // (the six-membered ring: its atoms in their order round it)
+      const near = (id) => [...doc.bonds.values()].filter((b) => b.a === id || b.b === id).map((b) => (b.a === id ? b.b : b.a));
+      const ring = (start) => {
+        const walk = (path) => {
+          if (path.length === 6) return near(path[5]).includes(start) ? path : null;
+          for (const next of near(path.at(-1))) if (!path.includes(next)) { const found = walk([...path, next]); if (found) return found; }
+          return null;
+        };
+        return walk([start]);
+      };
+      const atoms = [...doc.atoms.keys()].map(ring).find(Boolean);
+      if (atoms) addFill(doc, atoms, fill);
+    }
+    olomol.setDoc(doc);
+  }, [smiles, fill]);
   await page.keyboard.press('Control+a');
+  if (aromatic) {
+    await page.waitForTimeout(300);
+    await page.getByTestId('rings').getByRole('button', { name: 'aromatic' }).click();
+    await page.keyboard.press('Control+a');
+  }
   await page.getByTestId('turn3d').click();
   await page.getByTestId('turn3d-stage').waitFor({ timeout: 90_000 });
   await page.waitForTimeout(1200);
@@ -96,12 +193,13 @@ const withModel = async (smiles) => {
   await page.waitForTimeout(600);
   await page.getByTestId('turn3d-put').click();
   await page.waitForFunction(() => olomol.doc.models.size === 1, null, { timeout: 30_000 });
-  return page.evaluate(async () => {
+  return page.evaluate(async (alone) => {
     const { svgOf } = await import('/src/io/files.js');
     const item = [...olomol.doc.models.values()][0];
     item.look = { ...item.look, hydrogens: 'small' };
-    return svgOf(olomol.doc, olomol.settings, { scale: 40 });
-  });
+    if (alone) item.hideDrawing = true;
+    return svgOf(olomol.doc, olomol.settings, { scale: 40, ...(alone && { ids: [item.id] }) });
+  }, alone);
 };
 
 // a template's stick model, as Turn in 3D draws it, turned a little so that the chair shows
@@ -270,7 +368,111 @@ ${await icon('[data-testid=from-name]', 12, h - 34, 20, MUTED)}
 <rect x="84" y="${h - 35}" width="1.6" height="22" fill="${ACCENT}"/>
 ${cross(w - 20, h - 24, ACCENT)}`);
   },
+  // 0.8.0, touch. A tablet (its bezel) with Help's SN2 step, a fingertip on the head of the arrow it has just drawn
+  async tablet() {
+    const [w, h] = [240, 166];
+    const { svg, tip } = await page.evaluate(async () => {
+      const { readOlom } = await import('/src/io/olom.js');
+      const { svgOf } = await import('/src/io/files.js');
+      const { buildScene } = await import('/src/render/scene.js');
+      const { doc } = readOlom(await (await fetch('/src/ui/examples/sn2.olom')).text());
+      const box = [0, -2, 8, 2];
+      const ids = [...doc.atoms.values()].filter((a) => a.x >= box[0] && a.x <= box[2] && a.y >= box[1] && a.y <= box[3]).map((a) => a.id);
+      const kept = new Set(ids);
+      const bonds = [...doc.bonds.values()].filter((b) => kept.has(b.a) && kept.has(b.b)).map((b) => b.id);
+      const curves = [...doc.curves.values()].filter((c) => kept.has(c.from.atom ?? doc.bonds.get(c.from.bond)?.a)).map((c) => c.id);
+      const scene = buildScene(doc, olomol.settings);
+      // (the arrow from the hydroxide: its tip, where the finger lifts)
+      const first = [...scene.curves.values()].find((g) => g.curve.from.atom != null && kept.has(g.curve.from.atom));
+      return { svg: svgOf(doc, olomol.settings, { ids: [...ids, ...bonds, ...curves], scale: 40 }), tip: first.tip.map((v) => v * 40) };
+    });
+    // (a tablet held across, 10 : 7, an even dark bezel, its camera on the top edge, a button on top; on its screen
+    // olomol: the top bar, the rail with the curved arrow lit, the drawing)
+    const B = 9; // bezel
+    const [sx, sy, sw, sh] = [B + 1, B + 1, w - 2 * B - 2, h - 2 * B - 2];
+    const rail = [0, 1, 2, 3].map((k) => `<rect x="${sx + 4}" y="${sy + 18 + k * 15}" width="10" height="10" rx="2.5" fill="${k === 2 ? ACCENT : '#d6dbe7'}"${k === 2 ? ' fill-opacity="0.85"' : ''}/>`).join('');
+    const top = [0, 1, 2].map((k) => `<rect x="${sx + 6 + k * 13}" y="${sy + 4}" width="9" height="6" rx="2" fill="#d6dbe7"/>`).join('')
+      + `<rect x="${sx + sw - 30}" y="${sy + 4}" width="24" height="6" rx="3" fill="#d6dbe7"/>`;
+    const step = fitted(svg, 't', sx + 22, sy + 18, sw - 30, sh - 24);
+    return picture(w, h, `<rect x="${w - 52}" y="0" width="22" height="3" rx="1.5" fill="#3a3f4b"/>
+<rect x="1" y="1.5" width="${w - 2}" height="${h - 3}" rx="17" fill="#23262e" stroke="#4a4f5c" filter="url(#shadow)"/>
+<circle cx="${w / 2}" cy="${B / 2 + 1.5}" r="1.5" fill="#4a5060"/>
+<rect x="${sx}" y="${sy}" width="${sw}" height="${sh}" rx="6" fill="#fff"/>
+<path d="M${sx} ${sy + 14.5}H${sx + sw}M${sx + 18.5} ${sy + 14.5}V${sy + sh}" stroke="${EDGE}"/>${top}${rail}
+${step.svg}${finger(...step.at(...tip))}`);
+  },
+  // the touch layout's bar over a selected molecule (vanillin): Select more lit, Duplicate, Copy, Delete, Flip,
+  // Redraw, ⋯; the app's own icons, no words
+  async selectionBar() {
+    const [w, h] = [300, 166];
+    const ICONS = ['add', 'duplicate', 'copy', 'delete', 'flip', 'redraw', 'more'];
+    // (the bar's icons as the app draws them: the touch layout put on, a molecule selected, then off again)
+    await page.evaluate(() => localStorage.setItem('olomol-touch', 'on'));
+    await page.reload();
+    await page.waitForFunction(() => window.olomolTest);
+    await page.evaluate(() => window.olomolTest.paste('COc1cc(C=O)ccc1O'));
+    await page.evaluate(() => { olomol.setTool({ name: 'select' }); olomol.select([...olomol.doc.atoms.keys(), ...olomol.doc.bonds.keys()]); olomol.emit(); });
+    await page.getByTestId('selection-bar').waitFor();
+    const icons = [];
+    for (const [k, name] of ICONS.entries()) icons.push(await icon(`[data-testid=selection-${name}]`, 0, 0, 20, k === 0 ? ACCENT : TEXT));
+    await page.evaluate(() => localStorage.removeItem('olomol-touch'));
+    await page.reload();
+    await page.waitForFunction(() => window.olomolTest);
+    // (selected: each atom and bond in the selection's blue, paler, behind the drawing)
+    const svg = await page.evaluate(async () => {
+      const { smilesToMolfile } = await import('/src/io/rdkit.js');
+      const { readMolfile } = await import('/src/io/molfile.js');
+      const { svgOf } = await import('/src/io/files.js');
+      const { doc } = readMolfile(await smilesToMolfile('COc1cc(C=O)ccc1O'));
+      for (const o of [...doc.atoms.values(), ...doc.bonds.values()]) o.highlight = '#c9d8ff';
+      return svgOf(doc, olomol.settings, { scale: 40 });
+    });
+    const [bw, bh, b] = [ICONS.length * 34 + 8, 42, 34];
+    const bx = (w - bw) / 2;
+    const buttons = icons.map((svg, k) => `${k === 0 ? `<rect x="${bx + 4 + k * b}" y="8" width="${b - 2}" height="${b - 2}" rx="8" fill="${SOFT}"/>` : ''}${svg.replace('x="0" y="0"', `x="${bx + 10 + k * b}" y="14"`)}`).join('');
+    return picture(w, h, `<rect x="${bx}" y="4" width="${bw}" height="${bh}" rx="12" fill="#fff" stroke="${EDGE}" filter="url(#shadow)"/>${buttons}
+${fit(svg, 'v', 30, 52, w - 60, h - 54)}`);
+  },
+  // two fingers spreading over a molecule (caffeine): the view zooms
+  async pinch() {
+    const [w, h] = [220, 166];
+    const caffeine = fit(await molecule('Cn1cnc2c1c(=O)n(C)c(=O)n2C'), 'c', 30, 14, w - 60, h - 28);
+    // (each finger near a corner of the drawing, an arrow out from it)
+    const spread = (x, y, dx, dy) => `${finger(x, y)}<path d="M${x + dx * 14} ${y + dy * 14}l${dx * 11} ${dy * 11}m${-dx * 7} 0h${dx * 7}v${-dy * 7}" stroke="${ACCENT}" stroke-opacity="0.6" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
+    return picture(w, h, `${caffeine}${spread(52, h - 40, -1, 1)}${spread(w - 52, 40, 1, -1)}`);
+  },
+  // a peptide typed by its one-letter sequence (Met-enkephalin) and drawn as textbooks draw one, in the search
+  // bar's look
+  async peptide() {
+    const [w, h] = [340, 166];
+    const svg = await page.evaluate(async () => {
+      const { peptideOf, peptideMolfile } = await import('/src/chem/peptide.js');
+      const { readMolfile } = await import('/src/io/molfile.js');
+      const { svgOf } = await import('/src/io/files.js');
+      return svgOf(readMolfile(await peptideMolfile(peptideOf('YGGFM'))).doc, olomol.settings, { scale: 40 });
+    });
+    return picture(w, h, `${card(0.5, 0.5, w - 1, 112, 10)}${fit(svg, 'p', 12, 8, w - 24, 98)}
+<rect x="0.5" y="${h - 44}" width="${w - 1}" height="40" rx="10" fill="#fff" stroke="${ACCENT}" stroke-width="1.6" filter="url(#shadow)"/>
+${await icon('[data-testid=from-name]', 12, h - 34, 20, MUTED)}
+<text x="42" y="${h - 18.5}" font-size="16" fill="${TEXT}" ${FONT}>YGGFM</text>
+<rect x="${42 + (await textWidth('YGGFM', 16)) + 2}" y="${h - 35}" width="1.6" height="22" fill="${ACCENT}"/>
+${cross(w - 20, h - 24, ACCENT)}`);
+  },
 };
+// a fingertip on the screen, as screen recordings show touches
+const finger = (x, y, r = 15) => `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r}" fill="${ACCENT}" fill-opacity="0.13" stroke="${ACCENT}" stroke-opacity="0.45" stroke-width="1.5"/>`;
+// fit, and where a point of the picture lands
+const fitted = (svg, k, x, y, w, h) => {
+  const p = parse(svg, k);
+  const s = Math.min(w / p.vw, h / p.vh);
+  const [x0, y0] = [x + (w - p.vw * s) / 2, y + (h - p.vh * s) / 2];
+  return { svg: fit(svg, k, x, y, w, h), at: (px, py) => [x0 + (px - p.vx) * s, y0 + (py - p.vy) * s] };
+};
+const textWidth = (text, size) => page.evaluate(([text, size]) => {
+  const c = document.createElement('canvas').getContext('2d');
+  c.font = `${size}px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif`;
+  return c.measureText(text).width;
+}, [text, size]);
 
 // an SVG's size and inside, its ids made its own
 const parse = (svg, k) => {
@@ -286,7 +488,7 @@ for (const [version, items] of Object.entries(RELEASES)) {
   if (only.length && !only.includes(version)) continue;
   const pictures = [];
   for (const [k, item] of items.entries()) {
-    const svg = item.ui ? await UI[item.ui]() : item.sticks ? await sticks(item.sticks) : item.fischer ? await fischer(item.fischer, item.spine) : item.model ? await withModel(item.model) : await part(...item);
+    const svg = item.ui ? await UI[item.ui]() : item.sticks ? await sticks(item.sticks) : item.fischer ? await fischer(item.fischer, item.spine) : item.model ? await withModel(item.model, item) : item.merging ? await merging(item.merging) : item.patterns ? await patterned(item.patterns) : await part(...item);
     pictures.push(parse(svg, k));
   }
   // one scale for all: the tallest fits, and so does the row

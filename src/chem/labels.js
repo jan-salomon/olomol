@@ -16,8 +16,9 @@ export const LABEL_GROUPS = [
   [t('Protecting groups'), ['Boc', 'Cbz', 'Fmoc', 'TMS', 'TES', 'TBS', 'TIPS', 'THP']],
   [t('Sulfonyl'), ['Ts', 'Ms', 'Tf']],
   [t('On oxygen'), ['OMe', 'OEt', 'OtBu', 'OPh', 'OBn', 'OAc', 'OBz', 'OPiv', 'OTs', 'OMs', 'OTf', 'OTMS', 'OTBS']],
-  [t('On nitrogen'), ['NHAc', 'NHBoc', 'NMe2']],
-  [t('Acids, esters and more'), ['CO2H', 'CO2Me', 'CO2Et', 'CO2tBu', 'CH2OH', 'CN', 'CF3', 'NO2', 'SO3H']],
+  [t('On nitrogen'), ['NHAc', 'NHBoc', 'NMe2', 'N3']],
+  [t('Acids, esters and more'), ['CO2H', 'CO2Me', 'CO2Et', 'CO2tBu', 'COCl', 'CONH2', 'CH2OH', 'CN', 'CF3', 'NO2', 'SO3H', 'SO2NH2']],
+  [t('Phosphates'), ['OPO3H2', 'OPO3H⁻', 'OPO3²⁻']],
 ];
 // The labels' full names (shown when one is pointed at); generic labels: what they stand for.
 export const LABEL_NAMES = {
@@ -33,17 +34,26 @@ export const LABEL_NAMES = {
   NHAc: t('acetamido'), NHBoc: t('tert-butoxycarbonylamino'), NMe2: t('dimethylamino'),
   CO2H: t('carboxy'), COOH: t('carboxy'), CO2Me: t('methoxycarbonyl'), CO2Et: t('ethoxycarbonyl'), CO2tBu: t('tert-butoxycarbonyl'), CHO: t('formyl'),
   CH2OH: t('hydroxymethyl'), CN: t('cyano'), CF3: t('trifluoromethyl'), NO2: t('nitro'), SO3H: t('sulfo'),
+  COCl: t('chlorocarbonyl (acid chloride)'), CONH2: t('carbamoyl (amide)'), N3: t('azido'), SO2NH2: t('sulfamoyl (sulfonamide)'),
+  OPO3H2: t('phosphonooxy (phosphate)'), 'OPO3H⁻': t('phosphate, one negative charge'), 'OPO3²⁻': t('phosphate, two negative charges (at pH 7)'),
 };
 
 const listed = new Set(LABEL_GROUPS.flatMap(([, labels]) => labels));
 const others = Object.keys(ABBREVIATIONS).filter((label) => !listed.has(label) && label !== 'COOH');
 if (others.length) LABEL_GROUPS.push([t('Other'), others]);
 
-// A label as a functional group: "*" (where it attaches) – the label.
+// A label and its charge, written after it as a superscript: 'OPO3²⁻' → { alias: 'OPO3', charge: -2 }
+export function labelCharge(label) {
+  const m = /^(.+?)([²³]?)([⁺⁻])$/.exec(label);
+  return m ? { alias: m[1], charge: (m[3] === '⁺' ? 1 : -1) * ({ '²': 2, '³': 3 }[m[2]] ?? 1) } : { alias: label, charge: 0 };
+}
+
+// A label as a functional group: "*" (where it attaches) – the label (with its charge: OPO3²⁻).
 export function labelDoc(label) {
   const doc = emptyDoc();
   const at = addAtom(doc, 0, 0, '*');
-  const labelled = addAtom(doc, 1, 0, '*', { alias: label });
+  const { alias, charge } = labelCharge(label);
+  const labelled = addAtom(doc, 1, 0, '*', { alias, ...(charge ? { charge } : {}) });
   addBond(doc, at.id, labelled.id);
   return doc;
 }

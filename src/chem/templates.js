@@ -59,7 +59,8 @@ export function orientNucleobase(doc) {
 export const ABBREVIATED = {
   Isopropyl: ['iPr'], 'tert-Butyl': ['tBu'], Phenyl: ['Ph'], Benzyl: ['Bn'], Acetyl: ['Ac'], Aldehyde: ['CHO'], Boc: ['Boc', 'CO2tBu'],
   Tosyl: ['Ts'], Methoxy: ['OMe'], Acetoxy: ['OAc'], Dimethylamino: ['NMe2'], 'Carboxylic acid': ['CO2H'], Ester: ['CO2Me'],
-  Nitrile: ['CN'], Trifluoromethyl: ['CF3'], Nitro: ['NO2'], 'Sulfonic acid': ['SO3H'],
+  Nitrile: ['CN'], Trifluoromethyl: ['CF3'], Nitro: ['NO2'], 'Sulfonic acid': ['SO3H'], Amide: ['CONH2'], 'Acid chloride': ['COCl'],
+  Azide: ['N3'], Sulfonamide: ['SO2NH2'], Phosphate: ['OPO3H2', 'OPO3²⁻'],
 };
 
 // The big categories' subgroups, in the Templates window's list on the left: [subgroup, [template names]] per
@@ -81,8 +82,8 @@ export const SUBGROUPS = {
     ['Generic', ['R', "R'", "R''", 'R1', 'R2', 'X', 'Y', 'Nu', 'E', 'LG', 'Ar']],
     ['Alkyl and aryl', ['Me', 'Et', 'nPr', 'iPr', 'nBu', 'iBu', 'sBu', 'tBu', 'Cy', 'Ph', 'Bn', 'PMB', 'Mes', 'Tr']],
     ['Acyl, silyl, sulfonyl', ['Ac', 'Bz', 'Piv', 'CHO', 'Boc', 'Cbz', 'Fmoc', 'TMS', 'TES', 'TBS', 'TIPS', 'THP', 'Ts', 'Ms', 'Tf']],
-    ['O and N groups', ['OMe', 'OEt', 'OtBu', 'OPh', 'OBn', 'OAc', 'OBz', 'OPiv', 'OTs', 'OMs', 'OTf', 'OTMS', 'OTBS', 'NHAc', 'NHBoc', 'NMe2']],
-    ['Other groups', ['CO2H', 'CO2Me', 'CO2Et', 'CO2tBu', 'CH2OH', 'CN', 'CF3', 'NO2', 'SO3H']],
+    ['O and N groups', ['OMe', 'OEt', 'OtBu', 'OPh', 'OBn', 'OAc', 'OBz', 'OPiv', 'OTs', 'OMs', 'OTf', 'OTMS', 'OTBS', 'NHAc', 'NHBoc', 'NMe2', 'N3']],
+    ['Other groups', ['CO2H', 'CO2Me', 'CO2Et', 'CO2tBu', 'COCl', 'CONH2', 'CH2OH', 'CN', 'CF3', 'NO2', 'SO3H', 'SO2NH2', 'OPO3H2', 'OPO3H⁻', 'OPO3²⁻']],
   ],
   // (by how they are drawn: a Newman projection is a conformation too)
   'Conformations and projections': [

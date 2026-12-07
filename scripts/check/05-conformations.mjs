@@ -1051,4 +1051,29 @@ export default async function run() {
   }
   check(examples.every((e) => !/not drawn|: 0 atoms/.test(e)), `each projection tool on the empty canvas puts its example there (${examples.join('; ')})`);
   await page.keyboard.press('Escape');
+
+  // --- the sawhorse tool clicked on a Newman projection's middle (its two carbons one over the other, no bond to
+  // hit): its sawhorse, the front carbon in front ---
+  {
+    await clear();
+    await projectionTool('newman');
+    await page.mouse.click(700, 450);
+    await page.waitForTimeout(1500);
+    const middle = await state(async () => {
+      const { endOnBonds } = await import('/src/chem/newman.js');
+      const [bond] = endOnBonds(olomol.doc);
+      const a = olomol.doc.atoms.get(bond.a);
+      return [a.x, a.y];
+    });
+    await projectionTool('sawhorse');
+    await clickAt(middle);
+    await page.waitForTimeout(2500);
+    const made = await state(async () => {
+      const { sawhorseOf } = await import('/src/chem/toSawhorse.js');
+      const { endOnBonds } = await import('/src/chem/newman.js');
+      return `${[...olomol.doc.bonds.values()].some((b) => sawhorseOf(olomol.doc, b))} ${endOnBonds(olomol.doc).length}`;
+    });
+    check(made === 'true 0', `the sawhorse tool on a Newman projection's middle: its sawhorse (sawhorse, Newman bonds left: ${made})`);
+    await page.keyboard.press('Escape');
+  }
 }

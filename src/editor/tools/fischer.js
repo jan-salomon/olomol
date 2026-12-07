@@ -230,6 +230,12 @@ const NEWMAN_REFUSED = {
 
 // The bond under the pointer and its end nearer the pointer (the one in front)
 function lookingAlong(ed, point, hit) {
+  // (a Newman projection's middle, where its two carbons are one over the other: the bond seen end on, the front one
+  // in front)
+  if (hit?.kind === 'atom') {
+    const bond = [...ed.doc.bonds.values()].find((b) => (b.a === hit.id || b.b === hit.id) && isEndOn(ed.doc, b));
+    return bond ? { bond: bond.id, front: bond.a } : null;
+  }
   if (hit?.kind !== 'bond') return null;
   const bond = ed.doc.bonds.get(hit.id);
   if (!bond) return null;

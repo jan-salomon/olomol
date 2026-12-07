@@ -94,6 +94,21 @@ export default async function run() {
   check((await rows())[0] === 'iron (Fe): the atom tool' && !(await rows()).includes('Report a problem'), `Fe: the element first, nothing by its other words from two letters (${(await rows()).join(', ')})`);
   await page.keyboard.press('Enter');
   check(JSON.stringify(await state(() => olomol.tool)) === JSON.stringify({ name: 'atom', el: 'Fe' }), 'Enter: the atom tool for Fe');
+  // one word OPSIN reads: its structure before a template of that name, also with Enter pressed at once
+  // (carbonate: the ion, not dimethyl carbonate; pentane: the chain, not cyclopentane); an element's name stays its atom tool
+  const placed = () => state(() => (olomol.tool.name === 'place' ? [olomol.tool.doc.atoms.size, olomol.tool.doc.bonds.size] : olomol.tool.name).toString());
+  for (const [word, want] of [['carbonate', '4,3'], ['pentane', '5,4']]) {
+    await search(word);
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => olomol.tool.name === 'place', null, { timeout: 30_000 }).catch(() => {});
+    const got = await placed();
+    check(got === want, `${word}, Enter: the structure OPSIN reads first, not the template (${got} atoms,bonds; want ${want})`);
+    await page.keyboard.press('Escape');
+  }
+  await search('iron');
+  await page.waitForTimeout(800);
+  await page.keyboard.press('Enter');
+  check(JSON.stringify(await state(() => olomol.tool)) === JSON.stringify({ name: 'atom', el: 'Fe' }), 'iron, Enter: still the atom tool for Fe');
   // ? and a part: the templates with it, only them (as the Templates window: ?Ph, ?S)
   await search('?Ph');
   await page.waitForFunction(() => document.querySelectorAll('[data-testid=search-results] .search-row').length > 0, null, { timeout: 30_000 }).catch(() => {});
@@ -160,10 +175,12 @@ export default async function run() {
     `Newman: the Newman projection tool first, its templates listed (${(await rows()).slice(0, 4).join(', ')})`);
   // a template
   await search('butane');
-  check((await sections())[0] === 'Templates' && /Butane/.test((await rows())[0]), `butane: the templates first (${(await rows())[0]})`);
+  // (a word OPSIN reads: its structure first, the template of that name after it)
+  check((await rows())[0] === 'Draw butane' && /Butane/.test((await rows())[1]) && /PubChem/.test((await rows()).at(-2) + (await rows()).at(-1)),
+    `butane: the structure OPSIN reads first, then the templates, PubChem last (${(await rows()).slice(0, 2)})`);
   await page.keyboard.press('Enter');
   await page.waitForTimeout(400);
-  check(['place', 'group'].includes(await state(() => olomol.tool.name)), `Enter: the template to place (${await state(() => olomol.tool.name)})`);
+  check(['place', 'group'].includes(await state(() => olomol.tool.name)), `Enter: butane to place (${await state(() => olomol.tool.name)})`);
   await page.keyboard.press('Escape');
   // a SMILES: the structure first
   await search('c1ccncc1');
