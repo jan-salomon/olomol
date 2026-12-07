@@ -33,6 +33,24 @@ export const polygonPoints = (n, cx, cy, r) => Array.from({ length: n }, (_, k) 
   return `${(cx + r * Math.cos(a)).toFixed(2)},${(cy + r * Math.sin(a)).toFixed(2)}`;
 }).join(' ');
 
+// The paint tool: a beaker with its measuring marks, tipped to pour onto the canvas (to its right), its solution and
+// the drop falling from its spout in `colour` (the rail: the colour it paints; the bar's ink where that is not known).
+// Drawn pouring to the left and mirrored; the solution's level is a polygon (the beaker's inside below a level line,
+// worked out once), so that no clip path, and no id, is needed.
+const BEAKER_TILT = 'translate(2.6 0.2) rotate(-32 12 12) translate(12 12) scale(0.82) translate(-12 -12)';
+export const paintIcon = (colour = 'currentColor') => (
+  <Icon size={22}>
+    <g transform="matrix(-1 0 0 1 24 0)">
+      <path d="M18.24 10.6L20.46 14.15L20.66 14.69L20.64 15.26L20.41 15.79L19.99 16.18L15.12 19.22L14.58 19.43L14.01 19.41L13.48 19.17L13.09 18.75L7.99 10.6Z" fill={colour} stroke="none" />
+      <g transform={BEAKER_TILT}>
+        <path d="M4.4 3.6c1.1 0 1.8.6 1.8 1.8v12.4a1.8 1.8 0 001.8 1.8h7a1.8 1.8 0 001.8-1.8V3.6" />
+        <path d="M13.6 7.2h3.2M14.6 10h2.2" strokeWidth="1.4" />
+      </g>
+      <path d="M4.6 13.4s1.8 2.2 1.8 3.4a1.8 1.8 0 01-3.6 0c0-1.2 1.8-3.4 1.8-3.4z" fill={colour} strokeWidth="1.2" />
+    </g>
+  </Icon>
+);
+
 export const icons = {
   select: <Icon><path d="M5 3.5l13 6.2-5.6 1.7-2.2 5.6z" /><path d="M12.6 11.6l5 5" /></Icon>,
   lasso: <Icon><path d="M6.5 15.5c-2.6-1.4-3.6-3.6-2.6-5.9C5.3 6.4 10 4.5 14.6 5.3c4.6.8 6.6 3.9 4.9 6.7-1.6 2.6-6.3 3.9-10.6 3.4" strokeDasharray="2.4 2.2" /><path d="M7 15.4c-.5 1.6.3 3.1 2 3.6" /></Icon>,
@@ -86,7 +104,7 @@ export const icons = {
   alignLeft: <Icon size={18}><path d="M4 6h16M4 10h10M4 14h16M4 18h10" /></Icon>,
   alignCentre: <Icon size={18}><path d="M4 6h16M7 10h10M4 14h16M7 18h10" /></Icon>,
   alignRight: <Icon size={18}><path d="M4 6h16M10 10h10M4 14h16M10 18h10" /></Icon>,
-  paint: <Icon><path d="M4.5 13.5l7.8-7.8a1.5 1.5 0 012.1 0l3.9 3.9a1.5 1.5 0 010 2.1l-7.8 7.8z" /><path d="M8 10l6 6" /><path d="M19.5 15.5s1.7 2.1 1.7 3.2a1.7 1.7 0 01-3.4 0c0-1.1 1.7-3.2 1.7-3.2z" fill="currentColor" /></Icon>,
+  paint: paintIcon(),
   highlighter: <Icon size={16}><path d="M9 15l-3 3h5l1.5-1.5M9 15l7.5-7.5a2 2 0 012.8 2.8L11.8 17.8z" /></Icon>,
   undo: <Icon><path d="M9 7L4.5 11.5 9 16" /><path d="M5 11.5h9.5a5 5 0 010 10H11" /></Icon>,
   redo: <Icon><path d="M15 7l4.5 4.5L15 16" /><path d="M19 11.5H9.5a5 5 0 000 10H13" /></Icon>,

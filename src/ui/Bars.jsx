@@ -12,7 +12,7 @@ import { allowed, dialogAllowed, EMBEDDED, isReadOnly, toolAllowed } from '../fe
 import { keyOf, toolHint } from './keys.js';
 import { isNewTitle, newTitle } from '../editor/editor.js';
 import { ABOUT_PAGE, RELEASED, VERSION, WHATS_NEW } from './report.js';
-import { icons, RingIcon } from './icons.jsx';
+import { icons, paintIcon, RingIcon } from './icons.jsx';
 import { install, installOffer, onInstallOffer } from './install.js';
 import { AlignMenu, ColorPicker, ExportMenu, HIGHLIGHTS, OpenMenu, PALETTE, Popover, recentExtras, SettingsMenu } from './Menus.jsx';
 import { COARSE } from './pointer.js';
@@ -363,8 +363,10 @@ const GROUPS = [
   { id: 'text', variants: [[{ name: 'text' }, icons.text, t('Text: click to write; Formula for H2SO4 and charges, x₂ x² B I and Greek letters in the window over it')],
     [{ name: 'atomNumber' }, icons.atomNumber, t('Atom numbers: click atoms in the order you want them numbered (again: off)')]] },
   { id: 'bracket', variants: [[{ name: 'bracket' }, icons.bracket, t('Brackets: round the selection, drag a box, or click a molecule (transition state ‡, complex ion, repeating unit n)')]] },
-  // the palette, the colours used last and a rainbow for more (worked out as the rail is drawn)
-  { id: 'paint', variants: () => [...PALETTE, ...recentExtras()].map(([color, name]) => [{ name: 'paint', color }, <span className="swatch" style={{ background: color, width: 18, height: 18 }} />, t('Paint {colour}: click or box atoms, bonds, arrows, text', { colour: name })])
+  // the palette, the colours used last and a rainbow for more (worked out as the rail is drawn); the button itself a
+  // beaker pouring its colour (`button`: a swatch alone, black by default, read as an electron, not as a colour tool),
+  // the flyout the swatches
+  { id: 'paint', button: (tool, dark) => paintIcon(tool.color ? (dark ? forDarkBackground(tool.color) : tool.color) : undefined), variants: () => [...PALETTE, ...recentExtras()].map(([color, name]) => [{ name: 'paint', color }, <span className="swatch" style={{ background: color, width: 18, height: 18 }} />, t('Paint {colour}: click or box atoms, bonds, arrows, text', { colour: name })])
     .concat([[{ name: 'paint', pick: true }, <span className="swatch custom" style={{ width: 18, height: 18 }} />, t('More colours, or a colour code')]]) },
   // the soft colours, those used last, a rainbow for more and none
   { id: 'highlight', variants: () => [...HIGHLIGHTS, ...recentExtras(HIGHLIGHTS, 'highlight')].map(([color, name]) => [{ name: 'highlight', color }, <span className="marker" style={{ background: color }}>{icons.highlighter}</span>, t('{highlight}: click or box atoms and bonds to mark them, click inside a ring to fill it (again: unmark)', { highlight: name })])
@@ -430,7 +432,7 @@ const HOVER_OPEN = 450; // ms resting on a button
 const HOVER_NEXT = 120; // ms on the next button while one tool's kinds are open by hover
 const HOVER_CLOSE = 300; // ms after leaving the button and the kinds
 
-export function Rail({ editor }) {
+export function Rail({ editor, dark = false }) {
   const [chosen, setChosen] = useState({}); // group id -> variant index
   const [flyout, setFlyout] = useState(null); // { group, anchor, hovered (opened by resting on the button) }
   const timers = useRef({ open: null, close: null });
@@ -522,7 +524,7 @@ export function Rail({ editor }) {
             }}
             onPointerEnter={(e) => rest(group, e.currentTarget, e)}
             onPointerLeave={leave}>
-            {icon}
+            {group.button ? group.button(tool, dark) : icon}
             {many && <span className="corner" />}
           </button>
         );

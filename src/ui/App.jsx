@@ -467,7 +467,7 @@ export default function App() {
       <TopBar editor={editor} fit={fit} onRelayout={() => setDialog('layout')} onTurn3D={() => setDialog('turn3d')} onVersions={() => setDialog('versions')} onShow={show.start} onEmbed={() => setDialog('embed')} />
       {!EMBEDDED && <Tabs editor={editor} blocked={Boolean(dialog)} />}
       {!EMBEDDED && <TopRight editor={editor} theme={theme} setTheme={setTheme} onReport={() => setDialog('report')} onCustomStyle={() => setDialog('style')} />}
-      {!isReadOnly() && <Rail editor={editor} />}
+      {!isReadOnly() && <Rail editor={editor} dark={dark} />}
       <Dock editor={editor} dark={dark} onPeriodicTable={() => setDialog('periodic')} onTemplates={() => setDialog('templates')} ui={{ fit, show: setDialog, present: show.start }} searchField={searchField} />
       {/* (embedded, in a frame a few hundred pixels high, or on a phone: the panel folded to a button until asked for, not
           over what is tapped next) */}
