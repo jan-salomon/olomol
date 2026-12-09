@@ -44,6 +44,8 @@ Your drawings are kept in the browser as you go, each in its tab, so they are st
 
 Keys over an atom change the element (#kl[N], #kl[O], #kl[S], #kl[L] is Cl…), over a bond #kl[1] #kl[2] #kl[3] change its order. The same letter over an empty spot chooses *drawing with that element*: a click on an atom changes it, #kl[Shift]+click attaches a new one, #kl[C] goes back to carbon. Add a charge with the charge tool #ik("plusCharge") on the left (its variants have the negative one, δ+ and δ−), or with the #kl[+] and #kl[−] keys over an atom. #kl[Ctrl+Z] undoes.
 
+#tip(nadpis: "On a tablet or a phone")[Tap where these pages say click. For phenol, tap O in the bottom bar, then the bond's free end. A finger held still opens the right-click menu, two fingers move and zoom, and two fingers tapped twice undo. Keys aren't needed: the hint line speaks in taps, the bar over a selection has #ui[Select more] (for #kl[Shift]+click), #ui[Duplicate], #ui[Copy], #ui[Delete], #ui[Flip left–right] and #ui[Redraw], and the curved arrow shows where arrows can start and end, so you tap the electrons, then where they go. On a touch laptop or a classroom panel, turn on #ui[Settings] → #ui[Touch layout]. More in the _Manual_, chapter 2.]
+
 == 4. The search bar: a structure from a name or SMILES
 
 #grid(columns: (1fr, 5.6cm), gutter: 12pt,
@@ -66,9 +68,8 @@ Keys over an atom change the element (#kl[N], #kl[O], #kl[S], #kl[L] is Cl…), 
     - the *formula* and next to it #ui[Info]: masses, HRMS, elemental analysis, InChI to copy,
     - #ui[Name]: its IUPAC name, to copy or to put under the molecule, and the SMILES,
     - #ui[Carbons]: CH#sub[3] written, just a #ui[line], or #ui[All C],
-    - #ui[IUPAC numbering] numbers the main chain and says why,
-    - #ui[Aromatize] draws a circle in aromatic rings, #ui[Kekulé] takes it back,
-    - #ui[Brackets] round the molecule (a transition state, an ion),
+    - #ui[IUPAC numbering] ticked numbers the main chain and says why, #ui[R/S, E/Z, Λ/Δ] ticked labels the stereocentres,
+    - #ui[Rings]: #ui[aromatic] draws a circle in aromatic rings, #ui[Kekulé] takes it back,
     - #ui[Lone pairs] #ui[hidden] / #ui[shown] and #ui[Draw the H] (hydrogens as atoms, for arrows),
     - #ui[Colour] of lines and letters, #ui[Highlight] (a coloured background) and #ui[Delete].
 
@@ -96,7 +97,7 @@ Curved arrows are part of the drawing: they stay with their atoms and bonds, and
 
 - Curved arrow #ik("curve") (a tool on the left, #kl[A]): drag from the electrons, that is from a bond or an atom with a lone pair, to where they go. The program works out the route; if you don't like it, drag the arrow or click #ui[Other way] in the panel.
 - Lone pairs #ik("pairs") (#kl[:]): click an atom. How many it has follows from its bonds and charge.
-- The resonance arrow #ik("resonance") is among the variants of the reaction arrow #ik("rxn"); brackets #ik("bracket") (#kl[K]) are a tool on the left: drag a box round the resonance structures.
+- The resonance arrow #ik("resonance") is among the variants of the reaction arrow #ik("rxn")\; brackets #ik("bracket") (#kl[K]) are a tool on the left: drag a box round the resonance structures.
 
 #pagebreak(weak: true)
 == 8. Colours, highlighting and a grid
@@ -129,7 +130,7 @@ Six catecholamines and related drugs. All of them have the same common part *hig
 == 10. Save, export, paste into Word
 
 - Save #ik("save") (#kl[Ctrl+S]) saves the drawing as an .olom file, which opens here again with everything, arrows and colours included.
-- #ui[Copy as picture] (#kl[Ctrl+Shift+C]) puts the drawing (or the selection) on the clipboard. In Word or PowerPoint, paste it with #kl[Ctrl+V].
+- #ui[Copy as picture] (#kl[Ctrl+Shift+C]) puts the drawing (or the selection) on the clipboard. In Word or PowerPoint, paste it with #kl[Ctrl+V]. For Inkscape, #ui[Export] → #ui[SVG] → #ui[Copy], then #kl[Ctrl+V] there.
 - #ui[Export] offers SVG (a vector picture for Inkscape and print), PNG, #ui[PDF / Print…], and molfile, SDF, SMILES and other files. #ui[Copy link] there makes a link with the drawing stored in it.
 - Drawings open side by side as *tabs*; #ui[Show] #ik("present") puts them full screen for a lecture.
 

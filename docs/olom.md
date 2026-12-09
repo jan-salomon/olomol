@@ -1,4 +1,4 @@
-# The .olom file format, version 1.3
+# The .olom file format, version 1.4
 
 `.olom` is olomol's own file: a drawing of molecules, reactions and mechanisms as olomol holds it. It is JSON
 (UTF-8), so any program, script or language model can read and write it. The name: **O**lomol **L**ayout
@@ -34,8 +34,9 @@ olomol also opens KET (Ketcher's format, and olomol's own files before 0.5.0), a
   such as a bond without its atoms, is left out).
 - **Defaults are left out.** A field not written has its default (the tables below). Writers should leave out
   defaults; readers must accept them written.
-- **Colours** are CSS hex colours (`"#d0021b"`, `"#d02"`); a highlight may also be one with a pattern
-  (`"hatch:#f87171"`, `"lines:…"`, `"dots:…"`). olomol reads any other value as no colour.
+- **Colours** are CSS hex colours (`"#d0021b"`, `"#d02"`); a highlight or a ring's fill may also be one with a
+  pattern (`"hatch:#f87171"`, or `lines`, `dots`, `cross`, `rings`, `waves`, `dashes` before the colour). olomol
+  reads any other value as no colour.
 - **Texts** carry olomol's markup (below, `texts`); a backslash writes a character as it is: `\{`, `\}`, `\\` (and
   `\_`, `\^`, `\*`, `\~`). A backslash before any other character is itself (`C:\temp`).
 - **Order** in a collection is drawing order (later on top).
@@ -60,7 +61,7 @@ olomol also opens KET (Ketcher's format, and olomol's own files before 0.5.0), a
 | key | | |
 |---|---|---|
 | `format` | required | always `"olom"`: how a file is recognised, whatever its name |
-| `version` | required | `"1.3"`, or the lowest version that holds what is in the file: a drawing without a 3D model and without a look of its own (below) is `"1.0"` |
+| `version` | required | `"1.4"`, or the lowest version that holds what is in the file: a drawing without a 3D model and without a look of its own (below) is `"1.0"` |
 | `app` | | what wrote it (`"olomol 0.5.0"`); informative only |
 | `title` | | the drawing's name |
 | `style` | | a preset by its name, `"screen"`, `"acs"`, `"rsc"` or `"slides"`; or a style of one's own, `{ "bond", "line", "bold", "hash", "margin", "label" (the bond length, the line, bold and wedge widths, the hash spacing, the margin round labels and the labels' size, all in points), "font": "sans" \| "serif" }`; with charges circled or lone pairs as bars, `"charges": "circled"` (⊕ ⊖; default `"plain"`) and `"lonePairs": "bars"` (Lewis; default `"dots"`) beside the sizes, and how much paler the back of a molecule drawn from 3D (and of a 3D model) is, `"depthCue"` (since 1.2) from `0` (even) to `0.9` (default `0.55`); since 1.2 the rest of its look, `"atomColors": "element" \| "mono"`, `"carbons": "ends" \| "line" \| "all"` (CH₃ at chain ends, plain line ends, every carbon written; a molecule's own choice wins), `"aromatic": "circle" \| "dashed"`, `"coordination": "arrow" \| "line"` (the first of each the default, written when not, or when the writer's settings differ); in a 1.2 file what is left out of the look is the default, in an older one the reader's settings; a preset then as `{ "preset": "acs", … }`; none: the reader's style for new drawings |
@@ -126,9 +127,11 @@ molecule for the chemistry (a formula, a SMILES). `id`, `atoms` (`[a, b]`, requi
 | `sideArcs` | — | `[{ "id", "side": "above" \| "below", "way": "in" \| "out", "reach" }]`: side arcs (NAD⁺ → NADH); what stands at an arc's end is on the arrow in slot `side-way` |
 | `drawnLength` | — | its length as drawn, while its arcs make it longer |
 | `lengthByHand` | false | its end was dragged: its arcs don't change its length |
-| `bend` | 0 | (since 1.2) bent along an arc: how far its middle stands off the straight line from tail to head, a fraction of their distance, positive to the right of its direction as seen on the page, from `-0.5` to `0.5` (a semicircle); its tail and head stay where `from` and `to` say; not with `branches` |
+| `bend` | 0 | (since 1.2) bent along an arc: how far its middle stands off the straight line from tail to head, a fraction of their distance, positive to the right of its direction as seen on the page, from `-0.5` to `0.5` (a semicircle); its tail and head stay where `from` and `to` say; with `branches` or `tails` (since 1.4; a reaction arrow in a cycle, Align → Network): its stem and its own head's branch (or its own tail's) on that arc, the other branches (tails) leaving it (joining it) |
 | `branches` | | (since 1.2) one reaction with several products, drawn as a smooth Y: the other heads, `[[x, y], …]`, after `to`; its stem runs from `from` to where it forks, what is on it (texts, side arcs) on the stem |
 | `fork` | | (since 1.2, with `branches`) where it forks, `[x, y]`, set by hand: its stem straight from `from` to there; none: where olomol puts it |
+| `tails` | | (since 1.4) one reaction with several reactants, drawn as a Y the other way round: the other tails, `[[x, y], …]`, after `from`, each drawn in to where they join without a head; its stem from there to `to`, what is on it on the stem. With `branches` too, an X (A + B → C + D): the tails join, the stem runs on to where it forks, the branches leave from there. A reader before 1.4 draws it from `from` only |
+| `join` | | (since 1.4, with `tails`) where the tails join, `[x, y]`, set by hand; none: where olomol puts it |
 | `color` | black | |
 
 ## plusSigns
@@ -218,7 +221,7 @@ points and turn are in its own space: x right, y up, z towards the viewer.
 | `model` | required | `{ "elements", "points", "bonds", "groups", "drawn" }`: its atoms' elements and 3D points (a bond 1 long, round their middle), its bonds `[a, b, order, kind]` (by index; kind `"dative"`, `"partial"`, `"hbond"` (since 1.2; a hydrogen bond, dashed) or `null`), the atoms of each group a label stands for (`{ "name", "atoms" }`), and how many of its first atoms are the drawing's (the rest are hydrogens and labels' atoms it added); `angstrom` (since 1.3): how long its unit, the median bond, is in Å, so that an XYZ file of the model has it at its size |
 | `atoms` | — | the drawing's atoms it was built from, in its order (its first `drawn`); left out when its molecule isn't in the file |
 | `signature` | — | its molecule as it was built (its atoms with their element, group, charge, isotope, multiplicity and hydrogens, and the handedness each wedge gives the atom it starts at, its bonds with their order, kind, whether wedged and, a double one, cis or trans, by the atoms' ids; and the conformation drawn, a chair's or a Newman projection's torsions as gauche or anti: what the drawing means, so the molecule moved, turned or flipped keeps it); another molecule, configuration or conformation now means the picture is out of date (olomol marks it and offers Update) |
-| `look` | | `{ "style": "balls" \| "sticks" \| "spacefill", "hydrogens": "all" \| "small" \| "none", "groups": "out" \| "balls", "fade": true \| false }`; what is left out as the defaults: `"balls"`, `"all"`, `"out"`, `true` |
+| `look` | | `{ "style": "balls" \| "sticks" \| "spacefill", "hydrogens": "all" \| "small" \| "none", "groups": "out" \| "balls", "fade": true \| false }`; what is left out as the defaults: `"balls"`, `"all"`, `"out"`, `true`. `"fade": false` (its back not paler) since 1.4; before, a model was shown even when its molecule's atoms were (`depthCue: false`), which a 1.4 reader takes as `"fade": false` for a flat molecule |
 | `hideDrawing` | false | (since 1.2) `true`: its molecule not shown (nor printed or exported as a picture), only the model; still in the file, its colours still the model's |
 | `color` | | |
 

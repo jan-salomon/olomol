@@ -226,7 +226,8 @@ const CSS = `
   .okno img { display: block; width: 100%; height: auto; margin: 6px 0 12px; border-radius: 10px; border: 1px solid var(--edge); box-shadow: var(--shadow); }
   .ui { background: var(--accent-soft); border-radius: 4px; padding: 0 3px; font-weight: 550; }
   kbd { font: 13px ui-monospace, 'DejaVu Sans Mono', monospace; padding: 1px 5px; border-radius: 5px; border: 1px solid var(--edge); background: var(--panel); white-space: nowrap; }
-  .ik img { display: inline-block !important; height: 1.15em; width: auto; vertical-align: -0.2em; padding: 1px; border-radius: 4px; border: 1px solid var(--edge); background: #fff; }
+  /* (a button's symbol: Typst writes the paper's height inline, 0.95em; on the page as tall as a line's letters, framed) */
+  .ik img { display: inline-block !important; height: 1.3em !important; width: auto; vertical-align: -0.28em; padding: 1px; border-radius: 4px; border: 1px solid var(--edge); background: #fff; }
   .tip { display: block; margin: 14px 0; padding: 10px 14px; border-radius: 8px; background: var(--accent-soft); }
   .tip strong { color: var(--accent); margin-right: 6px; }
   table { border-collapse: collapse; margin: 12px 0 18px; font-size: 15px; }

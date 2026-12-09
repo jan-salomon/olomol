@@ -27,7 +27,7 @@
 
 This manual shows you how to do what you need when drawing chemistry: draw a molecule or a mechanism with curved arrows, arrange it neatly, and get it into Word, PowerPoint or Inkscape. The chapters follow tasks rather than buttons, so you can go straight to the one you need. If you are new to the program, start with the short _Quick start_. If you would like to know how it works inside, see the appendix (@stavba).
 
-Names of buttons and menus are written #ui[like this] and match exactly what you see on the screen when the program is in English. Keys look like this: #kl[Ctrl+Z]. On a Mac, use #kl[Cmd] instead of #kl[Ctrl].
+Names of buttons and menus are written #ui[like this] and match exactly what you see on the screen when the program is in English. Keys look like this: #kl[Ctrl+Z]. On a Mac, use #kl[Cmd] instead of #kl[Ctrl]. On a touch screen a click is a tap; @dotyk says what the rest are.
 
 == What olomol is
 
@@ -67,7 +67,7 @@ The first visit takes a little longer, and a bar shows how much is left. The che
   [
     The panel shows the properties of whatever is selected and lets you change them.
 
-    For a *whole molecule* it shows the formula (with the #ui[Info] button, @info), #ui[Name] (@nazvy) and the SMILES (a click copies it), #ui[Carbons], #ui[IUPAC numbering], #ui[R/S, E/Z, Λ/Δ], #ui[Aromatize] and #ui[Kekulé], #ui[Brackets], lone pairs, #ui[Draw the H], #ui[Colour] and #ui[Highlight]. For several molecules it adds #ui[Names] and #ui[One compound].
+    For a *whole molecule* it shows the formula (with the #ui[Info] button, @info), #ui[Name] (@nazvy) and the SMILES (a click copies it), #ui[Carbons], #ui[Rings] (#ui[Kekulé] or #ui[aromatic], the way they are drawn lit), ticks for #ui[IUPAC numbering] and #ui[R/S, E/Z, Λ/Δ], lone pairs, #ui[Draw the H], #ui[Colour] and #ui[Highlight] (the colours in two compact strips, the highlights under them). For several molecules it adds #ui[Names] and the tiles #ui[One compound] and #ui[Separate]. One-off actions are tiles, an icon over its name, three to a row.
 
     For *one atom or part of a molecule*, an #ui[Atom] section appears: #ui[Element], #ui[Number], #ui[Charge] (− and + by one; also δ− and δ+), #ui[Unpaired] electrons, #ui[Lone pairs], #ui[Label] (normal or bold) and #ui[Hydrogens]. Under the lone pairs it says how many the atom has.
 
@@ -122,6 +122,64 @@ At the top left, next to the logo, is the *drawing's name*. A new drawing has no
 == Keys
 
 Most things have a key, shown in the tooltip of their button. A key acts on what is under the pointer: over an atom #kl[N] makes it nitrogen and #kl[Q] gives it a charge, over a bond #kl[2] makes it double, and over empty space the same keys choose a tool. Pressed again, a key steps on: #kl[W] gives a wedge, then a hashed wedge; #kl[Q] a charge of +1, then +2; #kl[X] the reaction arrow, then the next kind of arrow. #kl[?] shows them all (@klavesy).
+
+= Touch screens <dotyk>
+
+olomol works on a tablet, a phone, a touch laptop and a classroom panel, with a finger or a pen. The rest of this manual speaks of clicks and keys; this chapter says what they are by touch. Where a part of the program works differently by touch, its section has a short note too.
+
+== The touch layout
+
+On a touch screen olomol uses its *touch layout*: bigger buttons, hints in taps instead of keys, and a bar beside the selection. It comes on by itself when the screen says a finger is its main pointer. A touch laptop or a classroom panel often doesn't say so; there, set #ui[Settings] → #ui[Touch layout] → #ui[On]. The choice is kept in this browser. In olomol embedded in another page, which has no #ui[Settings], the same choice is in its help, the small #ui[?] beside olomol's mark.
+
+In either layout, olomol tells a finger, a pen and a mouse apart at each touch: a finger may roll a little in a tap and still tap, and what lies under the fingertip counts as hit, thin arrows and + signs included.
+
+== Clicks and keys by touch
+
+#[
+#set par(justify: false)
+#set text(9pt)
+#table(columns: (auto, 1fr), stroke: none, inset: (x: 5pt, y: 2.5pt),
+  fill: (_, y) => if calc.odd(y) { akcent-svetly } else { none },
+  table.header([*With a mouse and keys*], [*By touch*]),
+  [click], [tap],
+  [double click, triple click], [double tap (the whole molecule), triple tap (its reaction row)],
+  [right click], [hold a finger still: the same menu],
+  [#kl[Shift]+click], [#ui[Select more] #ik("selectMore") in the selection's bar],
+  [wheel, #kl[Ctrl] + wheel], [two fingers: move them to move the drawing, spread or pinch them to zoom],
+  [#kl[Ctrl+Z]], [two fingers tapped twice; #ik("undo") #ik("redo") in the top bar],
+  [#kl[Esc]], [#ui[Done] or #ui[Cancel] in the message at the bottom],
+  [a tool's variants], [tap the tool again],
+  [pointing at something first], [the tool shows where you can start and end (below)],
+  [#kl[Shift] while dragging, for any angle], [not needed: bonds, arrows and turning snap to 15° only near it, and follow the finger in between],
+)
+]
+
+== The selection's bar
+
+With something selected, a bar above it holds what is done most: #ui[Select more] #ik("selectMore"), #ui[Duplicate] #ik("duplicate"), #ui[Copy] #ik("copy"), #ui[Delete] #ik("trash"), #ui[Flip left–right] #ik("flipH"), #ui[Redraw] #ik("layout"), and #ik("more") for the rest of the menu.
+
+#ui[Select more] stays on until you tap it again or nothing is selected: meanwhile each tap adds what you tap to the selection, or takes it out. #ui[Duplicate] gives a copy to put down where you tap next.
+
+== What a mouse shows by pointing
+
+A mouse shows rings and highlights as it passes over things; a finger has nothing to show before it touches. So by touch, the tools show them by themselves. The curved arrow marks faintly where an arrow can start, and once you tap a start, where it can end (@mechanismy). The reaction arrow marks each arrow's tail and middle, the places to drag from for another product or a side arc. While a finger is down, it shows what a pointer would: the bond about to be drawn, a template about to be placed.
+
+== A pen
+
+A pen draws as a finger does, only more precisely. While it draws, other touches are left out, so your hand can rest on the screen.
+
+== On a phone
+
+On a phone, and on a tablet held upright, the panel folds into a button: tap it to open the panel; it folds again when nothing is selected. The top bar keeps #ui[Open], #ui[Save], #ui[Export] and #ui[Undo], and the rest is under #ik("more"). #ui[Export] → #ui[Share picture…] hands a PNG straight to another app (mail, a chat, Drive). Printing opens the page in a tab of its own, to print from there.
+
+== Elsewhere by touch
+
+- Selecting: double and triple tap, #ui[Select more] (@vyber).
+- Text and the on-screen keyboard (@text).
+- Curved arrows, tap by tap (@mechanismy).
+- #ui[Turn in 3D]: twisting with two fingers (@otoceni).
+- Tabs: hold, then drag (@karty).
+- #ui[Show]: swiping from drawing to drawing (@promitani).
 
 = Drawing structures <kresleni>
 
@@ -179,11 +237,11 @@ This way you can draw with heteroatoms straight away, instead of drawing a carbo
     *Group labels and abbreviations* are in #ui[Templates] → #ui[Abbreviations] and attach like functional groups (@skupiny):
 
     - *Placeholders* such as R, R′, X, Nu, E, LG or Ar have no hydrogens or lone pairs, which suits general mechanisms. (Ar here is aryl, not argon.)
-    - *Abbreviations* such as Me, Et, Ph, Bn, Ac, Boc, Ts, OMe or CO2Et count in the formula and mass, and files get the whole group. To the left of a bond they are written reversed (MeO–, EtO2C–).
+    - *Abbreviations* such as Me, Et, Ph, Bn, Ac, Boc, Ts, OMe, CO2Et, CONH2, COCl, SO2NH2, N3 or OPO3H2 count in the formula and mass, and files get the whole group. To the left of a bond they are written reversed (MeO–, EtO2C–, H2NO2S–).
 
-    With an atom selected, you can also type an abbreviation or a placeholder into the #ui[Element] field of the panel. An isotope is written with its mass number (13C, 18O), and deuterium and tritium as D and T, or 2H and 3H. A symbol is taken as written (Cl, Na) or all in small letters (cl, na); CO or NI is refused rather than read as cobalt or nickel, since two capitals are two atoms.
+    With an atom selected, you can also type an abbreviation or a placeholder into the #ui[Element] field of the panel. An isotope is written with its mass number (13C, 18O), and deuterium and tritium as D and T, or 2H and 3H. A symbol is taken as written (Cl, Na) or all in small letters (cl, na); CO or NI is refused rather than read as cobalt or nickel, since two capitals are two atoms. A label of element symbols with no abbreviation of its own (SO2Cl, CH2CH3) sits on its bond by its first atom and is written reversed to the left of a bond (ClO2S–), as a condensed formula is written.
 
-    #ui[Draw out] in the panel draws the group an abbreviation stands for (Ph as a benzene ring), and #ui[Abbreviate] does the opposite for a selected group. A selection with no abbreviation as a whole gets one for the groups in it that have one (CH#sub[2]N(CH#sub[3])#sub[2] becomes CH#sub[2]NMe#sub[2]), and a CH#sub[3] selected on its own becomes Me. A wedge on the bond to the group stays, so the stereochemistry does not change. An abbreviation stands for a group on one bond, so it takes no second one: draw it out first to bond to its atoms. Charged groups have abbreviations too, with the charge on the label: SO#sub[3]#super[−] (a sulfonate), CO#sub[2]#super[−] or COO#super[−] (a carboxylate), OPO#sub[3]#super[2−] and OPO#sub[3]H#super[−] (phosphates) and PO#sub[3]#super[2−]; drawn out, the charge sits on an O, where it belongs.
+    #ui[Draw out] #ik("drawOut") in the panel draws the group an abbreviation stands for (Ph as a benzene ring), and #ui[Abbreviate] #ik("abbreviate") does the opposite for a selected group. A selection with no abbreviation as a whole gets one for the groups in it that have one (CH#sub[2]N(CH#sub[3])#sub[2] becomes CH#sub[2]NMe#sub[2]), and a CH#sub[3] selected on its own becomes Me. A wedge on the bond to the group stays, so the stereochemistry does not change. An abbreviation stands for a group on one bond, so it takes no second one: draw it out first to bond to its atoms. Charged groups have abbreviations too, with the charge on the label: SO#sub[3]#super[−] (a sulfonate), CO#sub[2]#super[−] or COO#super[−] (a carboxylate), OPO#sub[3]#super[2−] and OPO#sub[3]H#super[−] (phosphates) and PO#sub[3]#super[2−]\; drawn out, the charge sits on an O, where it belongs.
   ],
   obr("img/periodicka.png"),
 )
@@ -213,7 +271,7 @@ Over an atom you can also press #kl[+] or #kl[−] for a charge (or #kl[Q], agai
 
 An atom with more bonds than it can have gets a *red dashed ring*, which shows only on screen and never in pictures. The panel then says what is wrong, for example #ui[Si can't have 6 bonds]. Usually a charge is missing; for SiF#sub[6]#super[2−] see @komplexy.
 
-*Hydrogens* are worked out from the bonds and the charge (CH#sub[3], NH#sub[2], OH). To set another number, use the #ui[Hydrogens] row of the panel. #ui[Draw the H] draws the hydrogens of the selected atoms as atoms of their own, which you need when a curved arrow goes to or from a hydrogen. #ui[Hide drawn H] hides them again.
+*Hydrogens* are worked out from the bonds and the charge (CH#sub[3], NH#sub[2], OH). To set another number, use the #ui[Hydrogens] row of the panel. #ui[Draw the H] #ik("drawH") draws the hydrogens of the selected atoms as atoms of their own, which you need when a curved arrow goes to or from a hydrogen. #ui[Hide the H] #ik("hideH") hides them again.
 
 Chain ends are written as CH#sub[3] by default. The #ui[Carbons] switch in the panel (#ui[CH₃], #ui[line] or #ui[All C]) changes this for the selected carbons: the whole molecule, or just one end. #ui[All C] writes every carbon (CH#sub[3], CH#sub[2], CH), for those who do not yet read a corner as a carbon. For the whole drawing it is in #ui[Settings], and #ui[Use for new drawings] there makes it the default. A charged carbon is written (C#super[+]) unless it is set to #ui[line]: then only its charge is drawn, at the corner, as a carbocation or a carbanion often is in a mechanism.
 
@@ -247,13 +305,13 @@ These bonds are kept in olomol's files (.olom), KET files and pictures, but not 
 
 == Aromatic rings
 
-#ui[Aromatize] in the panel draws a circle in aromatic rings, solid, or dashed if you choose that in #ui[Settings] → #ui[Aromatic]. Charged groups that look the same in all resonance structures (COO#super[−], NO#sub[2], SO#sub[3]#super[−], guanidinium) are drawn delocalised with δ charges. With nothing selected, this applies to all molecules. #ui[Kekulé] brings back single and double bonds.
+#ui[Rings] → #ui[aromatic] in the panel draws a circle in aromatic rings, solid, or dashed if you choose that in #ui[Settings] → #ui[Aromatic]. Charged groups that look the same in all resonance structures (COO#super[−], NO#sub[2], SO#sub[3]#super[−], guanidinium) are drawn delocalised with δ charges. With nothing selected, #ui[Aromatize] in the search applies it to all molecules. #ui[Rings] → #ui[Kekulé] brings back single and double bonds; the one lit is how the selection is drawn now.
 
 Under the circle the single and double bonds remain, so the formula, lone pairs and files do not change, and other programs get an ordinary Kekulé structure. That is also why #ui[Kekulé] brings back exactly the bonds that were there.
 
 When you change a structure so that an aromatic ring or a delocalised group no longer makes sense (you delete a ring atom, or drag an acetate oxygen onto another atom), the program returns it to a Kekulé structure by itself.
 
-== Selecting, moving, rotating and deleting
+== Selecting, moving, rotating and deleting <vyber>
 
 The Select tool #ik("select") (#kl[Space], or #kl[Esc]) does the following:
 
@@ -269,6 +327,8 @@ To delete, use the eraser #ik("erase") (#kl[E]), which works by clicking or with
 
 Every step can be undone, so feel free to try things: #kl[Ctrl+Z] undoes and #kl[Ctrl+Shift+Z] redoes.
 
+#tip(nadpis: "By touch")[A tap selects, a double tap the whole molecule, a triple tap its reaction row; dragging over empty space draws the box. For #kl[Shift]+click, turn on #ui[Select more] #ik("selectMore") in the bar above the selection: taps then add to it until you tap the button again. Two fingers tapped twice undo (@dotyk).]
+
 == One compound <pohromade>
 
 A salt such as K#sub[2]SiF#sub[6] is three separate particles (K#super[+], K#super[+] and SiF#sub[6]#super[2−]). Select them all and click #ui[One compound] in the panel. An invisible link joins them, so they move, align and go into a grid as one molecule, and the panel shows one formula (F#sub[6]K#sub[2]Si).
@@ -277,7 +337,7 @@ The links show while the compound is selected, or all the time when #ui[Links] i
 
 == Groups and the Objects panel <objekty>
 
-A *group* holds things together for selecting and moving, without making them one compound: a molecule with its number under it, the two halves of a scheme, an exercise's answer you want to move aside. Select two things or more (molecules, arrows, + signs, texts) and press #kl[Ctrl+G]; groups can go into larger groups too. #kl[Ctrl+Shift+G] takes a group apart, one level.
+A *group* holds things together for selecting and moving, without making them one compound: a molecule with its number under it, the two halves of a scheme, an exercise's answer you want to move aside. Select two things or more (molecules, arrows, + signs, texts) and press #kl[Ctrl+G]\; groups can go into larger groups too. #kl[Ctrl+Shift+G] takes a group apart, one level.
 
 A plain click still selects an atom or a molecule, so a group never gets in the way of drawing. #kl[Ctrl]+click selects the group, and another #kl[Ctrl]+click the group round it; #kl[Ctrl]+drag moves it, and #kl[Ctrl]+drag of a box takes the whole groups of what it touches. #ui[Align] moves groups as wholes, and SVG pictures keep them as groups, for Inkscape.
 
@@ -292,7 +352,7 @@ A plain click still selects an atom or a molecule, so a group never gets in the 
 
 You can paste from elsewhere too: a SMILES, InChI or molfile copied from a web page or another program is drawn straight away with #kl[Ctrl+V]. A double bond whose E or Z the SMILES leaves open gets a wavy bond beside it.
 
-== Text
+== Text <text>
 
 Choose the text tool #ik("text") (#kl[T]), click and type. When you finish, a word that is clearly a formula is written as one (H2SO4 as H#sub[2]SO#sub[4], NH4+ as NH#sub[4]#super[+]); #kl[Ctrl+Z] gives back what you typed. Everything else stays exactly as written: atom numbers (C1), S#sub[N]2 written SN2, pH, and the numbers in a DOI or a name. A bar over the text holds everything for formatting it:
 
@@ -303,7 +363,7 @@ Choose the text tool #ik("text") (#kl[T]), click and type. When you finish, a wo
 - The bar's menus hold the alignment of lines (a multi-line text under a molecule or on an arrow is otherwise centred) and special characters: Greek letters, arrows, °, ±, ‡.
 - #ui[Aa] switches the whole text between a sans-serif (Arial) and a serif font (Times New Roman), and the field beside it sets its size in points. Without them a text has the drawing style's font and size (@nastaveni). A selected text can be made bold as a whole with #ui[Bold] in the panel, a compound number, say.
 
-#kl[Enter] finishes the text and #kl[Shift+Enter] starts a new line. A copied text reaches other programs as plain words, so a DOI pastes straight into the browser.
+#kl[Enter] finishes the text and #kl[Shift+Enter] starts a new line; on an on-screen keyboard, which has no #kl[Shift+Enter], the bar's ↵ does. The text stays in sight above the keyboard. A copied text reaches other programs as plain words, so a DOI pastes straight into the browser.
 
 = Templates and structures from names <sablony>
 
@@ -341,7 +401,7 @@ Type part of a name into #ui[Search…], in English or Czech (`acid`, `glucose`,
   [
     The templates in #ui[Functional groups] have a point of attachment. Pick a group and click an atom of your molecule: the group bonds to it, turned away from the atom's other bonds. Dragging from the atom aims the group. With #kl[Shift] the atom becomes the group's first atom (COOH on pentane's end carbon gives pentanoic acid). A click on the empty canvas puts the group down on its own, on R.
 
-    A group with an abbreviation (Ph, Boc, OMe…) has a small button with that label on its card. It puts the group in as one atom with that label.
+    A group with an abbreviation (Ph, Boc, OMe, SO2NH2…) has a small button with that label on its card; the phosphate has two, OPO#sub[3]H#sub[2] and OPO#sub[3]#super[2−] (as at pH 7). The button puts the group in as one atom with that label.
   ],
   obr("img/sablony-skupiny.png", popis: [Functional groups, with their abbreviations at the top right of the cards]),
 )
@@ -371,7 +431,7 @@ The field at the right end of the bottom bar (#kl[/] puts the cursor in it) unde
   [
     - A *SMILES* (`CC(=O)Oc1ccccc1C(=O)O`) or an *InChI* is drawn as you type, on your own computer, even offline; #kl[Enter] and a click put it where it should go.
     - A *systematic name* (`2-phenylethanoic acid`, `(2S)-2-aminopropanoic acid`) is read on your own computer by OPSIN and drawn as you type, offline too. A name it can't read (`aspirin`) or a *PubChem number* (`CID 2244`) is looked up in PubChem, which needs the internet. Names are English only. PubChem gets only what you typed, never your drawing.
-    - *Elements* by symbol or name (`Fe`, `iron`) give the atom tool; *templates* come by name, as in #ui[Templates]; and with a question mark in front, the templates with a part in them (`?ester`, `?C=O`, @hledani).
+    - *Elements* by symbol or name (`Fe`, `iron`) give the atom tool; *templates* come by name, as in #ui[Templates]\; and with a question mark in front, the templates with a part in them (`?ester`, `?C=O`, @hledani).
     - *olomol's own tools and actions* by name or by what they do (`ring flip`, `export SVG`, `newman`, `show`), with their keys beside them, so you can find what you don't know the button of.
     - *Drawings*: the open ones by name, and your recent files.
     - A *link* to olomol, or just its end (`#smiles=CCO`), opens what it holds (@odkazy), handy in the installed app, which has no address bar.
@@ -379,7 +439,7 @@ The field at the right end of the bottom bar (#kl[/] puts the cursor in it) unde
   obr("img/nazev-smiles.png", popis: [A SMILES drawn as you type]),
 )
 
-A SMILES, InChI or CID comes first in the list; words find what olomol has first and PubChem last, so #kl[Enter] never sends a word to PubChem that a template or an action matches.
+A SMILES, InChI or CID comes first in the list, and so does a word OPSIN reads as a name: `pentane` draws pentane and `carbonate` the carbonate ion, ahead of the templates with that word in their names. Other words find what olomol has first and PubChem last, so #kl[Enter] never sends a word to PubChem that a template or an action matches.
 
 *Several structures at once*: put #kl[;] between two that stand side by side and `->` between a step and the next, as in `phenol -> OC(=O)c1ccccc1O -> aspirin`. #ui[Draw these 3 in a row] draws them with reaction arrows between them; each is read as a SMILES or InChI or looked up by its name, and one that isn't found is written as text in its place.
 
@@ -387,7 +447,7 @@ When a SMILES has a mistake, the program says what and where, for example #ui[At
 
 #grid(columns: (1fr, 7.4cm), gutter: 14pt,
   [
-    A SMILES or InChI copied from elsewhere can simply be pasted onto the canvas with #kl[Ctrl+V]; you do not need the search bar for that.
+    A SMILES or InChI copied from elsewhere can simply be pasted onto the canvas with #kl[Ctrl+V]\; you do not need the search bar for that.
 
     A halogen with more bonds is drawn as written: `Cl(=O)(=O)(=O)[O-]` as perchlorate with Cl=O double bonds (not Cl#super[3+] with four O#super[−]) and `Cl=O` as H–Cl=O. RDKit itself rejects such notation, so it gives no InChI or R/S for them.
   ],
@@ -400,7 +460,7 @@ When a SMILES has a mistake, the program says what and where, for example #ui[At
 
 *Colour* changes lines and letters. Select atoms, bonds, arrows or text and click a colour under #ui[Colour] in the panel; the crossed-out circle is #ui[Default colour]. Or use the tool #ik("barva") at the bottom left, with ten colours among its variants, and click or box what you want to colour.
 
-The rainbow circle after the colours (#ui[More colours, or a colour code]) opens a larger choice: a row #ui[Used last], a grid #ui[Colours] and a field for a colour code (`#cc0055`, `#c05`, `rgb(204, 0, 85)` or a name like `teal`; #kl[Enter] uses it). The circle next to the field opens the system's colour picker. The program remembers the colours you use and offers them among the tool's and panel's colours too.
+The rainbow circle after the colours (#ui[More colours, or a colour code]) opens a larger choice: a row #ui[Used last], a grid #ui[Colours], three sliders and a field for a colour code (`#cc0055`, `#c05`, `rgb(204, 0, 85)` or a name like `teal`; #kl[Enter] uses it). The sliders mix a colour by hue, saturation and lightness (#ui[HSL]) or by red, green and blue (#ui[RGB]), starting from the colour you have; what is selected takes it as you drag, and one #kl[Ctrl+Z] undoes the whole drag. A click in the grid, or #ui[OK] by the code, takes a colour at once. The program remembers the colours you use and offers them among the tool's and panel's colours too.
 
 When #ui[Atom colours] in #ui[Settings] is set to #ui[Black], the elements are drawn in black but your own colours stay, so red arrows on black structures stay red.
 
@@ -410,16 +470,16 @@ When #ui[Atom colours] in #ui[Settings] is set to #ui[Black], the elements are d
   [
     *Highlighting* is a soft coloured background behind atoms and bonds, as RDKit draws it. It marks a group, a reaction centre or the common part of several molecules.
 
-    Use the highlighter #ik("zvyraznovac") at the very bottom left, with eight colours. Click atoms, bonds and texts or box them; a second click takes the highlight off. The panel does the same under #ui[Highlight], and here too the rainbow circle offers more light colours. Below the colours, #ui[Pattern] makes a highlight #ui[hatched], #ui[lines] or #ui[dots], each in its own colour, so that highlights are told apart without colour too: in black and white, or by colour-blind readers.
+    Use the highlighter #ik("zvyraznovac") at the very bottom left, with eight colours. Click atoms, bonds and texts or box them; a second click takes the highlight off. The panel does the same under #ui[Highlight], and here too the rainbow circle offers more light colours. Below the colours, #ui[Pattern] lays a pattern over a highlight, in the highlight's own colour: #ik("patternHatch") #ui[hatched], #ik("patternLines") #ui[lines], #ik("patternDots") #ui[dots], #ik("patternCross") #ui[cross-hatched], #ik("patternRings") #ui[rings], #ik("patternWaves") #ui[waves] or #ik("patternDashes") #ui[dashes]\; #ik("patternNone") leaves the colour alone. Highlights are then told apart without colour too: in black and white, or by colour-blind readers. A filled ring takes a pattern the same way.
 
     *A click inside a ring fills it* with colour. Round written atoms (O, N, CH#sub[2]) a round cut-out remains, so the colour does not cover the letters.
 
-    With the select tool #ik("select"), a click into a filled ring selects the ring, a double click the whole molecule, and dragging moves it. A smaller highlight always lies over a larger one (the orange difference over the blue common part).
+    With the select tool #ik("select"), a click into a filled ring selects the fill, so that the panel changes its colour and pattern; a double click selects the whole molecule, and dragging moves the ring. A smaller highlight always lies over a larger one (the orange difference over the blue common part).
   ],
   obr("img/zvyrazneni.png", popis: [A filled ring, a highlighted ester and the acid in red]),
 )
 
-A fill goes when you break the ring by deleting a ring atom or bond. Otherwise you can remove it with the highlighter's #ui[No highlight] variant (click inside the ring), with the eraser (click inside the ring), or with #ui[No highlight] in the panel when all the ring's atoms are selected.
+A fill goes when you break the ring by deleting a ring atom or bond. Otherwise you can remove it with the highlighter's #ui[No highlight] variant (click inside the ring), with the eraser (click inside the ring), or with #ui[No highlight] in the panel when the fill or all the ring's atoms are selected.
 
 == Example: what molecules have in common
 
@@ -461,7 +521,7 @@ Each name is checked before you see it: the program reads it back with OPSIN and
 
 For a numbering of your own, for assigning NMR signals for example, or for a ring system without a name, use the atom number tool #ik("atomNumber"), a variant of the text tool. Click atoms in the order you want them numbered; clicking again removes a number.
 
-To change one atom's number, use the panel's #ui[Number] field. #ui[Remove own numbers] deletes them all. Numbers are kept in olomol's files, links and pictures.
+To change one atom's number, use the panel's #ui[Number] field. With numbers set by hand the #ui[IUPAC numbering] tick shows –: unticking it deletes them all, ticking it numbers the molecule by the rules instead. Numbers are kept in olomol's files, links and pictures.
 
 == The Info card <info>
 
@@ -604,10 +664,10 @@ Sometimes a molecule reads best from one particular side. Select a molecule and 
   kind: image,
 )
 
-- *Drag* to turn it, or with #kl[Shift] to turn it in the plane of the page.
+- *Drag* to turn it, or with #kl[Shift] to turn it in the plane of the page. By touch, twist two fingers to turn it in the plane.
 - The *arrow keys* turn it in small steps, with #kl[Shift] in the plane of the page.
-- #ui[Clearest view] goes back to the view the program found best, which is also where it starts.
-- #ui[Stick model] (#kl[S]) shows the model itself instead of the drawing, turned the same way: its true bond lengths and angles, with every hydrogen. Groups written as shorthands are drawn out (see below). It has the drawing's colours and highlights of atoms and bonds too. The column beside it sets how it is shown: #ui[Ball and stick], #ui[Sticks] or #ui[Space-filling] (each atom as large as its van der Waals radius); hydrogens #ui[all], #ui[small] (those the model adds small and close to their atoms, so that the skeleton stands out; those you drew stay as they are) or #ui[none] (only those you drew), in turn with #kl[H]; and #ui[Labels] #ui[drawn out] or #ui[as balls] (#kl[G], below). Instead of #ui[Use this view] there are #ui[Put on canvas], which puts the model itself beside its molecule (@modely), and #ui[Save picture] (PNG, with SVG beside it). #kl[Esc] closes the window with your drawing as it was.
+- #ui[Clearest view] turns to the view the program finds best, which is also where it starts; a molecule drawn from a view used before opens as drawn, and #ui[Clearest view] finds its clearest view again.
+- #ui[Stick model] (#kl[S]) shows the model itself instead of the drawing, turned the same way: its true bond lengths and angles, with every hydrogen. Groups written as shorthands are drawn out (see below). It has the drawing's colours and highlights of atoms and bonds too. The column beside it sets how it is shown: #ui[Ball and stick], #ui[Sticks] or #ui[Space-filling] (each atom as large as its van der Waals radius); hydrogens #ui[all], #ui[small] (those the model adds small and close to their atoms, so that the skeleton stands out; those you drew stay as they are) or #ui[none] (only those you drew), in turn with #kl[H]\; and #ui[Labels] #ui[drawn out] or #ui[as balls] (#kl[G], below). Instead of #ui[Use this view] there are #ui[Put on canvas], which puts the model itself beside its molecule (@modely), and #ui[Save picture] (PNG, with SVG beside it). #kl[Esc] closes the window with your drawing as it was.
 - #ui[Use this view] puts the drawing on the canvas. #kl[Ctrl+Z] undoes it. On the canvas its back stays paler, as much as #ui[Settings] → #ui[Depth cue] says; #ui[Depth cue] #ui[off] in its panel draws it even.
 
 #figure(
@@ -650,13 +710,16 @@ A molecule's 3D model can stand in the drawing beside it, as a picture that is s
 
 With a model selected, the panel on the right shows it another way:
 
-- #ui[Style]: #ui[Ball and stick], #ui[Sticks] or #ui[Space-filling];
+- #ui[Style]: #ui[Ball and stick], #ui[Sticks] or #ui[Space-filling]\;
 - #ui[Hydrogens]: #ui[all], #ui[small] or #ui[none] (only those you drew), and #ui[Labels] #ui[drawn out] or #ui[as balls] for a molecule with shorthands (Ph, OAc);
 - #ui[Size] from ½ to 2 (#ui[1]: a bond as long as in the drawing);
-- three sliders turn it, #ui[Left–right], #ui[Back–forward] and #ui[In the page], each from −180° to 180° from where it is; #ui[Turn in 3D…] opens the window on the model, where #ui[Apply] keeps the turn and the look;
-- #ui[Hide the drawing] leaves only the model on the canvas; the drawing stays in the file, and #ui[Show the drawing] brings it back (the model takes its colours and highlights from it).
+- #ui[Depth cue] #ui[on] or #ui[off]: its back paler, as much as #ui[Settings] → #ui[Depth cue] says, or every atom in its full colour;
+- three sliders turn it, #ui[Left–right], #ui[Tilt] and #ui[In the page], each from −180° to 180° from where it is;
+- the tiles #ui[Hide the drawing] #ik("eyeOff"), which leaves only the model on the canvas (the drawing stays in the file, and #ui[Show the drawing] brings it back; the model takes its colours and highlights from it), and #ui[Turn in 3D…], which opens the window on the model, where #ui[Apply] keeps the turn and the look.
 
-With a molecule drawn from #ui[Turn in 3D], or one with a 3D model, selected, #ui[Depth cue] #ui[on] or #ui[off] in its panel sets whether its back is paler, and its model's with it. A molecule drawn from #ui[Turn in 3D] keeps its shape: #ui[Turn in 3D…] in its panel (or the top bar's) opens on it again as drawn, a metal complex or a transition state too.
+The model shows what the drawing says about its bonds. An aromatic ring drawn so (#ui[Rings] → #ui[aromatic]) has single sticks and a circle inside, in the ring's plane, tilting with it; dashed if #ui[Settings] → #ui[Aromatic] is #ui[Dashed]. Other delocalized groups drawn so, COO#super[−] or NO#sub[2], have bonds of one and a half: a stick and a dashed one beside it, on the group's inner side. A ring filled in the drawing is filled in the model too, see-through as a highlight is, so that what lies behind it shows, tinted. #ui[Kekulé] or a fill taken away changes the model at once.
+
+With a molecule drawn from #ui[Turn in 3D] selected, #ui[Depth cue] #ui[on] or #ui[off] in its panel sets whether its back is paler. A molecule drawn from #ui[Turn in 3D] keeps its shape: the top bar's #ui[Turn in 3D] opens on it again as drawn, a metal complex or a transition state too.
 
 *When its molecule changes* (an atom, a charge, a bond, a wedge, or the conformation drawn, such as a chair flipped), the model stays as it was built, with a dashed frame round it, and the panel says #ui[Its molecule has changed since: the model is as it was.] #ui[Update] builds it again from the molecule as it is now, seen from the same side as before. Moving the molecule or colouring it doesn't make the model out of date.
 
@@ -666,13 +729,15 @@ A model is part of the drawing like anything else: it is selected, moved, copied
 
 == Reaction arrows
 
-Choose the reaction arrow #ik("rxn") (#kl[X]; again for the next kind of arrow, then the plus sign, and #kl[Shift+X] back). A click puts down an arrow of standard length (#kl[Shift]+click: pointing left), and dragging draws your own (#kl[Shift]: at any angle). Its variants are equilibrium #ik("equilibrium"), resonance #ik("resonance"), retrosynthetic #ik("retro"), multi-step #ik("multistep"), crossed #ik("failed") (a reaction that does not go), the equals sign #ik("same") (the same thing drawn another way, a chair = its Haworth projection; #ui[Align] → #ui[One row] spaces it like an arrow) and the dipole arrow #ik("dipole"), which moves with its molecule. To change a selected arrow's length, use #ui[Length] in the panel (in bond lengths) or drag its end. A selected arrow can be *bent* along an arc: drag its middle across it, and back onto the straight line to straighten it. Dragged along it, or with more than the arrow selected, the middle moves everything selected, as a drag on an arrow always does. A forked arrow and a dipole arrow aren't bent.
+Choose the reaction arrow #ik("rxn") (#kl[X]\; again for the next kind of arrow, then the plus sign, and #kl[Shift+X] back). A click puts down an arrow of standard length (#kl[Shift]+click: pointing left), and dragging draws your own (#kl[Shift]: at any angle). Its variants are equilibrium #ik("equilibrium"), resonance #ik("resonance"), retrosynthetic #ik("retro"), multi-step #ik("multistep"), crossed #ik("failed") (a reaction that does not go), the equals sign #ik("same") (the same thing drawn another way, a chair = its Haworth projection; #ui[Align] → #ui[One row] spaces it like an arrow) and the dipole arrow #ik("dipole"), which moves with its molecule. To change a selected arrow's length, use #ui[Length] in the panel (in bond lengths) or drag its end. Near the pointer, dashed marks show where a drag can start or end on an arrow: a ring at its tail (another product) and at its head (another reactant), a diamond at its middle (a side arc); while you draw, the one the new arrow will end at lights up. A selected arrow can be *bent* along an arc: drag its middle (the diamond) across it, and back onto the straight line to straighten it. Dragged along it, or with more than the arrow selected, the middle moves everything selected, as a drag on an arrow always does. A forked or merging arrow and a dipole arrow aren't bent by hand (in a cycle laid out by #ui[Network], a forked or merging arrow runs along the circle).
 
 For an equilibrium that lies to one side, select the equilibrium arrow and click the button in the panel's #ui[Favours] row: each click moves it on, from even to the products' side (the lower harpoon shorter) and to the reactants' side (the upper one shorter).
 
 #obr("img/sipky.svg", sirka: 70%, ramecek: false, popis: [Top, an equilibrium that favours the products, the crossed arrow and the equals sign. Below, thioredoxin reduced: 2 e#super[−] and 2 H#super[+] come in on the upper harpoon's arc and leave on the lower one's on the way back])
 
 *One reaction, several products.* With the arrow tool, drag from the start of a reaction or equilibrium arrow to another product: the arrow forks into a Y, its stem from the reactant and a branch to each product (fructose 1,6-bisphosphate to DHAP and G3P). A selected forked arrow has a handle where it forks, to move the fork by hand.
+
+*Several reactants, one reaction.* Draw a second reaction or equilibrium arrow from the other reactant into the head of the first (any of its heads): the two merge, their tails curving in to where they join and the stem going on to the product (A + B → C). Drawn into a forked arrow's head, or forked again from a merged one's tail, it becomes an X: the tails join, the stem runs on, and the branches leave (A + B → C + D). A selected merging arrow has a handle for each tail and one where they join; a tail dragged near the other's mirror image snaps there (#kl[Shift]: freely). To make separate arrows again, one from each reactant to each product, right-click it and choose #ui[Split into separate arrows]. Use a side arc instead when the other reactant is a reagent rather than a molecule you draw (NAD#super[+] → NADH).
 
 The #ik("plus") tool puts a plus sign between reactants; put between two molecules, it lines the three up. Molecules a plus joins on its line are one side of the reaction: #ui[Align] moves them as one. Delete the plus or move a molecule away, and they are two again.
 
@@ -712,10 +777,10 @@ On an *equilibrium arrow* each of its two harpoons has its own arcs: an arc abov
   [
     Select several molecules, and arrows and texts too if you like, and open #ui[Align]. Its upper part is for a *reaction scheme*, molecules with reaction arrows between them:
 
-    - #ui[Arrange by hand] leaves the scheme as drawn: drag its molecules, and the arrows between them follow; each snaps level with another or under one (#kl[Shift]: freely). #kl[Esc] ends.
+    - #ui[Arrange by hand] leaves the scheme as drawn: drag its molecules, and the arrows between them follow; each snaps level with another or under one (#kl[Shift]: freely). A forked or merging arrow is aimed again from the middles of its molecules. #kl[Esc] ends.
     - #ui[One row] makes one row of the selected reaction: equal gaps, horizontal arrows, reagents going with their arrow, and texts under molecules on one line.
     - #ui[In rows] breaks a long scheme into rows, as many as the field beside it says (#ui[auto]: as many as the window needs), where they come out most evenly wide; what branches off stands beside its step. #ui[Rows run] #ui[Snake ⤸]: the next row back the other way, the arrow between them turned down; #ui[Z, left to right]: every row from the left, as text is read.
-    - #ui[Network] lays a network out from its arrows: each cycle round a circle of its own, its arrows bent along it, a shortcut as a lane inside, what goes in or out outside; a network without a cycle as a tree. Molecules are only moved, never turned. With a cycle selected, the menu turns it round its middle like a ferris wheel (#ui[Turn], or #ui[One step] for each molecule one place round) and sets which way it #ui[Runs].
+    - #ui[Network] lays a network out from its arrows: each cycle round a circle of its own, its arrows bent along it, a shortcut as a lane inside, what goes in or out outside; a network without a cycle as a tree. Molecules are only moved, never turned. With a cycle selected, the #ui[Cycle] section at the top of the panel turns it round its middle like a ferris wheel (#ui[Turn], or #ui[One step] for each molecule one place round) and sets which way it #ui[Runs]. The molecules stand evenly round the circle, and #ui[Size] makes it larger, from 100 %, as small as the molecules and arrows allow, the arrows round it and the lanes inside following as you drag; turned or stepped round, it keeps its size; laid out again by #ui[Network], it is back to the size Network gives it. A forked or merging arrow in a cycle runs along the circle with one of its branches (or tails), and the side product or the extra reactant stands outside, by where it forks or joins. The layouts measure each molecule by its outline (its convex hull), not the box round it, so an arrow stops just short of a large, uneven molecule.
 
     After #ui[One row], #ui[In rows] and #ui[Network] the molecules can be dragged on by hand, as with #ui[Arrange by hand]. The lower part is for any selection:
 
@@ -729,12 +794,21 @@ On an *equilibrium arrow* each of its two harpoons has its own arcs: an arc abov
 )
 
 #figure(
-  grid(columns: (1.5fr, 1fr), column-gutter: 16pt, row-gutter: 5pt, align: center + horizon,
-    image("img/schema-radky.svg", width: 100%),
-    image("img/schema-cyklus.svg", width: 78%),
-    text(8pt, fill: seda)[#ui[In rows], #ui[Snake ⤸]], text(8pt, fill: seda)[#ui[Network]],
+  image("img/schema-radky.svg", width: 62%),
+  caption: [#ui[In rows] with #ui[Snake ⤸]: a synthesis from benzene in two rows, the second running back],
+  supplement: [Fig.],
+  kind: image,
+)
+
+#figure(
+  grid(columns: 1, row-gutter: 6pt, align: center,
+    image("img/sit-pred.svg", width: 14.5cm), // (both at one scale: 1376 and 1062 px)
+    text(8pt, fill: seda)[what you draw: the molecules roughly round, straight arrows between them],
+    text(16pt, fill: akcent)[↓],
+    image("img/sit-po.svg", width: 11.19cm),
+    text(8pt, fill: seda)[after #ui[Align] → #ui[Network]],
   ),
-  caption: [A synthesis from benzene in two rows, the second running back; ammonium, nitrite and nitrate as a cycle],
+  caption: [A Suzuki coupling (4-bromoanisole and phenylboronic acid) as a catalytic cycle: drawn with straight arrows, laid out by #ui[Network] round a circle, the arrows bent along it, what goes in and out outside],
   supplement: [Fig.],
   kind: image,
 )
@@ -754,11 +828,13 @@ Choose the curved arrow #ik("curve") (#kl[A]) for an electron pair, or the fishh
 
 Instead of dragging, you can click the start and then the end. The tool stays on, so you can draw arrow after arrow. The program works out the path itself: it avoids labels, bonds, lone pairs and other arrows, and starts on the right side.
 
+#tip(nadpis: "By touch")[Tap the electrons, then where they go. While the tool is on, faint marks show where an arrow can start; once you tap a start, they show where it can end, the dots of new bonds included, without #kl[Shift]. #ui[Cancel] in the message drops a start tapped by mistake.]
+
 *Arrows to a new bond.* When the electrons make a new bond, the arrow can end between the two atoms, where the bond forms. While you drag a fishhook, or a curved arrow with #kl[Shift] held (it can also be pressed in the middle of the drag), faint dashed lines lead from the electrons to every atom within five bond lengths that a new bond could go to, each with a dot in its middle. The lines in the pointer's direction are stronger. Drop the arrow on a dot and it ends at the new bond; drop it on an atom and it ends on the atom. This is how you draw hydrogen abstraction by a chlorine radical: a fishhook from Cl• and one from the H–C bond meet at the new Cl–H bond, and the other fishhook from the H–C bond goes to the carbon. Two radicals combining, or a nucleophile making a new bond, are drawn the same way.
 
 #obr("img/nova-vazba.png", sirka: 55%, popis: [A fishhook from the H–C bond dragged onto the dot of the new Cl–H bond, where the fishhook from Cl• already ends])
 
-It also checks the chemistry. It refuses an arrow from an atom that has no electrons to give and tells you why, for example #ui[This C has no lone pair or unpaired electron, so the electrons can't come from it. Start on a bond or another atom.]
+It also checks the chemistry. It refuses an arrow from an atom that has no electrons to give and tells you why, for example #ui[This C has no lone pair or unpaired electron, so the electrons can't come from it. Start on a bond or another atom.] An arrow already drawn stays when a later change takes its electrons away (a charge set on its atom, say): it is drawn dashed, with a red ring at its start, and the panel says what is wrong. Like the red ring for too many bonds, this shows only on screen.
 
 The colour of new arrows (red, say) is set in #ui[Settings] → #ui[New arrows].
 
@@ -772,7 +848,7 @@ The colour of new arrows (red, say) is set in #ui[Settings] → #ui[New arrows].
 
 == Orbitals <orbitaly>
 
-Orbitals are among the variants of the tool #ik("orbitalP") below the lone pairs: a p orbital #ik("orbitalP"), a hybrid orbital #ik("orbitalHybrid") (a lone pair, σ\*) and an s orbital #ik("orbitalS"); the fourth variant, the overlap line #ik("orbitalOverlap"), only draws dashed lines, dragged from one orbital to an orbital of another molecule. Click an atom to put one on it. A p orbital stands upright, a hybrid points away from the bonds, and dragging from the atom points it that way at once. Orbitals lie behind the bonds and labels, so the drawing stays readable.
+Orbitals are among the variants of the tool #ik("orbitalP") below the lone pairs: a p orbital #ik("orbitalP"), a hybrid orbital #ik("orbitalHybrid") (a lone pair, σ\*) and an s orbital #ik("orbitalS")\; the fourth variant, the overlap line #ik("orbitalOverlap"), only draws dashed lines, dragged from one orbital to an orbital of another molecule. Click an atom to put one on it. A p orbital stands upright, a hybrid points away from the bonds, and dragging from the atom points it that way at once. Orbitals lie behind the bonds and labels, so the drawing stays readable.
 
 - *Turning:* drag a lobe, with the orbital tool or the select tool. It turns in 15° steps and snaps to the bonds' directions, the perpendiculars to them and the lines between them; with Shift it turns freely. It turns, flips and is redrawn with its molecule.
 - *Phase:* a click on a lobe with the orbital tool swaps the shaded and the white lobe; in the panel it is #ui[Other phase]. The shaded lobe is grey and the other white. The paint tool colours the lobe you click; in the panel, the toggle above the colours, #ui[shaded] or #ui[other phase], chooses which lobe they paint.
@@ -798,7 +874,7 @@ On an atom with a label (O, N, Br) the lobes start outside the letters, and writ
 
 *Resonance structures* are separated by the resonance arrow #ik("resonance"), a variant of the reaction arrow.
 
-*Brackets* #ik("bracket") (#kl[K]): drag a box, or click a molecule. The #ui[Brackets] button in the panel puts them round the selected atoms. Brackets round a whole molecule suit a *transition state* or a *complex ion*, and the panel adds ‡, a charge or anything you type at the top right. Brackets round part of a chain mark a polymer's *repeating unit*: they cross the bonds leaving it and get n. #ui[Shape] switches between square and round.
+*Brackets* #ik("bracket") (#kl[K]): drag a box, or click a molecule. With atoms selected, the #ui[Brackets] button (or #kl[K]) puts them round those atoms at once. Brackets round a whole molecule suit a *transition state* or a *complex ion*, and the panel adds ‡, a charge or anything you type at the top right. Brackets round part of a chain mark a polymer's *repeating unit*: they cross the bonds leaving it and get n. #ui[Shape] switches between square and round.
 
 *Transition states* use the partial bonds and δ charges among the variants of the bond and charge tools. A δ+ or δ− that a curved arrow would cross moves to another side of its atom by itself. #ui[Redraw] turns an S#sub[N]2 transition state sketched by hand into the textbook picture: both partial bonds in a line, and the other three bonds with wedges as you sketched them.
 
@@ -822,16 +898,18 @@ On an atom with a label (O, N, Br) the lobes start outside the letters, and writ
       - #ui[Lone pairs]: #ui[Dots ··], or #ui[Bars (Lewis)].
       - #ui[Use for new drawings] (shown when this drawing's look differs): new drawings, and files that say no style, start in it, with its atom colours, carbons, aromatic rings, coordination bonds and depth cue.
     - #ui[Atom colours]: #ui[By element], or #ui[Black] (your own colours stay).
-    - #ui[Carbons]: CH#sub[3], #ui[Plain line], or #ui[All C] (a molecule's own choice in the panel wins).
+    - #ui[Carbons]: CH#sub[3], #ui[line], or #ui[All C] (a molecule's own choice in the panel wins).
     - #ui[Aromatic]: #ui[Circle], or #ui[Dashed] (the circle dashed).
     - #ui[Coordination]: #ui[→] (an arrow from the donor), or #ui[Line] (plain lines, as complexes are often drawn); with depth they are wedges either way.
-    - #ui[Depth cue]: how much paler the back of a molecule drawn from 3D, and of a 3D model, is; at the left end, even.
+    - #ui[Depth cue]: how much paler the back of a molecule drawn from 3D, and of a 3D model, is; at the left end, #ui[off].
     - #ui[Links]: #ui[hidden], or #ui[shown] (the invisible links of #ui[One compound], on screen only).
     - #ui[New arrows]: the colour of new curved arrows.
 
     *Window*
     - #ui[Language]: flag buttons EN, CS, DE. Without a choice the browser's language is used, or English if the program does not have it. The page reloads, and the drawing with its zoom and position stays. Templates can be searched in English or Czech; IUPAC names are read and made in English only. The end of the address, `?lang=en`, `?lang=cs` or `?lang=de`, chooses the language too.
-    - #ui[Theme]: #ui[Auto] (as the system), #ui[Light], or #ui[Dark].
+    - #ui[Theme]: #ik("themeAuto") as the system, #ik("sun") light, or #ik("moon") dark.
+    - #ui[Icons]: #ik("styleSimple") #ui[Simple], in lines, or with their shapes tinted as well, #ik("styleGrey") #ui[Duotone, grey] or #ik("styleBlue") #ui[Duotone, blue]. Kept in this browser.
+    - #ui[Touch layout]: #ui[Auto] (when the screen says a finger is its main pointer), #ui[On] or #ui[Off] (@dotyk).
     - #ui[Animations]: #ui[On] or #ui[Off], short animations such as the ring flip. Until you choose, they follow the system: off when it asks for less motion.
     - #ui[Debug]: debug mode shows how the program decided (layout methods, label boxes, arrow candidates). It is meant for developers, but when you report a drawing problem, a screenshot with it on can help.
   ],
@@ -887,7 +965,7 @@ The #kl[?] key or #ui[Keyboard shortcuts] in Help (@pomoc) shows them too. Lette
       (kl[D], [in the stick model: ball and stick, sticks, space-filling]),
       (kl[G], [in the stick model: labels drawn out or as balls]),
       (kl[H], [in the stick model: hydrogens all, small, none in turn]),
-      ([#kl[Space] #kl[Enter]], [#ui[Use this view]; in the stick model #ui[Put on canvas]]),
+      ([#kl[Space] #kl[Enter]], [#ui[Use this view]\; in the stick model #ui[Put on canvas]]),
       (kl[Esc], [close the window]),
     ))
     #tabulka([Writing text], (
@@ -962,7 +1040,7 @@ The way out of olomol depends on what you want to do next:
   [keep working on a drawing later], [#ui[Save] (#kl[Ctrl+S]): an olomol drawing (.olom), with everything in it],
   [put it into Word, PowerPoint or Google Docs], [#ui[Copy as picture] (#kl[Ctrl+Shift+C]), then #kl[Ctrl+V] there],
   [print it, or make a PDF of it], [#ui[Export] → #ui[PDF / Print…]],
-  [go on editing it in Inkscape], [#ui[SVG]],
+  [go on editing it in Inkscape], [#ui[SVG] → #ui[Copy], then #kl[Ctrl+V] there, or #ui[SVG] → #ui[File]],
   [send it to a colleague or students], [#ui[Copy link], or the .olom file],
   [show it in a lecture], [#ui[Show] #ik("present") (@promitani)],
   [open it in Ketcher], [#ui[Structure file]: KET],
@@ -987,7 +1065,7 @@ A drawing (.olom, KET, a reaction, CDXML) opens in a tab of its own (@karty). A 
 
 Each drawing opens in a tab of its own, with its own undo, file and view, so an exercise and its solution, or a scheme and the molecules for it, sit side by side. The tabs show under the top bar once there are two drawings; the drawing's name is then on its tab.
 
-- A click on a tab shows that drawing, a double click on the tab in front renames it, and a tab dragged along the others moves among them.
+- A click on a tab shows that drawing, a double click on the tab in front renames it, and a tab dragged along the others moves among them. By touch, hold a tab a moment before you drag it (a quick swipe scrolls the tabs), and hold it and let go for its menu.
 - The #ik("close") on a tab, or a middle click, closes the drawing; if it has changes that are not in a file, olomol asks first. + at the end of the tabs (or #ik("newDoc")) starts a new drawing.
 - A right click on a tab offers #ui[Duplicate drawing] (a copy in a new tab, say of an exercise for its solution), #ui[Rename] and #ui[Close].
 - In the installed app, #kl[Ctrl+Tab] and #kl[Ctrl+Shift+Tab] go to the next and the previous drawing (a browser keeps these keys for its own tabs).
@@ -996,7 +1074,7 @@ All open drawings are autosaved and come back the next time you open olomol (@ul
 
 == Show: drawings full screen <promitani>
 
-#ui[Show] #ik("present"), the last button of the top bar, puts the open drawings on the whole screen, without bars and panels, each fitted to the screen: the thing for a lecture or a seminar. #kl[→], #kl[↓], #kl[Space] or #kl[Page Down] (what a presentation clicker sends) shows the next drawing, #kl[←], #kl[↑] or #kl[Page Up] the one before, #kl[Home] and #kl[End] the first and the last. While the mouse moves, a small bar at the bottom shows the drawing's number and name with back and next. #kl[Esc] returns to drawing, every drawing as it was. Nothing can be changed meanwhile; the wheel still zooms.
+#ui[Show] #ik("present"), the last button of the top bar, puts the open drawings on the whole screen, without bars and panels, each fitted to the screen: the thing for a lecture or a seminar. #kl[→], #kl[↓], #kl[Space] or #kl[Page Down] (what a presentation clicker sends) shows the next drawing, #kl[←], #kl[↑] or #kl[Page Up] the one before, #kl[Home] and #kl[End] the first and the last. While the mouse moves, a small bar at the bottom shows the drawing's number and name with back and next. #kl[Esc] returns to drawing, every drawing as it was. Nothing can be changed meanwhile; the wheel still zooms. By touch, swipe left for the next drawing and right for the one before; a tap brings up the bar.
 
 Put each step in a tab of its own, an exercise first and its solution after it, and Show goes through them in order.
 
@@ -1006,16 +1084,15 @@ Put each step in a tab of its own, an exercise first and its solution after it, 
   [
     The #ui[Export] menu in the top bar offers:
 
-    - #ui[SVG] (#ui[vector, for Inkscape]): a clean vector picture in which text stays text. It is the best choice for print, posters and further editing.
-    - #ui[PNG] (#ui[4× resolution]): a raster picture with a transparent background, or a white one if you tick #ui[White background]. It says its own size, so Word and PowerPoint place it as large as the drawing's style gives.
-    - #ui[Copy as picture] (#kl[Ctrl+Shift+C]): a PNG on the clipboard, and an SVG beside it for programs that take one; transparent or with #ui[White background].
+    - #ui[SVG] (#ui[vector, for Inkscape]): a clean vector picture in which text stays text, the best choice for print, posters and further editing. #ui[File] saves it; #ui[Copy] puts its code on the clipboard, and #kl[Ctrl+V] in Inkscape pastes the drawing itself, its lines and letters ready to edit, with no file in between.
+    - #ui[PNG] (#ui[4× resolution]): a raster picture with a transparent background, or a white one if you tick #ui[White background]. It says its own size, so Word and PowerPoint place it as large as the drawing's style gives. #ui[File] saves it; #ui[Copy] (#kl[Ctrl+Shift+C], or #ui[Copy as picture] in the right-click menu) puts it on the clipboard for Word, PowerPoint or Google Docs, with an SVG picture beside it where the browser can (Chrome, Edge). On a tablet or a phone, #ui[Share] sends it to another app.
     - #ui[PDF / Print…]: the drawing alone on a page, at the size of its style and smaller only if it doesn't fit, landscape if it is wide. In the browser's print window choose #ui[Save as PDF] for a vector PDF, or a printer.
     - #ui[Copy link]: see @odkazy.
     - #ui[Structure file]: KET (for Ketcher), Molfile, SDF, SMILES, InChI and XYZ (3D coordinates). Beside a format, the menu says what of the drawing it can't hold (#ui[without curved arrows, colours…]).
 
     With something selected, #ui[Only the selection] is ticked and only the selection is exported. Untick it to export the whole drawing.
 
-    SVG and PNG pictures from olomol carry the drawing inside them, unseen, so #ui[Open] or dropping the picture on the window brings back the drawing itself. A program that edits the picture may drop it, and a picture copied to the clipboard has none.
+    SVG and PNG pictures from olomol carry the drawing inside them, unseen, so #ui[Open] or dropping the picture on the window brings back the drawing itself. A program that edits the picture may drop it, and a picture copied with #ui[PNG] → #ui[Copy] has none.
 
     Structure files carry atoms, positions, charges, isotopes, radicals and wedges in standard formats. Reading them back has been tested in olomol, RDKit and Indigo, not in other programs. *Lone pairs, curved arrows, brackets, partial bonds and colours are kept only in olomol's own files, links and pictures.* KET keeps the most of them for Ketcher: abbreviations as its groups, and Haworth and Fischer projections with their stereochemistry as wedges.
 
@@ -1024,9 +1101,11 @@ Put each step in a tab of its own, an exercise first and its solution after it, 
   obr("img/export.png"),
 )
 
-== Into Word, PowerPoint and Google Docs
+== Into Word, PowerPoint, Google Docs and Inkscape
 
-Select what you want to take over, or nothing for the whole drawing. Press #kl[Ctrl+Shift+C], or choose #ui[Export] → #ui[Copy as picture], and then #kl[Ctrl+V] in Word, PowerPoint or Google Docs.
+Select what you want to take over, or nothing for the whole drawing. Press #kl[Ctrl+Shift+C], or choose #ui[Export] → #ui[PNG] → #ui[Copy], and then #kl[Ctrl+V] in Word, PowerPoint or Google Docs.
+
+For Inkscape, choose #ui[Export] → #ui[SVG] → #ui[Copy] and press #kl[Ctrl+V] there: the drawing comes in as Inkscape's own objects, each line and letter editable.
 
 SVG is the sharpest in print: Word and PowerPoint insert it (Insert → Pictures) and it does not blur when enlarged. For a journal, choose its style first (#ui[Settings] → #ui[Style]: #ui[ACS], #ui[RSC] or your own, @nastaveni), and pictures come out at the size it asks for.
 

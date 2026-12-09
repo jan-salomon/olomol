@@ -40,6 +40,8 @@ Kresby se průběžně uchovávají v prohlížeči, každá ve své kartě, tak
 
 Klávesy nad atomem mění prvek (#kl[N], #kl[O], #kl[S], #kl[L] je Cl…), nad vazbou #kl[1] #kl[2] #kl[3] mění její řád. Stejné písmeno nad prázdným místem zvolí *kreslení tím prvkem*: kliknutí na atom ho změní, #kl[Shift]+kliknutí připojí nový, #kl[C] vrátí uhlík. Náboj přidáte nástrojem náboje #ik("plusCharge") vlevo (ve variantách je i záporný, δ+ a δ−), nebo klávesou #kl[+] či #kl[−] nad atomem. #kl[Ctrl+Z] vrací zpět.
 
+#tip(nadpis: "Na tabletu nebo telefonu")[Kde se tu píše kliknout, klepněte. Pro fenol klepněte na O v dolní liště a pak na volný konec vazby. Podržený prst otevře nabídku pravého tlačítka, dva prsty posouvají a zvětšují a dvojí klepnutí dvěma prsty vrátí krok zpět. Klávesy nejsou potřeba: řádek nápovědy mluví v klepnutích, lišta nad výběrem má #ui[Vybrat další] (místo #kl[Shift]+kliknutí), #ui[Duplikovat], #ui[Kopírovat], #ui[Smazat], #ui[Převrátit zleva doprava] a #ui[Překreslit] a zahnutá šipka ukáže, kde šipky mohou začít a skončit, takže klepnete na elektrony a pak tam, kam jdou. Na dotykovém notebooku nebo interaktivní tabuli zapněte #ui[Nastavení] → #ui[Dotykové ovládání]. Víc v _Příručce_, kapitola 2.]
+
 == 4. Vyhledávací řádek: struktura podle názvu nebo SMILES
 
 #grid(columns: (1fr, 5.6cm), gutter: 12pt,
@@ -62,9 +64,8 @@ Klávesy nad atomem mění prvek (#kl[N], #kl[O], #kl[S], #kl[L] je Cl…), nad 
     - *vzorec* a vedle něj #ui[Info]: hmotnosti, HRMS, elementární analýza, InChI ke zkopírování,
     - #ui[Název]: název podle IUPAC ke zkopírování nebo pod molekulu, a SMILES,
     - #ui[Uhlíky]: CH#sub[3] napsané, jen #ui[čára], nebo #ui[Všechny C],
-    - #ui[Číslování IUPAC] očísluje hlavní řetězec a napíše proč,
-    - #ui[Aromatizovat] nakreslí v aromatických kruzích kroužek, #ui[Kekulé] ho vrátí,
-    - #ui[Závorky] kolem molekuly (tranzitní stav, ion),
+    - zaškrtnuté #ui[Číslování IUPAC] očísluje hlavní řetězec a napíše proč, zaškrtnuté #ui[R/S, E/Z, Λ/Δ] označí stereocentra,
+    - #ui[Kruhy]: #ui[aromatické] nakreslí v aromatických kruzích kroužek, #ui[Kekulé] ho vrátí,
     - #ui[Volné páry] #ui[skryté] / #ui[zobrazené] a #ui[Nakreslit H] (vodíky jako atomy, pro šipky),
     - #ui[Barva] čar a písma, #ui[Zvýraznění] (barevný podklad) a #ui[Smazat].
 
@@ -125,7 +126,7 @@ Zahnuté šipky jsou součástí kresby: drží u svých atomů a vazeb, a když
 == 10. Uložit, exportovat, vložit do Wordu
 
 - Uložit #ik("save") (#kl[Ctrl+S]) uloží kresbu jako soubor .olom, který se tu zase otevře se vším, i se šipkami a barvami.
-- #ui[Kopírovat jako obrázek] (#kl[Ctrl+Shift+C]) dá kresbu (nebo výběr) do schránky. Ve Wordu nebo PowerPointu ji vložte přes #kl[Ctrl+V].
+- #ui[Kopírovat jako obrázek] (#kl[Ctrl+Shift+C]) dá kresbu (nebo výběr) do schránky. Ve Wordu nebo PowerPointu ji vložte přes #kl[Ctrl+V]. Do Inkscapu #ui[Export] → #ui[SVG] → #ui[Kopírovat], pak tam #kl[Ctrl+V].
 - #ui[Export] nabízí SVG (vektorový obrázek pro Inkscape a tisk), PNG, #ui[PDF / Tisk…] a soubory molfile, SDF, SMILES a další. #ui[Kopírovat odkaz] tamtéž udělá odkaz, ve kterém je kresba přímo uložená.
 - Kresby se otevírají vedle sebe v *kartách*; #ui[Promítat] #ik("present") je ukáže přes celou obrazovku na přednášku.
 

@@ -38,9 +38,9 @@ that show how each part was made.
 - **Works offline.** Once opened, it works without internet, and Chrome or
   Edge can install it as an app.
 - **Plays well with others.** Drawings are saved as `.olom` files, an open
-  JSON format ([docs/olom.md](docs/olom.md)); pictures as SVG (for
-  Inkscape), PNG and PDF, or straight into Word and PowerPoint with
-  Ctrl+Shift+C; structures as molfile, SDF, SMILES, InChI, XYZ and KET
+  JSON format ([docs/olom.md](docs/olom.md)); pictures as SVG, PNG and PDF,
+  or straight into Word and PowerPoint with Ctrl+Shift+C and into Inkscape
+  (Export → SVG → Copy); structures as molfile, SDF, SMILES, InChI, XYZ and KET
   (Ketcher).
 - **Your own copy.** Each version is archived on
   [Zenodo](https://doi.org/10.5281/zenodo.24104909) as a zip of the whole
@@ -201,15 +201,16 @@ cite it with the version you used. olomol's About window gives the citation,
 to copy as text, BibTeX, RIS or CSL JSON or to save for a reference manager:
 olomol's DOI on Zenodo, of all its versions, and the version's number. On
 GitHub, *Cite this repository* in the sidebar gives it too, from
-[CITATION.cff](CITATION.cff). For version 0.7.0:
+[CITATION.cff](CITATION.cff). For version 0.8.0:
 
 > Salomon, J. (2026). *olomol: drawing chemical structures, reactions and mechanisms*
-> (Version 0.7.0) [Computer software]. Zenodo.
+> (Version 0.8.0) [Computer software]. Zenodo.
 > [https://doi.org/10.5281/zenodo.24104909](https://doi.org/10.5281/zenodo.24104909)
 
 The DOI leads to the newest version; the record lists every archived version,
 each with a DOI of its own (0.5.0: 10.5281/zenodo.24375817; 0.6.0:
-10.5281/zenodo.24432009; 0.7.0: 10.5281/zenodo.24714766).
+10.5281/zenodo.24432009; 0.7.0: 10.5281/zenodo.24714766; 0.8.0:
+10.5281/zenodo.25010195).
 
 ## Credits and licence
 

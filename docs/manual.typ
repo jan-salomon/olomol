@@ -23,7 +23,7 @@
 
 Tato příručka vám ukáže, jak v olomolu udělat to, co při kreslení chemie potřebujete: nakreslit molekulu nebo mechanismus se zahnutými šipkami, hezky je uspořádat a dostat do Wordu, PowerPointu nebo Inkscapu. Kapitoly jsou seřazené podle úkolů, ne podle tlačítek, takže můžete rovnou nalistovat to, co právě řešíte. Pokud program vidíte poprvé, začněte krátkým _Rychlým startem_. Kdo chce vědět, jak je program postavený uvnitř, najde to v příloze (@stavba).
 
-Názvy tlačítek a nabídek jsou napsané #ui[takhle] a odpovídají přesně tomu, co uvidíte na obrazovce, když je program v češtině. Klávesy vypadají takhle: #kl[Ctrl+Z]. Na Macu místo #kl[Ctrl] použijte #kl[Cmd].
+Názvy tlačítek a nabídek jsou napsané #ui[takhle] a odpovídají přesně tomu, co uvidíte na obrazovce, když je program v češtině. Klávesy vypadají takhle: #kl[Ctrl+Z]. Na Macu místo #kl[Ctrl] použijte #kl[Cmd]. Na dotykové obrazovce je kliknutí klepnutím; co odpovídá zbytku, říká @dotyk.
 
 == Co je olomol
 
@@ -63,7 +63,7 @@ Poprvé se stránka načítá o něco déle a pruh ukazuje, kolik zbývá. Chemi
   [
     Panel ukazuje vlastnosti toho, co je vybrané, a umí je měnit.
 
-    Pro *celou molekulu* ukáže vzorec (s tlačítkem #ui[Info], @info), #ui[Název] (@nazvy) a SMILES (kliknutím se zkopíruje), #ui[Uhlíky], #ui[Číslování IUPAC], #ui[R/S, E/Z, Λ/Δ], #ui[Aromatizovat] a #ui[Kekulé], #ui[Závorky], volné páry, #ui[Nakreslit H], #ui[Barva] a #ui[Zvýraznění]. U více molekul přibudou #ui[Názvy] a #ui[Jedna sloučenina].
+    Pro *celou molekulu* ukáže vzorec (s tlačítkem #ui[Info], @info), #ui[Název] (@nazvy) a SMILES (kliknutím se zkopíruje), #ui[Uhlíky], #ui[Kruhy] (#ui[Kekulé] nebo #ui[aromatické], rozsvícené je to, jak jsou nakreslené), zaškrtávací #ui[Číslování IUPAC] a #ui[R/S, E/Z, Λ/Δ], volné páry, #ui[Nakreslit H], #ui[Barva] a #ui[Zvýraznění] (barvy ve dvou úzkých pruzích, zvýraznění pod nimi). U více molekul přibudou #ui[Názvy] a dlaždice #ui[Jedna sloučenina] a #ui[Oddělit]. Jednorázové akce jsou dlaždice, ikona nad názvem, tři v řadě.
 
     Pro *jeden atom nebo část molekuly* se objeví část #ui[Atom]: #ui[Prvek], #ui[Číslo], #ui[Náboj] (− a + o jeden; i δ− a δ+), #ui[Nepárové] elektrony, #ui[Volné páry], #ui[Popisek] (normální nebo tučný) a #ui[Vodíky]. Pod volnými páry je napsané, kolik jich atom má.
 
@@ -121,6 +121,64 @@ Vlevo nahoře vedle loga je *název kresby*. Nová kresba ho ještě nemá (šed
 
 Většina věcí má svou klávesu; ukazuje ji popisek jejího tlačítka. Klávesa působí na to, co je pod ukazatelem: nad atomem z něj #kl[N] udělá dusík a #kl[Q] mu dá náboj, nad vazbou z ní #kl[2] udělá dvojnou a nad prázdným místem tytéž klávesy vybírají nástroj. Stisknutá znovu pokračuje dál: #kl[W] dá plný klín, pak šrafovaný; #kl[Q] náboj +1, pak +2; #kl[X] reakční šipku, pak další druh šipky. #kl[?] ukáže všechny (@klavesy).
 
+= Dotykové obrazovky <dotyk>
+
+olomol funguje na tabletu, telefonu, dotykovém notebooku i interaktivní tabuli, prstem i perem. Zbytek příručky mluví o kliknutích a klávesách; tahle kapitola říká, co jim odpovídá dotykem. Kde nějaká část programu funguje dotykem jinak, má i její oddíl krátkou poznámku.
+
+== Dotykové ovládání
+
+Na dotykové obrazovce olomol přejde na *dotykové ovládání*: větší tlačítka, nápovědy v klepnutích místo kláves a lištu u výběru. Zapne se samo, když obrazovka hlásí, že jejím hlavním ukazatelem je prst. Dotykový notebook nebo interaktivní tabule to často nehlásí; tam nastavte #ui[Nastavení] → #ui[Dotykové ovládání] → #ui[Zap.] Volba zůstane v tomto prohlížeči. V olomolu vloženém do jiné stránky, který #ui[Nastavení] nemá, je stejná volba v jeho nápovědě, malém #ui[?] vedle značky olomolu.
+
+V obou podobách olomol při každém dotyku rozezná prst, pero a myš: prst se při klepnutí smí trochu pohnout a je to pořád klepnutí, a platí, co leží pod bříškem prstu, i tenké šipky a znaménka +.
+
+== Kliknutí a klávesy dotykem
+
+#[
+#set par(justify: false)
+#set text(9pt)
+#table(columns: (auto, 1fr), stroke: none, inset: (x: 5pt, y: 2.5pt),
+  fill: (_, y) => if calc.odd(y) { akcent-svetly } else { none },
+  table.header([*Myší a klávesami*], [*Dotykem*]),
+  [kliknutí], [klepnutí],
+  [dvojklik, trojklik], [dvojité klepnutí (celá molekula), trojité klepnutí (její řádek schématu)],
+  [pravé tlačítko], [podržet prst na místě: táž nabídka],
+  [#kl[Shift]+kliknutí], [#ui[Vybrat další] #ik("selectMore") v liště výběru],
+  [kolečko, #kl[Ctrl] + kolečko], [dva prsty: posunutím posunete kresbu, roztažením nebo stažením ji zvětšíte či zmenšíte],
+  [#kl[Ctrl+Z]], [dvakrát klepnout dvěma prsty; #ik("undo") #ik("redo") v horní liště],
+  [#kl[Esc]], [#ui[Hotovo] nebo #ui[Zrušit] ve zprávě dole],
+  [varianty nástroje], [klepnout na nástroj znovu],
+  [najetí ukazatelem], [nástroj sám ukáže, kde můžete začít a skončit (níže)],
+  [#kl[Shift] při tažení, pro libovolný úhel], [není potřeba: vazby, šipky a otáčení se k násobkům 15° přichytí jen blízko nich a mezi nimi jdou za prstem],
+)
+]
+
+== Lišta výběru
+
+Když je něco vybrané, nad výběrem je lišta s tím, co se dělá nejčastěji: #ui[Vybrat další] #ik("selectMore"), #ui[Duplikovat] #ik("duplicate"), #ui[Kopírovat] #ik("copy"), #ui[Smazat] #ik("trash"), #ui[Převrátit zleva doprava] #ik("flipH"), #ui[Překreslit] #ik("layout") a #ik("more") se zbytkem nabídky.
+
+#ui[Vybrat další] zůstane zapnuté, dokud na ně znovu neklepnete nebo dokud není nic vybrané: každé klepnutí zatím přidá do výběru, na co klepnete, nebo to z něj odebere. #ui[Duplikovat] dá kopii, kterou položíte tam, kam příště klepnete.
+
+== Co myš ukáže najetím
+
+Myš ukazuje kroužky a zvýraznění, když přejíždí po věcech; prst nemá co ukázat, dokud se nedotkne. Dotykem je proto nástroje ukazují samy. Zahnutá šipka slabě označí, kde může šipka začít, a po klepnutí na začátek, kde může skončit (@mechanismy). Reakční šipka označí u každé šipky konec a střed, odkud se táhne další produkt nebo boční oblouk. Dokud je prst na obrazovce, ukazuje se, co by ukázal ukazatel: vazba, která se nakreslí, šablona, která se položí.
+
+== Pero
+
+Pero kreslí stejně jako prst, jen přesněji. Dokud kreslí, ostatní dotyky se nepočítají, takže ruka může ležet na obrazovce.
+
+== Na telefonu
+
+Na telefonu a na tabletu drženém na výšku se panel složí do tlačítka: klepnutím ho otevřete a složí se zase, když nic vybrané není. Horní lišta si nechá #ui[Otevřít], #ui[Uložit], #ui[Export] a #ui[Zpět], zbytek je pod #ik("more"). #ui[Export] → #ui[Sdílet obrázek…] pošle PNG rovnou do jiné aplikace (pošta, chat, Disk). Tisk otevře stránku v samostatné kartě a tiskne se odtamtud.
+
+== Dotykem jinde v příručce
+
+- Výběr: dvojité a trojité klepnutí, #ui[Vybrat další] (@vyber).
+- Text a klávesnice na obrazovce (@text).
+- Zahnuté šipky klepnutím po klepnutí (@mechanismy).
+- #ui[Otočit ve 3D]: otáčení dvěma prsty (@otoceni).
+- Karty: podržet, pak táhnout (@karty).
+- #ui[Promítat]: přejetím z kresby na kresbu (@promitani).
+
 = Kreslení struktur <kresleni>
 
 == Vazby a atomy
@@ -177,11 +235,11 @@ Tak můžete kreslit rovnou s heteroatomy, místo abyste kreslili uhlíkovou kos
     *Obecné skupiny a zkratky* jsou v #ui[Šablony] → #ui[Zkratky] a připojují se jako funkční skupiny (@skupiny):
 
     - *Zástupné symboly* jako R, R′, X, Nu, E, LG nebo Ar nemají vodíky ani volné páry, a proto se hodí pro obecné mechanismy. (Ar je tu aryl, ne argon.)
-    - *Zkratky* jako Me, Et, Ph, Bn, Ac, Boc, Ts, OMe nebo CO2Et se počítají do vzorce a hmotnosti a do souborů se zapíše celá skupina. Vlevo od vazby se píšou obráceně (MeO–, EtO2C–).
+    - *Zkratky* jako Me, Et, Ph, Bn, Ac, Boc, Ts, OMe, CO2Et, CONH2, COCl, SO2NH2, N3 nebo OPO3H2 se počítají do vzorce a hmotnosti a do souborů se zapíše celá skupina. Vlevo od vazby se píšou obráceně (MeO–, EtO2C–, H2NO2S–).
 
-    Když je vybraný atom, můžete zkratku nebo symbol napsat také do pole #ui[Prvek] v panelu. Izotop se píše s nukleonovým číslem (13C, 18O), deuterium a tritium jako D a T, nebo 2H a 3H. Značku pište, jak se píše (Cl, Na), nebo celou malými písmeny (cl, na); CO nebo NI program odmítne, místo aby z nich udělal kobalt a nikl: dvě velká písmena jsou dva atomy.
+    Když je vybraný atom, můžete zkratku nebo symbol napsat také do pole #ui[Prvek] v panelu. Izotop se píše s nukleonovým číslem (13C, 18O), deuterium a tritium jako D a T, nebo 2H a 3H. Značku pište, jak se píše (Cl, Na), nebo celou malými písmeny (cl, na); CO nebo NI program odmítne, místo aby z nich udělal kobalt a nikl: dvě velká písmena jsou dva atomy. Popisek ze značek prvků, pro který zkratka není (SO2Cl, CH2CH3), sedí na vazbě svým prvním atomem a vlevo od vazby se píše obráceně (ClO2S–), jak se píše zkrácený vzorec.
 
-    Tlačítko #ui[Rozkreslit] v panelu nakreslí skupinu, za kterou zkratka stojí (Ph jako benzenový kruh), a #ui[Zkratkou] naopak zapíše vybranou skupinu zkratkou. Nemá-li výběr zkratku jako celek, zkrátí skupiny v něm, které ji mají (z CH#sub[2]N(CH#sub[3])#sub[2] je CH#sub[2]NMe#sub[2]), a samotná vybraná skupina CH#sub[3] se zapíše jako Me. Klín na vazbě ke skupině zůstane, takže se stereochemie nezmění. Zkratka stojí za skupinu na jedné vazbě, takže druhou vazbu nedostane: chcete-li se vázat na její atomy, nejdřív ji rozkreslete. Zkratky mají i nabité skupiny, s nábojem u zkratky: SO#sub[3]#super[−] (sulfonát), CO#sub[2]#super[−] nebo COO#super[−] (karboxylát), OPO#sub[3]#super[2−] a OPO#sub[3]H#super[−] (fosfáty) a PO#sub[3]#super[2−]; po rozkreslení je náboj na kyslíku, kam patří.
+    Tlačítko #ui[Rozkreslit] #ik("drawOut") v panelu nakreslí skupinu, za kterou zkratka stojí (Ph jako benzenový kruh), a #ui[Zkratkou] #ik("abbreviate") naopak zapíše vybranou skupinu zkratkou. Nemá-li výběr zkratku jako celek, zkrátí skupiny v něm, které ji mají (z CH#sub[2]N(CH#sub[3])#sub[2] je CH#sub[2]NMe#sub[2]), a samotná vybraná skupina CH#sub[3] se zapíše jako Me. Klín na vazbě ke skupině zůstane, takže se stereochemie nezmění. Zkratka stojí za skupinu na jedné vazbě, takže druhou vazbu nedostane: chcete-li se vázat na její atomy, nejdřív ji rozkreslete. Zkratky mají i nabité skupiny, s nábojem u zkratky: SO#sub[3]#super[−] (sulfonát), CO#sub[2]#super[−] nebo COO#super[−] (karboxylát), OPO#sub[3]#super[2−] a OPO#sub[3]H#super[−] (fosfáty) a PO#sub[3]#super[2−]\; po rozkreslení je náboj na kyslíku, kam patří.
   ],
   obr("img/periodicka.png"),
 )
@@ -192,7 +250,7 @@ Nástroj náboje vlevo má čtyři varianty: kladný #ik("plusCharge"), záporn�
 
 Nepárový elektron #ik("radical") je varianta nástroje volných párů #ik("pairs"). Kliknutím na atom ubude jeden vodík a elektron, který ho vázal, zůstane nepárový (z CH#sub[4] je ·CH#sub[3]); dalším kliknutím se vodík vrátí. Atom bez vodíku místo toho rozdělí jeden svůj volný pár na dva nepárové elektrony. Když je vybraná část molekuly, dostane nepárový elektron každý vybraný atom, který ho nemá; když ho mají všechny, všem ho vezme.
 
-Nepárové elektrony vyplývají i přímo z počtu elektronů. Snižte atomu v panelu hodnotu #ui[Vodíky] o jeden a lichý elektron, který zbude, je nepárový (·NH#sub[2], ·OH, ·Cl); o dva, a dva zbylé elektrony tvoří volný pár karbenu, nakreslený u sebe (:CH#sub[2], :CCl#sub[2]). Samotný atom s vodíky nastavenými na 0 se nakreslí jako Lewisův symbol i s volnými páry (Na·, ·Ċ̣·, ·Ṇ̈·, ·Ö̤·). Vazba nakreslená k radikálu jeho elektron spotřebuje: z ·CH#sub[3] je CH#sub[3]–. Řádek #ui[Nepárové] v panelu pro to ukazuje #ui[auto]; tam elektrony nastavíte i jinak: dva u sebe (singletový karben, ••), dva na různých stranách atomu (tripletový karben), tři nebo čtyři. Nastavení, které už neodpovídá počtu elektronů, třeba po přidání náboje, dostane červený čárkovaný kroužek popsaný níže.
+Nepárové elektrony vyplývají i přímo z počtu elektronů. Snižte atomu v panelu hodnotu #ui[Vodíky] o jeden a lichý elektron, který zbude, je nepárový (·NH#sub[2], ·OH, ·Cl); o dva, a dva zbylé elektrony tvoří volný pár karbenu, nakreslený u sebe (:CH#sub[2], :CCl#sub[2]). Samotný atom s vodíky nastavenými na 0 se nakreslí jako Lewisův symbol i s volnými páry (Na·, ·Ċ̣·, ·Ṇ̈·, ·Ö̤·). Vazba nakreslená k radikálu jeho elektron spotřebuje: z ·CH#sub[3] je CH#sub[3]–. Řádek #ui[Nepárové] v panelu pro to ukazuje #ui[auto]\; tam elektrony nastavíte i jinak: dva u sebe (singletový karben, ••), dva na různých stranách atomu (tripletový karben), tři nebo čtyři. Nastavení, které už neodpovídá počtu elektronů, třeba po přidání náboje, dostane červený čárkovaný kroužek popsaný níže.
 
 #figure(
   grid(columns: (1fr, 1fr), column-gutter: 16pt, row-gutter: 5pt, align: center + horizon,
@@ -211,7 +269,7 @@ Nad atomem můžete stisknout také #kl[+] nebo #kl[−] pro náboj (nebo #kl[Q]
 
 Atom, který má víc vazeb, než může mít, dostane *červený čárkovaný kroužek*, který je vidět jen na obrazovce a do obrázků se nedostane. V panelu je pak napsané, co je špatně, například #ui[Si nemůže mít 6 vazeb]. Většinou chybí náboj; pro SiF#sub[6]#super[2−] viz @komplexy.
 
-*Vodíky* dopočítává program sám podle vazeb a náboje (CH#sub[3], NH#sub[2], OH). Jiný počet nastavíte v panelu v řádku #ui[Vodíky]. Tlačítko #ui[Nakreslit H] nakreslí vodíky vybraných atomů jako samostatné atomy, což potřebujete, když na vodík nebo od něj má vést zahnutá šipka. #ui[Skrýt nakreslené H] je zase schová.
+*Vodíky* dopočítává program sám podle vazeb a náboje (CH#sub[3], NH#sub[2], OH). Jiný počet nastavíte v panelu v řádku #ui[Vodíky]. Tlačítko #ui[Nakreslit H] #ik("drawH") nakreslí vodíky vybraných atomů jako samostatné atomy, což potřebujete, když na vodík nebo od něj má vést zahnutá šipka. #ui[Skrýt H] #ik("hideH") je zase schová.
 
 Na koncích řetězců se ve výchozím stavu píše CH#sub[3]. Přepínač #ui[Uhlíky] v panelu (#ui[CH₃], #ui[čára] nebo #ui[Všechny C]) to změní pro vybrané uhlíky: pro celou molekulu, nebo jen pro jeden konec. #ui[Všechny C] napíše každý uhlík (CH#sub[3], CH#sub[2], CH), pro ty, kdo ještě nečtou roh jako uhlík. Pro celou kresbu je v #ui[Nastavení] a #ui[Použít pro nové kresby] z ní tam udělá výchozí volbu. Nabitý uhlík se píše (C#super[+]), ledaže je nastavený na #ui[čára]: pak se nakreslí jen jeho náboj v rohu, jak se karbokation nebo karbanion v mechanismu často kreslí.
 
@@ -245,13 +303,13 @@ Tyto vazby se ukládají do souborů olomolu (.olom), do souborů KET a do obrá
 
 == Aromatické kruhy
 
-Tlačítko #ui[Aromatizovat] v panelu nakreslí do aromatických kruhů kroužek, plný, nebo čárkovaný, zvolíte-li to v #ui[Nastavení] → #ui[Aromáty]. Nabité skupiny, které vypadají ve všech mezomerních strukturách stejně (COO#super[−], NO#sub[2], SO#sub[3]#super[−], guanidinium), se nakreslí delokalizovaně s náboji δ. Bez výběru se to týká všech molekul. #ui[Kekulé] vrátí jednoduché a dvojné vazby.
+#ui[Kruhy] → #ui[aromatické] v panelu nakreslí do aromatických kruhů kroužek, plný, nebo čárkovaný, zvolíte-li to v #ui[Nastavení] → #ui[Aromáty]. Nabité skupiny, které vypadají ve všech mezomerních strukturách stejně (COO#super[−], NO#sub[2], SO#sub[3]#super[−], guanidinium), se nakreslí delokalizovaně s náboji δ. Bez výběru to pro všechny molekuly udělá #ui[Aromatizovat] ve vyhledávání. #ui[Kruhy] → #ui[Kekulé] vrátí jednoduché a dvojné vazby; rozsvícené je to, jak je výběr nakreslený teď.
 
 Pod kroužkem zůstávají jednoduché a dvojné vazby, takže se nezmění vzorec, volné páry ani soubory a jiné programy dostanou běžný Kekulého vzorec. Proto také #ui[Kekulé] vrátí přesně ty vazby, které tam byly.
 
 Když strukturu změníte tak, že aromatický kruh nebo delokalizovaná skupina přestane dávat smysl (smažete atom kruhu, kyslík acetátu přetáhnete na jiný atom), program ji sám vrátí na Kekulého vzorec.
 
-== Výběr, přesun, otáčení a mazání
+== Výběr, přesun, otáčení a mazání <vyber>
 
 Nástroj výběr #ik("select") (#kl[Mezerník], nebo #kl[Esc]) umí toto:
 
@@ -267,6 +325,8 @@ Mazat můžete gumou #ik("erase") (#kl[E]), kliknutím nebo obdélníkem. Vybran
 
 Každý krok jde vrátit, takže klidně zkoušejte: #kl[Ctrl+Z] je zpět, #kl[Ctrl+Shift+Z] znovu.
 
+#tip(nadpis: "Dotykem")[Klepnutí vybírá, dvojité klepnutí celou molekulu, trojité její řádek schématu; tažení přes prázdné místo táhne rámeček. Místo #kl[Shift]+kliknutí zapněte #ui[Vybrat další] #ik("selectMore") v liště nad výběrem: klepnutí pak do výběru přidávají, dokud na tlačítko znovu neklepnete. Dvojí klepnutí dvěma prsty vrátí krok zpět (@dotyk).]
+
 == Jedna sloučenina <pohromade>
 
 Sůl jako K#sub[2]SiF#sub[6] jsou tři samostatné částice (K#super[+], K#super[+] a SiF#sub[6]#super[2−]). Vyberte je všechny a v panelu klikněte na #ui[Jedna sloučenina]. Spojí je neviditelné pojítko, takže se posouvají, zarovnávají a skládají do mřížky jako jedna molekula a panel ukáže jeden vzorec (F#sub[6]K#sub[2]Si).
@@ -275,7 +335,7 @@ Pojítka uvidíte, když je sloučenina vybraná, nebo pořád, když v #ui[Nast
 
 == Skupiny a panel Objekty <objekty>
 
-*Skupina* drží věci pohromadě při výběru a posouvání, aniž by z nich dělala jednu sloučeninu: molekulu s jejím číslem pod ní, dvě poloviny schématu, odpověď k úloze, kterou chcete odsunout stranou. Vyberte dvě a více věcí (molekuly, šipky, plusy, texty) a stiskněte #kl[Ctrl+G]; skupiny jdou seskupit i do větších skupin. #kl[Ctrl+Shift+G] skupinu rozdělí, vždy o jednu úroveň.
+*Skupina* drží věci pohromadě při výběru a posouvání, aniž by z nich dělala jednu sloučeninu: molekulu s jejím číslem pod ní, dvě poloviny schématu, odpověď k úloze, kterou chcete odsunout stranou. Vyberte dvě a více věcí (molekuly, šipky, plusy, texty) a stiskněte #kl[Ctrl+G]\; skupiny jdou seskupit i do větších skupin. #kl[Ctrl+Shift+G] skupinu rozdělí, vždy o jednu úroveň.
 
 Obyčejné kliknutí dál vybírá atom nebo molekulu, takže skupina kreslení nikdy nepřekáží. #kl[Ctrl]+kliknutí vybere skupinu a další #kl[Ctrl]+kliknutí skupinu kolem ní; #kl[Ctrl]+tažení ji posune a #kl[Ctrl]+tažení obdélníku vezme celé skupiny toho, čeho se dotkne. #ui[Zarovnat] posouvá skupiny jako celky a obrázky SVG je pro Inkscape zachovají jako skupiny.
 
@@ -290,7 +350,7 @@ Obyčejné kliknutí dál vybírá atom nebo molekulu, takže skupina kreslení 
 
 Vložit jde i text odjinud: SMILES, InChI nebo molfile zkopírovaný z webu nebo z jiného programu se po #kl[Ctrl+V] rovnou nakreslí. Dvojná vazba, které SMILES neurčuje E ani Z, dostane vedle sebe vlnovku.
 
-== Text
+== Text <text>
 
 Zvolte nástroj text #ik("text") (#kl[T]), klikněte a pište. Když skončíte, slovo, které je zjevně vzorec, se jako vzorec napíše (H2SO4 jako H#sub[2]SO#sub[4], NH4+ jako NH#sub[4]#super[+]); #kl[Ctrl+Z] vrátí, co jste napsali. Všechno ostatní zůstane přesně tak, jak je: čísla atomů (C1), S#sub[N]2 napsané jako SN2, pH i čísla v DOI nebo v názvech. V okénku nad textem je všechno pro jeho úpravu:
 
@@ -301,7 +361,7 @@ Zvolte nástroj text #ik("text") (#kl[T]), klikněte a pište. Když skončíte,
 - V nabídkách okénka je zarovnání řádků (víceřádkový text pod molekulou nebo na šipce je jinak na střed) a zvláštní znaky: řecká písmena, šipky, °, ±, ‡.
 - #ui[Aa] přepíná celý text mezi bezpatkovým (Arial) a patkovým písmem (Times New Roman) a pole vedle nastaví jeho velikost v bodech. Bez nich má text písmo a velikost podle stylu kresby (@nastaveni). Vybraný text jde celý ztučnit tlačítkem #ui[Tučně] v panelu, třeba číslo sloučeniny.
 
-#kl[Enter] text dokončí, #kl[Shift+Enter] začne nový řádek. Zkopírovaný text se do jiných programů vloží jako obyčejná slova, takže DOI jde vložit rovnou do prohlížeče.
+#kl[Enter] text dokončí, #kl[Shift+Enter] začne nový řádek; na klávesnici na obrazovce, která #kl[Shift+Enter] nemá, to udělá ↵ v liště. Text zůstane vidět nad klávesnicí. Zkopírovaný text se do jiných programů vloží jako obyčejná slova, takže DOI jde vložit rovnou do prohlížeče.
 
 = Šablony a struktury podle názvu <sablony>
 
@@ -339,7 +399,7 @@ Do pole #ui[Hledat…] napište část názvu, česky nebo anglicky (`kyselina`,
   [
     Šablony ve skupině #ui[Funkční skupiny] mají místo, kterým se připojí. Vyberte skupinu a klikněte na atom své molekuly: skupina se k němu připojí a natočí se od jeho ostatních vazeb. Tažením od atomu ji namíříte. S #kl[Shift] se z atomu stane její první atom (COOH na koncovém uhlíku pentanu dá kyselinu pentanovou). Kliknutím na prázdné plátno ji položíte samostatně, na R.
 
-    Má-li skupina zkratku (Ph, Boc, OMe…), je na její kartě malé tlačítko s touto zkratkou. To ji vloží jako jeden atom se zkratkou.
+    Má-li skupina zkratku (Ph, Boc, OMe, SO2NH2…), je na její kartě malé tlačítko s touto zkratkou; fosfát má dvě, OPO#sub[3]H#sub[2] a OPO#sub[3]#super[2−] (jako při pH 7). Tlačítko vloží skupinu jako jeden atom se zkratkou.
   ],
   obr("img/sablony-skupiny.png", popis: [Funkční skupiny se zkratkami vpravo nahoře na kartách]),
 )
@@ -379,13 +439,13 @@ Pole na pravém konci dolní lišty (kurzor do něj dá #kl[/]) rozumí tomu, co
 
 #grid(columns: (1fr, 7.4cm), gutter: 14pt,
   [
-    SMILES, InChI nebo CID je v seznamu první; u slov je první to, co má olomol, a PubChem až poslední, takže #kl[Enter] nikdy nepošle na PubChem slovo, kterému odpovídá šablona nebo akce.
+    SMILES, InChI nebo CID je v seznamu první, a stejně tak slovo, které OPSIN přečte jako název: `pentane` nakreslí pentan a `carbonate` uhličitanový anion, dřív než šablony s tím slovem v názvu. U jiných slov je první to, co má olomol, a PubChem až poslední, takže #kl[Enter] nikdy nepošle na PubChem slovo, kterému odpovídá šablona nebo akce.
 
     *Několik struktur najednou*: mezi dvě, které stojí vedle sebe, dejte #kl[;] a mezi krok a další `->`, třeba `phenol -> OC(=O)c1ccccc1O -> aspirin`. #ui[Nakreslit těchto 3 v řadě] je nakreslí s reakčními šipkami mezi nimi; každá se přečte jako SMILES nebo InChI, nebo se vyhledá podle názvu, a ta, která se nenajde, se na jejím místě napíše jako text.
 
     Když je ve SMILES chyba, program řekne, co je špatně a kde, například #ui[Atom 2 (N) má víc vazeb (4), než může mít neutrální N; s nábojem může mít o jednu víc: [N+].] Když je chybou náboj mimo hranaté závorky (N+ místo [N+]), nabídne opravený SMILES: #ui[Nakreslit místo toho …].
 
-    SMILES nebo InChI zkopírované odjinud stačí vložit na plátno přes #kl[Ctrl+V]; vyhledávací řádek k tomu není potřeba.
+    SMILES nebo InChI zkopírované odjinud stačí vložit na plátno přes #kl[Ctrl+V]\; vyhledávací řádek k tomu není potřeba.
 
     Halogen s více vazbami se nakreslí tak, jak je napsaný: `Cl(=O)(=O)(=O)[O-]` jako chloristan s dvojnými vazbami Cl=O (ne Cl#super[3+] se čtyřmi O#super[−]) a `Cl=O` jako H–Cl=O. RDKit takové zápisy sám odmítá, proto pro ně neumí InChI ani R/S.
   ],
@@ -396,9 +456,9 @@ Pole na pravém konci dolní lišty (kurzor do něj dá #kl[/]) rozumí tomu, co
 
 == Barva
 
-*Barva* mění čáry a písmo. Vyberte atomy, vazby, šipky nebo text a v panelu klikněte na barvu v části #ui[Barva]; přeškrtnuté kolečko je #ui[Výchozí barva]. Nebo použijte nástroj #ik("barva") vlevo dole, s deseti barvami ve variantách, a klikejte nebo orámujte, co se má obarvit.
+*Barva* mění čáry a písmo. Vyberte atomy, vazby, šipky nebo text a v panelu klikněte na barvu v části #ui[Barva]\; přeškrtnuté kolečko je #ui[Výchozí barva]. Nebo použijte nástroj #ik("barva") vlevo dole, s deseti barvami ve variantách, a klikejte nebo orámujte, co se má obarvit.
 
-Duhové kolečko na konci barev (#ui[Další barvy nebo kód barvy]) otevře větší výběr: řádek #ui[Naposledy použité], mřížku #ui[Barvy] a pole pro kód barvy (`#cc0055`, `#c05`, `rgb(204, 0, 85)` nebo název jako `teal`; #kl[Enter] ho použije). Kolečko vedle pole otevře výběr barvy systému. Použité barvy si program pamatuje a nabídne je pak i mezi barvami nástroje a panelu.
+Duhové kolečko na konci barev (#ui[Další barvy nebo kód barvy]) otevře větší výběr: řádek #ui[Naposledy použité], mřížku #ui[Barvy], tři posuvníky a pole pro kód barvy (`#cc0055`, `#c05`, `rgb(204, 0, 85)` nebo název jako `teal`; #kl[Enter] ho použije). Posuvníky namíchají barvu podle odstínu, sytosti a světlosti (#ui[HSL]) nebo podle červené, zelené a modré (#ui[RGB]), od barvy, kterou máte; vybrané se barví už během tažení a jedno #kl[Ctrl+Z] vrátí celé tažení. Kliknutí do mřížky nebo #ui[OK] u kódu vezme barvu hned. Použité barvy si program pamatuje a nabídne je pak i mezi barvami nástroje a panelu.
 
 Když v #ui[Nastavení] přepnete #ui[Barvy atomů] na #ui[Černé], prvky se kreslí černě, ale vaše vlastní barvy zůstanou, takže červené šipky na černých strukturách zůstanou červené.
 
@@ -408,16 +468,16 @@ Když v #ui[Nastavení] přepnete #ui[Barvy atomů] na #ui[Černé], prvky se kr
   [
     *Zvýraznění* je měkký barevný podklad za atomy a vazbami, jak ho kreslí RDKit. Hodí se k označení skupiny, reakčního centra nebo společné části několika molekul.
 
-    Použijte zvýrazňovač #ik("zvyraznovac") úplně dole vlevo, s osmi barvami. Klikněte na atomy, vazby a texty nebo je orámujte; další kliknutí zvýraznění zruší. V panelu je totéž v části #ui[Zvýraznění] a i tady duhové kolečko nabízí další, světlé barvy. Pod barvami udělá #ui[Vzor] zvýraznění #ui[šrafované], #ui[čáry] nebo #ui[tečky], každé ve své barvě, aby se zvýraznění rozlišila i bez barvy: černobíle nebo pro barvoslepé čtenáře.
+    Použijte zvýrazňovač #ik("zvyraznovac") úplně dole vlevo, s osmi barvami. Klikněte na atomy, vazby a texty nebo je orámujte; další kliknutí zvýraznění zruší. V panelu je totéž v části #ui[Zvýraznění] a i tady duhové kolečko nabízí další, světlé barvy. Pod barvami položí #ui[Vzor] na zvýraznění vzor v jeho vlastní barvě: #ik("patternHatch") #ui[šrafované], #ik("patternLines") #ui[čáry], #ik("patternDots") #ui[tečky], #ik("patternCross") #ui[křížově šrafované], #ik("patternRings") #ui[kroužky], #ik("patternWaves") #ui[vlnky] nebo #ik("patternDashes") #ui[čárky]\; #ik("patternNone") nechá jen barvu. Zvýraznění se pak rozliší i bez barvy: černobíle nebo pro barvoslepé čtenáře. Vyplněný kruh dostane vzor stejně.
 
     *Kliknutí dovnitř kruhu kruh vyplní* barvou. Kolem napsaných atomů (O, N, CH#sub[2]) zůstane kulatý výřez, aby barva nešla přes písmena.
 
-    Nástrojem výběr #ik("select") kliknutí do vyplněného kruhu vybere kruh, dvojklik celou molekulu a tažením ji posunete. Menší zvýraznění leží vždy nad větším (oranžová odlišnost nad modrou společnou částí).
+    Nástrojem výběr #ik("select") kliknutí do vyplněného kruhu vybere výplň, takže jí v panelu změníte barvu a vzor; dvojklik vybere celou molekulu a tažením kruh posunete. Menší zvýraznění leží vždy nad větším (oranžová odlišnost nad modrou společnou částí).
   ],
   obr("img/zvyrazneni.png", popis: [Vyplněný kruh, zvýrazněný ester a červeně obarvená kyselina]),
 )
 
-Vyplnění zmizí, když kruh rozbijete smazáním atomu nebo vazby kruhu. Jinak ho odstraníte variantou #ui[Bez zvýraznění] zvýrazňovače (kliknutím do kruhu), gumou (kliknutím do kruhu), nebo #ui[Bez zvýraznění] v panelu, když jsou vybrané všechny atomy kruhu.
+Vyplnění zmizí, když kruh rozbijete smazáním atomu nebo vazby kruhu. Jinak ho odstraníte variantou #ui[Bez zvýraznění] zvýrazňovače (kliknutím do kruhu), gumou (kliknutím do kruhu), nebo #ui[Bez zvýraznění] v panelu, když je vybraná výplň nebo všechny atomy kruhu.
 
 == Příklad: co mají molekuly společného
 
@@ -459,7 +519,7 @@ Každý název se ověří, než ho uvidíte: zpětně ho přečte OPSIN a náze
 
 Pro vlastní číslování, třeba k přiřazení signálů v NMR, nebo pro kruhový systém bez názvu je tu nástroj čísla atomů #ik("atomNumber"), varianta nástroje text. Klikejte na atomy v pořadí, v jakém je chcete očíslovat; další kliknutí číslo odebere.
 
-Číslo jednoho atomu změníte v poli #ui[Číslo] v panelu, všechna najednou smaže #ui[Odebrat vlastní čísla]. Čísla se ukládají do souborů olomolu, do odkazů a do obrázků.
+Číslo jednoho atomu změníte v poli #ui[Číslo] v panelu, u ručně zadaných čísel ukáže zaškrtávátko #ui[Číslování IUPAC] –: odškrtnutím je smažete všechna, zaškrtnutím molekulu místo nich očíslujete podle pravidel. Čísla se ukládají do souborů olomolu, do odkazů a do obrázků.
 
 == Karta Info <info>
 
@@ -602,11 +662,11 @@ Někdy molekula nejlépe vynikne z jedné konkrétní strany. Vyberte molekulu a
   kind: image,
 )
 
-- *Tažením* molekulu otáčíte, s #kl[Shift] v rovině papíru.
+- *Tažením* molekulu otáčíte, s #kl[Shift] v rovině papíru. Dotykem ji v rovině otočíte dvěma prsty.
 - *Šipky na klávesnici* otáčejí po malých krocích, s #kl[Shift] v rovině papíru.
-- #ui[Nejpřehlednější pohled] se vrátí k pohledu, který program našel jako nejlepší a na kterém také začíná.
-- #ui[Tyčinkový model] (#kl[S]) ukáže místo nákresu model takový, jaký je, otočený stejně: se skutečnými délkami vazeb a úhly a se všemi vodíky. Skupiny psané zkratkou jsou rozkreslené (viz níže). Barvy a zvýraznění atomů a vazeb z kresby má také. Sloupec vedle něj určuje, jak se ukáže: #ui[Kuličky a tyčinky], #ui[Tyčinky] nebo #ui[Kalotový] (každý atom velký jako jeho van der Waalsův poloměr); vodíky #ui[všechny], #ui[malé] (ty, které model přidá, malé a blízko jejich atomů, aby vynikla kostra; ty, které jste nakreslili, zůstanou, jak jsou) nebo #ui[nic] (jen ty, které jste nakreslili), postupně klávesou #kl[H]; a #ui[Zkratky] #ui[rozkreslené] nebo #ui[jako koule] (#kl[G], viz níže). Místo #ui[Použít tento pohled] je tu #ui[Dát na plátno], které dá vedle molekuly samotný model (@modely), a #ui[Uložit obrázek] (PNG, vedle něj SVG). #kl[Esc] okno zavře, kresba zůstane, jak byla.
-- #ui[Použít tento pohled] dá nákres na plátno. #kl[Ctrl+Z] ho vrátí. Na plátně zůstane zadní část bledší, o tolik, kolik říká #ui[Nastavení] → #ui[Hloubkové stínování]; #ui[Hloubkové stínování] #ui[vypnuto] v jeho panelu ho nakreslí stejnoměrně.
+- #ui[Nejpřehlednější pohled] otočí molekulu k pohledu, který program najde jako nejlepší a na kterém také začíná; molekula nakreslená z dříve použitého pohledu se otevře tak, jak je nakreslená, a #ui[Nejpřehlednější pohled] k ní najde nejpřehlednější pohled znovu.
+- #ui[Tyčinkový model] (#kl[S]) ukáže místo nákresu model takový, jaký je, otočený stejně: se skutečnými délkami vazeb a úhly a se všemi vodíky. Skupiny psané zkratkou jsou rozkreslené (viz níže). Barvy a zvýraznění atomů a vazeb z kresby má také. Sloupec vedle něj určuje, jak se ukáže: #ui[Kuličky a tyčinky], #ui[Tyčinky] nebo #ui[Kalotový] (každý atom velký jako jeho van der Waalsův poloměr); vodíky #ui[všechny], #ui[malé] (ty, které model přidá, malé a blízko jejich atomů, aby vynikla kostra; ty, které jste nakreslili, zůstanou, jak jsou) nebo #ui[nic] (jen ty, které jste nakreslili), postupně klávesou #kl[H]\; a #ui[Zkratky] #ui[rozkreslené] nebo #ui[jako koule] (#kl[G], viz níže). Místo #ui[Použít tento pohled] je tu #ui[Dát na plátno], které dá vedle molekuly samotný model (@modely), a #ui[Uložit obrázek] (PNG, vedle něj SVG). #kl[Esc] okno zavře, kresba zůstane, jak byla.
+- #ui[Použít tento pohled] dá nákres na plátno. #kl[Ctrl+Z] ho vrátí. Na plátně zůstane zadní část bledší, o tolik, kolik říká #ui[Nastavení] → #ui[Hloubkové stínování]\; #ui[Hloubkové stínování] #ui[vypnuto] v jeho panelu ho nakreslí stejnoměrně.
 
 #figure(
   grid(columns: (1fr, 1fr), column-gutter: 8pt, row-gutter: 5pt, align: center + horizon,
@@ -619,7 +679,7 @@ Někdy molekula nejlépe vynikne z jedné konkrétní strany. Vyberte molekulu a
   kind: image,
 )
 
-*Skupiny psané zkratkou* (Ph, OMe, NHAc, OBz, i PPh#sub[3] u kovu) tyčinkový model rozkreslí na jednotlivé atomy, aby byl vidět skutečný tvar molekuly. Uhlíky, vodíky a vazby skupiny mají vlastní barvu, vysvětlenou pod modelem. Kyslík, dusík a další prvky si nechají svou obvyklou barvu, takže je hned vidět, co skupina obsahuje: v NHAc dusík a karbonylový kyslík, v benzoátu OBz oba kyslíky. Na začátku jsou #ui[Zkratky] #ui[rozkreslené]; #ui[jako koule] (#kl[G] mezi nimi přepíná) ukáže každou skupinu jako jednu kuličku se zkratkou, když je model se všemi atomy nepřehledný. Obě volby, #kl[G] i #kl[H], si okno pamatuje až do zavření karty.
+*Skupiny psané zkratkou* (Ph, OMe, NHAc, OBz, i PPh#sub[3] u kovu) tyčinkový model rozkreslí na jednotlivé atomy, aby byl vidět skutečný tvar molekuly. Uhlíky, vodíky a vazby skupiny mají vlastní barvu, vysvětlenou pod modelem. Kyslík, dusík a další prvky si nechají svou obvyklou barvu, takže je hned vidět, co skupina obsahuje: v NHAc dusík a karbonylový kyslík, v benzoátu OBz oba kyslíky. Na začátku jsou #ui[Zkratky] #ui[rozkreslené]\; #ui[jako koule] (#kl[G] mezi nimi přepíná) ukáže každou skupinu jako jednu kuličku se zkratkou, když je model se všemi atomy nepřehledný. Obě volby, #kl[G] i #kl[H], si okno pamatuje až do zavření karty.
 
 #figure(
   grid(columns: (1fr, 1.3fr, 1.3fr), column-gutter: 8pt, row-gutter: 5pt, align: center + horizon,
@@ -648,13 +708,16 @@ Klíny se volí tak, aby R/S a E/Z zůstaly, jak jste je nakreslili, a podle va�
 
 S vybraným modelem ho panel vpravo ukáže jinak:
 
-- #ui[Styl]: #ui[Kuličky a tyčinky], #ui[Tyčinky] nebo #ui[Kalotový];
-- #ui[Vodíky]: #ui[všechny], #ui[malé] nebo #ui[nic] (jen ty, které jste nakreslili), a u molekuly se zkratkami (Ph, OAc) #ui[Zkratky] #ui[rozkreslené], nebo #ui[jako koule];
+- #ui[Styl]: #ui[Kuličky a tyčinky], #ui[Tyčinky] nebo #ui[Kalotový]\;
+- #ui[Vodíky]: #ui[všechny], #ui[malé] nebo #ui[nic] (jen ty, které jste nakreslili), a u molekuly se zkratkami (Ph, OAc) #ui[Zkratky] #ui[rozkreslené], nebo #ui[jako koule]\;
 - #ui[Velikost] od ½ do 2 (#ui[1]: vazba stejně dlouhá jako v kresbě);
-- tři posuvníky ho otáčejí, #ui[Doleva–doprava], #ui[Dozadu–dopředu] a #ui[V rovině stránky], každý od −180° do 180° od toho, jak je otočený; #ui[Otočit ve 3D…] otevře okno s modelem a #ui[Použít] v něm otočení i vzhled ponechá;
-- #ui[Skrýt nákres] nechá na plátně jen model; nákres zůstane v souboru a #ui[Zobrazit nákres] ho vrátí (model od něj bere barvy a zvýraznění).
+- #ui[Hloubkové stínování] #ui[zapnuto] nebo #ui[vypnuto]: zadní část bledší, o tolik, kolik říká #ui[Nastavení] → #ui[Hloubkové stínování], nebo každý atom v plné barvě;
+- tři posuvníky ho otáčejí, #ui[Doleva–doprava], #ui[Náklon] a #ui[V rovině stránky], každý od −180° do 180° od toho, jak je otočený;
+- dlaždice #ui[Skrýt nákres] #ik("eyeOff"), která nechá na plátně jen model (nákres zůstane v souboru a #ui[Zobrazit nákres] ho vrátí; model od něj bere barvy a zvýraznění), a #ui[Otočit ve 3D…], která otevře okno s modelem; #ui[Použít] v něm otočení i vzhled ponechá.
 
-U vybrané molekuly nakreslené z #ui[Otočit ve 3D] nebo takové, která má 3D model, určuje #ui[Hloubkové stínování] (#ui[zapnuto]/#ui[vypnuto]) v jejím panelu, zda bude její zadní část bledší, a to i v jejím 3D modelu. Molekula nakreslená z #ui[Otočit ve 3D] si svůj tvar drží: #ui[Otočit ve 3D…] v jejím panelu (nebo v horní liště) ji znovu otevře tak, jak je nakreslená, i když jde o komplex kovu nebo přechodový stav.
+Model ukazuje, co o vazbách říká nákres. Aromatický kruh nakreslený jako aromatický (#ui[Kruhy] → #ui[aromatické]) má jednoduché tyčinky a uvnitř kroužek v rovině kruhu, který se s ním naklání; čárkovaný, je-li v #ui[Nastavení] → #ui[Aromatické] zvoleno #ui[Čárkovaně]. Jiné delokalizované skupiny nakreslené jako delokalizované, COO#super[−] nebo NO#sub[2], mají vazby jeden a půl: tyčinku a vedle ní čárkovanou, na vnitřní straně skupiny. Cyklus vyplněný v nákresu je vyplněný i v modelu, průsvitně jako zvýraznění, takže je za ním vidět, co leží vzadu, zabarvené. #ui[Kekulé] nebo odebraná výplň model změní hned.
+
+U vybrané molekuly nakreslené z #ui[Otočit ve 3D] určuje #ui[Hloubkové stínování] (#ui[zapnuto]/#ui[vypnuto]) v jejím panelu, zda bude její zadní část bledší. Molekula nakreslená z #ui[Otočit ve 3D] si svůj tvar drží: #ui[Otočit ve 3D] v horní liště ji znovu otevře tak, jak je nakreslená, i když jde o komplex kovu nebo přechodový stav.
 
 *Když se jeho molekula změní* (atom, náboj, vazba, klín nebo nakreslená konformace, třeba překlopená židlička), model zůstane takový, jaký byl sestavený, kolem něj se objeví čárkovaný rámeček a panel napíše #ui[Jeho molekula se mezitím změnila: model je, jaký byl.] #ui[Aktualizovat] ho sestaví znovu z molekuly, jaká je teď, a ukáže ho ze stejné strany jako dřív. Přesunutí molekuly ani její obarvení model nezastará.
 
@@ -664,13 +727,15 @@ Model je součástí kresby jako cokoli jiného: vybere se, přesune, zkopíruje
 
 == Reakční šipky
 
-Zvolte reakční šipku #ik("rxn") (#kl[X]; znovu další druh šipky, pak znaménko plus, a #kl[Shift+X] zpět). Kliknutí položí šipku standardní délky (#kl[Shift]+kliknutí: mířící doleva), tažením nakreslíte vlastní (#kl[Shift]: libovolný úhel). Ve variantách jsou rovnovážná #ik("equilibrium"), rezonanční (mezomerní) #ik("resonance"), retrosyntetická #ik("retro"), vícekroková #ik("multistep"), přeškrtnutá #ik("failed") (reakce neproběhne), rovnítko #ik("same") (totéž nakreslené jinak, třeba židlička = Haworthova projekce; #ui[Zarovnat] → #ui[Jeden řádek] ho rozmístí jako šipku) a šipka dipólu #ik("dipole"), která se pohybuje se svou molekulou. Délku vybrané šipky změníte v panelu (#ui[Délka], v délkách vazby) nebo tažením za konec. Vybranou šipku jde *ohnout* do oblouku: táhněte její střed napříč, a zpět na přímku ji zase narovnáte. Tažením středu podél šipky, nebo když je vybráno víc než šipka, se přesune všechno vybrané, jako při tažení za šipku vždycky. Rozvětvená šipka a šipka dipólu se neohýbají.
+Zvolte reakční šipku #ik("rxn") (#kl[X]\; znovu další druh šipky, pak znaménko plus, a #kl[Shift+X] zpět). Kliknutí položí šipku standardní délky (#kl[Shift]+kliknutí: mířící doleva), tažením nakreslíte vlastní (#kl[Shift]: libovolný úhel). Ve variantách jsou rovnovážná #ik("equilibrium"), rezonanční (mezomerní) #ik("resonance"), retrosyntetická #ik("retro"), vícekroková #ik("multistep"), přeškrtnutá #ik("failed") (reakce neproběhne), rovnítko #ik("same") (totéž nakreslené jinak, třeba židlička = Haworthova projekce; #ui[Zarovnat] → #ui[Jeden řádek] ho rozmístí jako šipku) a šipka dipólu #ik("dipole"), která se pohybuje se svou molekulou. Délku vybrané šipky změníte v panelu (#ui[Délka], v délkách vazby) nebo tažením za konec. U ukazatele čárkované značky ukážou, kde může tažení na šipce začít nebo skončit: kroužek u jejího začátku (další produkt) a u hrotu (další reaktant), kosočtverec v jejím středu (boční oblouk); během kreslení se rozsvítí ta, u které nová šipka skončí. Vybranou šipku jde *ohnout* do oblouku: táhněte její střed (kosočtverec) napříč, a zpět na přímku ji zase narovnáte. Tažením středu podél šipky, nebo když je vybráno víc než šipka, se přesune všechno vybrané, jako při tažení za šipku vždycky. Rozvětvenou či slévající se šipku a šipku dipólu ručně neohnete (v cyklu rozvrženém volbou #ui[Síť] vede rozvětvená či slévající se šipka po kruhu).
 
 Rovnováhu posunutou na jednu stranu nastavíte u vybrané rovnovážné šipky v panelu tlačítkem #ui[Rovnováha]: každé kliknutí ji posune dál, z vyrovnané na stranu produktů (dolní šipka je kratší) a na stranu reaktantů (kratší je horní).
 
 #obr("img/sipky.svg", sirka: 70%, ramecek: false, popis: [Nahoře rovnováha posunutá k produktům, přeškrtnutá šipka a rovnítko. Dole redukce thioredoxinu: 2 e#super[−] a 2 H#super[+] přicházejí po oblouku horní šipky a cestou zpět odcházejí po oblouku dolní])
 
 *Jedna reakce, několik produktů.* Nástrojem šipky táhněte od začátku reakční nebo rovnovážné šipky k dalšímu produktu: šipka se rozvětví do Y, její kmen vede od reaktantu a ke každému produktu jedna větev (fruktosa-1,6-bisfosfát na DHAP a G3P). Vybraná rozvětvená šipka má v místě rozvětvení úchyt, kterým rozvětvení posunete ručně.
+
+*Několik reaktantů, jedna reakce.* Nakreslete od dalšího reaktantu druhou reakční nebo rovnovážnou šipku do hrotu první (do kteréhokoli z jejích hrotů): šipky se slijí, jejich začátky se stočí do místa, kde se spojí, a kmen pokračuje k produktu (A + B → C). Nakreslená do hrotu rozvětvené šipky, nebo rozvětvená ze začátku slité, vytvoří X: začátky se spojí, kmen pokračuje a větve se rozejdou (A + B → C + D). Vybraná slévající se šipka má úchyt u každého začátku a jeden v místě spojení; začátek přitažený k zrcadlovému obrazu druhého se tam přichytí (#kl[Shift]: volně). Zpět na samostatné šipky, od každého reaktantu ke každému produktu, ji rozložíte pravým tlačítkem a #ui[Rozdělit na samostatné šipky]. Je-li druhý reaktant činidlo, a ne molekula, kterou kreslíte, použijte raději boční oblouk (NAD#super[+] → NADH).
 
 Nástroj #ik("plus") položí znaménko plus mezi reaktanty; položené mezi dvě molekuly je všechny tři srovná do řádku. Molekuly, které plus spojuje na svém řádku, jsou jedna strana reakce: #ui[Zarovnat] s nimi pohne jako s celkem. Když plus smažete nebo molekulu odsunete, jsou zase dvě.
 
@@ -710,10 +775,10 @@ U *rovnovážné šipky* má každá z jejích dvou šipek své oblouky: oblouk 
   [
     Vyberte několik molekul, klidně i šipek a textů, a otevřete #ui[Zarovnat]. Jeho horní část je pro *reakční schéma*, molekuly s reakčními šipkami mezi nimi:
 
-    - #ui[Uspořádat ručně] nechá schéma, jak je nakreslené: táhněte jeho molekuly a šipky mezi nimi je následují; každá se zachytí v rovině s jinou nebo pod ní (#kl[Shift]: volně). #kl[Esc] skončí.
+    - #ui[Uspořádat ručně] nechá schéma, jak je nakreslené: táhněte jeho molekuly a šipky mezi nimi je následují; každá se zachytí v rovině s jinou nebo pod ní (#kl[Shift]: volně). Rozvětvená či slévající se šipka se znovu zamíří ze středů svých molekul. #kl[Esc] skončí.
     - #ui[Jeden řádek] udělá z vybrané reakce jednu řadu: stejné mezery, vodorovné šipky, činidla jdou se svou šipkou a texty pod molekulami jsou na jednom řádku.
     - #ui[Do řádků] rozdělí dlouhé schéma do řádků, tolika, kolik říká pole vedle (#ui[auto]: kolik potřebuje okno), tam, kde vyjdou co nejrovnoměrněji široké; co odbočuje, stojí vedle svého kroku. #ui[Řádky jdou] #ui[Had ⤸]: další řádek zpět opačným směrem, šipka mezi nimi otočená dolů; #ui[Z, zleva doprava]: každý řádek zleva, jak se čte text.
-    - #ui[Síť] rozloží síť podle jejích šipek: každý cyklus na vlastní kružnici, jeho šipky ohnuté podél ní, zkratku jako dráhu uvnitř, co vstupuje nebo vystupuje, vně; síť bez cyklu jako strom. Molekuly se jen posouvají, nikdy neotáčejí. S vybraným cyklem ho nabídka otáčí kolem středu jako ruské kolo (#ui[Otočit], nebo #ui[O krok], kdy se každá molekula posune o jedno místo dál) a nastaví jeho #ui[Směr].
+    - #ui[Síť] rozloží síť podle jejích šipek: každý cyklus na vlastní kružnici, jeho šipky ohnuté podél ní, zkratku jako dráhu uvnitř, co vstupuje nebo vystupuje, vně; síť bez cyklu jako strom. Molekuly se jen posouvají, nikdy neotáčejí. S vybraným cyklem ho oddíl #ui[Cyklus] nahoře v panelu otáčí kolem středu jako ruské kolo (#ui[Otočit], nebo #ui[O krok], kdy se každá molekula posune o jedno místo dál) a nastaví jeho #ui[Směr]. Molekuly stojí po kružnici rovnoměrně a #ui[Velikost] ji zvětší, od 100 %, tak malé, jak molekuly a šipky dovolí, a šipky po ní i dráhy uvnitř se při tažení přepočítávají; otočený nebo posunutý cyklus si velikost drží; znovu rozložený přes #ui[Síť] má zase velikost, jakou mu dá Síť. Rozvětvená či slévající se šipka v cyklu vede jednou větví (nebo jedním začátkem) po kružnici a vedlejší produkt nebo další reaktant stojí vně, u místa rozvětvení či spojení. Rozvržení měří každou molekulu podle jejího obrysu (konvexního obalu), ne podle obdélníku kolem ní, takže šipka končí těsně před velkou nepravidelnou molekulou.
 
     Po #ui[Jeden řádek], #ui[Do řádků] a #ui[Síť] jde molekuly dál táhnout ručně, jako u #ui[Uspořádat ručně]. Dolní část je pro jakýkoli výběr:
 
@@ -727,12 +792,21 @@ U *rovnovážné šipky* má každá z jejích dvou šipek své oblouky: oblouk 
 )
 
 #figure(
-  grid(columns: (1.5fr, 1fr), column-gutter: 16pt, row-gutter: 5pt, align: center + horizon,
-    image("img/schema-radky.svg", width: 100%),
-    image("img/schema-cyklus.svg", width: 78%),
-    text(8pt, fill: seda)[#ui[Do řádků], #ui[Had ⤸]], text(8pt, fill: seda)[#ui[Síť]],
+  image("img/schema-radky.svg", width: 62%),
+  caption: [#ui[Do řádků] s #ui[Had ⤸]: syntéza z benzenu ve dvou řádcích, druhý jde zpět],
+  supplement: [Obr.],
+  kind: image,
+)
+
+#figure(
+  grid(columns: 1, row-gutter: 6pt, align: center,
+    image("img/sit-pred.svg", width: 14.5cm), // (both at one scale: 1376 and 1062 px)
+    text(8pt, fill: seda)[co nakreslíte: molekuly zhruba do kruhu, mezi nimi rovné šipky],
+    text(16pt, fill: akcent)[↓],
+    image("img/sit-po.svg", width: 11.19cm),
+    text(8pt, fill: seda)[po #ui[Zarovnat] → #ui[Síť]],
   ),
-  caption: [Syntéza z benzenu ve dvou řádcích, druhý jde zpět; amonný ion, dusitan a dusičnan jako cyklus],
+  caption: [Suzukiho reakce (4-bromanisol a kyselina fenylboronová) jako katalytický cyklus: nakreslená rovnými šipkami, #ui[Síť] ji rozloží do kruhu, šipky ohne podél něj a co vstupuje a vystupuje, dá ven],
   supplement: [Obr.],
   kind: image,
 )
@@ -752,11 +826,13 @@ Zvolte zahnutou šipku #ik("curve") (#kl[A]) pro elektronový pár, nebo ve vari
 
 Místo tažení můžete kliknout na začátek a pak na konec. Nástroj zůstává zapnutý, takže můžete kreslit šipku za šipkou. Kudy šipku vést, si program spočítá sám: vyhne se popiskům, vazbám, volným párům a jiným šipkám a začne na správné straně.
 
+#tip(nadpis: "Dotykem")[Klepněte na elektrony a pak tam, kam jdou. Dokud je nástroj zapnutý, slabé značky ukazují, kde může šipka začít; po klepnutí na začátek ukážou, kde může skončit, včetně teček nových vazeb, bez #kl[Shift]. #ui[Zrušit] ve zprávě zahodí omylem klepnutý začátek.]
+
 *Šipka k nové vazbě.* Když elektrony vytvoří novou vazbu, může šipka skončit mezi oběma atomy, tam, kde vazba vznikne. Během tažení půlšipky, nebo zahnuté šipky se stisknutým #kl[Shift] (stačí ho stisknout až během tažení), vedou od elektronů slabé čárkované čáry ke všem atomům do vzdálenosti pěti délek vazby, se kterými by nová vazba mohla vzniknout, a uprostřed každé je tečka. Čáry ve směru ukazatele jsou výraznější. Pusťte šipku na tečku a skončí u nové vazby; pustíte-li ji na atom, skončí na atomu. Tak nakreslíte třeba odtržení vodíku radikálem chloru: půlšipka z Cl• a půlšipka z vazby H–C se potkají u nové vazby Cl–H a druhá půlšipka z vazby H–C jde na uhlík. Stejně se kreslí spojení dvou radikálů nebo nukleofil, který tvoří novou vazbu.
 
 #obr("img/nova-vazba.png", sirka: 55%, popis: [Půlšipka z vazby H–C tažená na tečku nové vazby Cl–H, kde už končí půlšipka z Cl•])
 
-Hlídá také chemii. Šipku z atomu, který žádné elektrony nemá, nedovolí a řekne proč, například #ui[Atom C nemá volný elektronový pár ani nepárový elektron, elektrony z něj tedy vycházet nemohou. Začněte na vazbě nebo na jiném atomu.]
+Hlídá také chemii. Šipku z atomu, který žádné elektrony nemá, nedovolí a řekne proč, například #ui[Atom C nemá volný elektronový pár ani nepárový elektron, elektrony z něj tedy vycházet nemohou. Začněte na vazbě nebo na jiném atomu.] Šipka, která už nakreslená je, zůstane, i když jí pozdější změna elektrony vezme (třeba náboj nastavený na jejím atomu): je nakreslená čárkovaně, s červeným kroužkem na začátku, a panel řekne, co je špatně. Stejně jako červený kroužek u příliš mnoha vazeb se ukazuje jen na obrazovce.
 
 Barvu nových šipek (třeba červenou) nastavíte v #ui[Nastavení] → #ui[Nové šipky].
 
@@ -770,7 +846,7 @@ Barvu nových šipek (třeba červenou) nastavíte v #ui[Nastavení] → #ui[Nov
 
 == Orbitaly <orbitaly>
 
-Orbitaly jsou ve variantách nástroje #ik("orbitalP") pod volnými páry: orbital p #ik("orbitalP"), hybridní orbital #ik("orbitalHybrid") (volný pár, σ\*) a orbital s #ik("orbitalS"); čtvrtá varianta, čára překryvu #ik("orbitalOverlap"), jen kreslí čárkované čáry tažením z jednoho orbitalu na orbital jiné molekuly. Kliknutím na atom na něj orbital dáte. Orbital p stojí svisle, hybridní míří od vazeb, a když z atomu táhnete, natočí se rovnou tím směrem. Leží za vazbami a popisky, takže kresba zůstane čitelná.
+Orbitaly jsou ve variantách nástroje #ik("orbitalP") pod volnými páry: orbital p #ik("orbitalP"), hybridní orbital #ik("orbitalHybrid") (volný pár, σ\*) a orbital s #ik("orbitalS")\; čtvrtá varianta, čára překryvu #ik("orbitalOverlap"), jen kreslí čárkované čáry tažením z jednoho orbitalu na orbital jiné molekuly. Kliknutím na atom na něj orbital dáte. Orbital p stojí svisle, hybridní míří od vazeb, a když z atomu táhnete, natočí se rovnou tím směrem. Leží za vazbami a popisky, takže kresba zůstane čitelná.
 
 - *Natočení:* táhněte za lalok, nástrojem orbitalu nebo výběru. Orbital se otáčí po 15° a přichytává se ke směrům vazeb, ke kolmicím na ně a k osám mezi nimi; se Shiftem se otáčí volně. S molekulou se otáčí, překlápí i překresluje.
 - *Fáze:* kliknutím na lalok nástrojem orbitalu se stínovaný a bílý lalok vymění, v panelu je to #ui[Opačná fáze]. Stínovaný lalok je šedý a druhý bílý. Nástroj barvy obarví lalok, na který kliknete; v panelu přepínač nad barvami, #ui[stínovaný] nebo #ui[opačná fáze], určí, který lalok barvy obarví.
@@ -796,7 +872,7 @@ Na atomu s popiskem (O, N, Br) začínají laloky až za písmenem a vodíky i n
 
 *Mezomerní struktury* oddělte rezonanční šipkou #ik("resonance"), variantou reakční šipky.
 
-*Závorky* #ik("bracket") (#kl[K]): táhněte obdélník, nebo klikněte na molekulu. Tlačítko #ui[Závorky] v panelu je dá kolem vybraných atomů. Závorky kolem celé molekuly se hodí pro *tranzitní stav* nebo *komplexní ion* a panel jim přidá vpravo nahoře ‡, náboj nebo cokoli napíšete. Závorky kolem části řetězce značí *opakující se jednotku* polymeru: protnou vazby, které z ní vycházejí, a dostanou n. #ui[Tvar] přepíná hranaté a kulaté.
+*Závorky* #ik("bracket") (#kl[K]): táhněte obdélník, nebo klikněte na molekulu. Jsou-li vybrané atomy, tlačítko #ui[Závorky] (nebo #kl[K]) je kolem nich dá hned. Závorky kolem celé molekuly se hodí pro *tranzitní stav* nebo *komplexní ion* a panel jim přidá vpravo nahoře ‡, náboj nebo cokoli napíšete. Závorky kolem části řetězce značí *opakující se jednotku* polymeru: protnou vazby, které z ní vycházejí, a dostanou n. #ui[Tvar] přepíná hranaté a kulaté.
 
 *Tranzitní stavy* využívají částečné vazby a náboje δ ve variantách nástroje vazby a nástrojů náboje. Značka δ+ nebo δ−, přes kterou by vedla zahnutá šipka, se sama přesune na jinou stranu atomu. Tranzitní stav S#sub[N]2 načrtnutý od ruky promění #ui[Překreslit] v obrázek z učebnice: obě částečné vazby v přímce, zbylé tři vazby s klíny tak, jak jste je načrtli.
 
@@ -820,16 +896,18 @@ Na atomu s popiskem (O, N, Br) začínají laloky až za písmenem a vodíky i n
       - #ui[Volné páry]: #ui[Tečky ··], nebo #ui[Čárky (Lewis)].
       - #ui[Použít pro nové kresby] (je tam, když se vzhled této kresby liší): v tomto stylu začnou nové kresby i soubory, které styl neříkají, i s jejími barvami atomů, uhlíky, aromatickými kruhy, koordinačními vazbami a hloubkovým stínováním.
     - #ui[Barvy atomů]: #ui[Podle prvku], nebo #ui[Černé] (vlastní barvy zůstanou).
-    - #ui[Uhlíky]: CH#sub[3], #ui[Jen čára], nebo #ui[Všechny C] (vlastní volba molekuly v panelu má přednost).
+    - #ui[Uhlíky]: CH#sub[3], #ui[čára], nebo #ui[Všechny C] (vlastní volba molekuly v panelu má přednost).
     - #ui[Aromáty]: #ui[Kroužek], nebo #ui[Čárkovaně] (kroužek čárkovaný).
     - #ui[Koordinace]: #ui[→] (šipka od donoru), nebo #ui[Čára] (obyčejné čáry, jak se komplexy často kreslí); do hloubky jsou to klíny tak jako tak.
-    - #ui[Hloubkové stínování]: o kolik bledší je zadní část molekuly nakreslené z 3D a 3D modelu; úplně vlevo stejnoměrně.
+    - #ui[Hloubkové stínování]: o kolik bledší je zadní část molekuly nakreslené z 3D a 3D modelu; úplně vlevo #ui[vypnuto].
     - #ui[Pojítka]: #ui[skryté], nebo #ui[zobrazené] (neviditelná pojítka z #ui[Jedna sloučenina], jen na obrazovce).
     - #ui[Nové šipky]: barva nových zahnutých šipek.
 
     *Okno*
     - #ui[Jazyk]: tlačítka s vlajkami EN, CS, DE. Bez volby se vezme jazyk prohlížeče, a když ho program nemá, angličtina. Stránka se znovu načte a kresba i s jejím zvětšením a polohou zůstane. Šablony jdou hledat česky i anglicky; názvy podle IUPAC program čte i tvoří jen anglicky. Jazyk vybere i konec adresy: `?lang=cs`, `?lang=en` nebo `?lang=de`.
-    - #ui[Vzhled]: #ui[Auto] (podle systému), #ui[Světlý], nebo #ui[Tmavý].
+    - #ui[Vzhled]: #ik("themeAuto") podle systému, #ik("sun") světlý, nebo #ik("moon") tmavý.
+    - #ui[Ikony]: #ik("styleSimple") #ui[Jednoduché], z čar, nebo s vybarvenými tvary, #ik("styleGrey") #ui[Dvoubarevné, šedé] či #ik("styleBlue") #ui[Dvoubarevné, modré]. Pamatuje si je tento prohlížeč.
+    - #ui[Dotykové ovládání]: #ui[Auto] (když obrazovka hlásí jako hlavní ukazatel prst), #ui[Zap.] nebo #ui[Vyp.] (@dotyk).
     - #ui[Animace]: #ui[Zap.] nebo #ui[Vyp.], krátké animace jako překlopení židličky. Dokud nevyberete, řídí se systémem: vypnuté, když systém žádá méně pohybu.
     - #ui[Ladění]: ladicí režim ukazuje, jak program rozhodl (metody rozvržení, rámečky popisků, kandidáty šipek). Je pro vývojáře, ale když hlásíte chybu v kreslení, může pomoct snímek obrazovky s ním.
   ],
@@ -885,7 +963,7 @@ Přehled ukáže také klávesa #kl[?] nebo #ui[Klávesové zkratky] v nápověd
       (kl[D], [v tyčinkovém modelu: kuličky a tyčinky, tyčinky, kalotový]),
       (kl[G], [v tyčinkovém modelu: zkratky rozkreslené, nebo jako koule]),
       (kl[H], [v tyčinkovém modelu: vodíky všechny, malé, žádné, postupně]),
-      ([#kl[Mezerník] #kl[Enter]], [#ui[Použít tento pohled]; v tyčinkovém modelu #ui[Dát na plátno]]),
+      ([#kl[Mezerník] #kl[Enter]], [#ui[Použít tento pohled]\; v tyčinkovém modelu #ui[Dát na plátno]]),
       (kl[Esc], [zavřít okno]),
     ))
     #tabulka([Při psaní textu], (
@@ -960,7 +1038,7 @@ Cesta ven z olomolu záleží na tom, co chcete dělat dál:
   [dál pracovat na kresbě později], [#ui[Uložit] (#kl[Ctrl+S]): kresba olomolu (.olom) se vším všudy],
   [dát ji do Wordu, PowerPointu nebo Dokumentů Google], [#ui[Kopírovat jako obrázek] (#kl[Ctrl+Shift+C]), pak tam #kl[Ctrl+V]],
   [vytisknout ji nebo z ní udělat PDF], [#ui[Export] → #ui[PDF / Tisk…]],
-  [dál ji upravovat v Inkscapu], [#ui[SVG]],
+  [dál ji upravovat v Inkscapu], [#ui[SVG] → #ui[Kopírovat], pak tam #kl[Ctrl+V], nebo #ui[SVG] → #ui[Soubor]],
   [poslat ji kolegovi nebo studentům], [#ui[Kopírovat odkaz], nebo soubor .olom],
   [ukázat ji na přednášce], [#ui[Promítat] #ik("present") (@promitani)],
   [otevřít ji v programu Ketcher], [#ui[Soubor se strukturou]: KET],
@@ -985,7 +1063,7 @@ Kresba (.olom, KET, reakce, CDXML) se otevře ve vlastní kartě (@karty). Soubo
 
 Každá kresba se otevře ve vlastní kartě, s vlastním krokem zpět, souborem i zobrazením, takže úloha a její řešení nebo schéma a molekuly k němu leží vedle sebe. Karty se objeví pod horní lištou, jakmile jsou kresby dvě; název kresby je pak na její kartě.
 
-- Kliknutí na kartu ukáže její kresbu, dvojklik na kartu vpředu ji přejmenuje a kartu přetažením přesunete mezi ostatními.
+- Kliknutí na kartu ukáže její kresbu, dvojklik na kartu vpředu ji přejmenuje a kartu přetažením přesunete mezi ostatními. Dotykem kartu před tažením chvíli podržte (rychlé přejetí posouvá karty); podržení a puštění otevře její nabídku.
 - #ik("close") na kartě nebo kliknutí prostředním tlačítkem kresbu zavře; má-li změny, které nejsou v souboru, olomol se nejdřív zeptá. + na konci karet (nebo #ik("newDoc")) začne novou kresbu.
 - Pravé tlačítko na kartě nabídne #ui[Duplikovat kresbu] (kopii v nové kartě, třeba z úlohy pro její řešení), #ui[Přejmenovat] a #ui[Zavřít].
 - V nainstalované aplikaci přepínají #kl[Ctrl+Tab] a #kl[Ctrl+Shift+Tab] na další a předchozí kresbu (v prohlížeči tyto klávesy patří jeho vlastním kartám).
@@ -994,7 +1072,7 @@ Všechny otevřené kresby se uchovávají a příště jsou zpátky (@ulozeni).
 
 == Promítání: kresby přes celou obrazovku <promitani>
 
-#ui[Promítat] #ik("present"), poslední tlačítko horní lišty, ukáže otevřené kresby přes celou obrazovku, bez lišt a panelů, každou zvětšenou na celou plochu: přesně pro přednášku nebo seminář. #kl[→], #kl[↓], #kl[Mezerník] nebo #kl[Page Down] (co posílá prezentér) ukáže další kresbu, #kl[←], #kl[↑] nebo #kl[Page Up] předchozí, #kl[Home] a #kl[End] první a poslední. Když pohnete myší, objeví se dole malá lišta s číslem a názvem kresby a tlačítky zpět a dál. #kl[Esc] vás vrátí ke kreslení a každá kresba je, jak byla. Mezitím nejde nic měnit; kolečko myši ale dál zvětšuje.
+#ui[Promítat] #ik("present"), poslední tlačítko horní lišty, ukáže otevřené kresby přes celou obrazovku, bez lišt a panelů, každou zvětšenou na celou plochu: přesně pro přednášku nebo seminář. #kl[→], #kl[↓], #kl[Mezerník] nebo #kl[Page Down] (co posílá prezentér) ukáže další kresbu, #kl[←], #kl[↑] nebo #kl[Page Up] předchozí, #kl[Home] a #kl[End] první a poslední. Když pohnete myší, objeví se dole malá lišta s číslem a názvem kresby a tlačítky zpět a dál. #kl[Esc] vás vrátí ke kreslení a každá kresba je, jak byla. Mezitím nejde nic měnit; kolečko myši ale dál zvětšuje. Dotykem přejeďte doleva na další kresbu a doprava na předchozí; klepnutí ukáže lištu.
 
 Dejte každý krok do vlastní karty, napřed úlohu a za ni řešení, a promítání je projde popořadě.
 
@@ -1004,16 +1082,15 @@ Dejte každý krok do vlastní karty, napřed úlohu a za ni řešení, a promí
   [
     Nabídka #ui[Export] v horní liště nabízí:
 
-    - #ui[SVG] (#ui[vektorový, pro Inkscape]): čistý vektorový obrázek, ve kterém text zůstane textem. Nejlepší volba pro tisk, plakáty a další úpravy.
-    - #ui[PNG] (#ui[4× rozlišení]): obrázek v rastru s průhledným pozadím, nebo bílým, když zaškrtnete #ui[Bílé pozadí]. Nese svou velikost, takže ho Word a PowerPoint vloží tak velký, jak určuje styl kresby.
-    - #ui[Kopírovat jako obrázek] (#kl[Ctrl+Shift+C]): PNG do schránky a vedle něj SVG pro programy, které ho umějí; průhledný nebo s #ui[Bílé pozadí].
+    - #ui[SVG] (#ui[vektorový, pro Inkscape]): čistý vektorový obrázek, ve kterém text zůstane textem, nejlepší volba pro tisk, plakáty a další úpravy. #ui[Soubor] ho uloží; #ui[Kopírovat] dá do schránky jeho kód a #kl[Ctrl+V] v Inkscapu vloží samotnou kresbu, čáry i písmena připravené k úpravám, bez souboru mezi tím.
+    - #ui[PNG] (#ui[4× rozlišení]): obrázek v rastru s průhledným pozadím, nebo bílým, když zaškrtnete #ui[Bílé pozadí]. Nese svou velikost, takže ho Word a PowerPoint vloží tak velký, jak určuje styl kresby. #ui[Soubor] ho uloží; #ui[Kopírovat] (#kl[Ctrl+Shift+C], nebo #ui[Kopírovat jako obrázek] v nabídce pravého tlačítka) ho dá do schránky pro Word, PowerPoint nebo Dokumenty Google, a kde to prohlížeč umí (Chrome, Edge), i obrázek SVG vedle něj. Na tabletu nebo telefonu ho #ui[Sdílet] pošle do jiné aplikace.
     - #ui[PDF / Tisk…]: kresba sama na stránce, ve velikosti podle svého stylu a menší jen tehdy, když se nevejde, široká na šířku. V okně tisku prohlížeče zvolte #ui[Uložit jako PDF] pro vektorové PDF, nebo tiskárnu.
     - #ui[Kopírovat odkaz]: viz @odkazy.
     - #ui[Soubor se strukturou]: KET (pro Ketcher), Molfile, SDF, SMILES, InChI a XYZ (3D souřadnice). U formátu nabídka napíše, co z kresby neudrží (#ui[bez: zahnuté šipky, barvy…]).
 
     Když je něco vybrané, je zaškrtnuté #ui[Jen výběr] a exportuje se jen výběr. Odškrtnutím exportujete celou kresbu.
 
-    Obrázky SVG a PNG z olomolu nesou neviditelně v sobě i kresbu, takže #ui[Otevřít] nebo přetažení obrázku do okna vrátí samotnou kresbu. Program, který obrázek upravuje, ji může zahodit, a obrázek zkopírovaný do schránky ji nemá.
+    Obrázky SVG a PNG z olomolu nesou neviditelně v sobě i kresbu, takže #ui[Otevřít] nebo přetažení obrázku do okna vrátí samotnou kresbu. Program, který obrázek upravuje, ji může zahodit, a obrázek zkopírovaný přes #ui[PNG] → #ui[Kopírovat] ji nemá.
 
     Soubory se strukturou nesou atomy, polohy, náboje, izotopy, radikály a klíny ve standardních formátech. Jejich čtení zpět je vyzkoušené v olomolu, v RDKit a v Indigu, ne v jiných programech. *Volné páry, zahnuté šipky, závorky, částečné vazby a barvy se ale zachovají jen ve vlastních souborech olomolu, v odkazech a v obrázcích.* KET jich pro Ketcher udrží nejvíc: zkratky jako jeho skupiny a Haworthovy a Fischerovy projekce i se stereochemií jako klíny.
 
@@ -1022,9 +1099,11 @@ Dejte každý krok do vlastní karty, napřed úlohu a za ni řešení, a promí
   obr("img/export.png"),
 )
 
-== Do Wordu, PowerPointu a Dokumentů Google
+== Do Wordu, PowerPointu, Dokumentů Google a Inkscapu
 
-Vyberte, co chcete přenést, nebo nic, pak se vezme celá kresba. Stiskněte #kl[Ctrl+Shift+C], nebo zvolte #ui[Export] → #ui[Kopírovat jako obrázek], a pak ve Wordu, PowerPointu nebo Dokumentech Google stiskněte #kl[Ctrl+V].
+Vyberte, co chcete přenést, nebo nic, pak se vezme celá kresba. Stiskněte #kl[Ctrl+Shift+C], nebo zvolte #ui[Export] → #ui[PNG] → #ui[Kopírovat], a pak ve Wordu, PowerPointu nebo Dokumentech Google stiskněte #kl[Ctrl+V].
+
+Do Inkscapu zvolte #ui[Export] → #ui[SVG] → #ui[Kopírovat] a stiskněte tam #kl[Ctrl+V]: kresba přijde jako vlastní objekty Inkscapu, každá čára a písmeno k úpravám.
 
 Nejostřejší je v tištěné práci SVG: Word i PowerPoint ho vloží (Vložení → Obrázky) a při zvětšení se nerozmaže. Pro časopis zvolte nejdřív jeho styl (#ui[Nastavení] → #ui[Styl]: #ui[ACS], #ui[RSC] nebo vlastní, @nastaveni) a obrázky vyjdou ve velikosti, jakou žádá.
 

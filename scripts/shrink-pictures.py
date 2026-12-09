@@ -5,24 +5,27 @@ scripts/manual-shots.mjs runs it on the pictures it takes; by hand:
 
     python3 scripts/shrink-pictures.py docs/img docs/en/img
 
-Needs Pillow (Fedora: python3-pillow). A picture already in 256 colours, or one that wouldn't get smaller,
-is left as it is."""
+Needs Pillow with libimagequant (pngquant's library; Fedora's python3-pillow has it): without it the pictures
+are left in full colour. A picture already in 256 colours, or one that wouldn't get smaller, is left as it is.
+
+(Not Pillow's median cut: it merges a colour that covers little of the picture into a larger one, so the dock's
+S, P and F came out red, red and grey, and a 3D model's shading fell into bands, a ringed dot for the shine on a
+nitrogen. libimagequant keeps small patches of colour and smooth shading.)"""
 import os
 import sys
 
-from PIL import Image
+from PIL import Image, features
+
+QUANTIZER = features.check('libimagequant')
 
 
 def shrink(path):
     image = Image.open(path)
-    if image.mode == 'P':
+    if image.mode == 'P' or not QUANTIZER:
         return None
     before = os.path.getsize(path)
-    # (median cut keeps the app's flat colours exact; a picture with see-through parts needs the octree)
-    if 'A' in image.getbands():
-        small = image.convert('RGBA').quantize(256, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE)
-    else:
-        small = image.convert('RGB').quantize(256, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+    # (see-through parts kept as they are)
+    small = image.convert('RGBA' if 'A' in image.getbands() else 'RGB').quantize(256, method=Image.Quantize.LIBIMAGEQUANT)
     out = path + '.small'
     small.save(out, format='PNG', optimize=True)
     after = os.path.getsize(out)
@@ -43,6 +46,8 @@ def main(folders):
             if done:
                 total[0] += done[0]
                 total[1] += done[1]
+    if not QUANTIZER:
+        print('pictures not shrunk: this Pillow has no libimagequant (they stay in full colour)')
     if total[0]:
         print(f'pictures: {total[0] / 1e6:.1f} MB → {total[1] / 1e6:.1f} MB')
 

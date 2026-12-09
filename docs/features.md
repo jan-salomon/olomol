@@ -73,7 +73,8 @@ ChemSketch):
   OC(=O)c1ccccc1O -> aspirin`), are drawn in a row with reaction arrows, each a
   SMILES, an InChI or a name; one not found is written as text. It also finds the open drawings and
   recent files, and opens an olomol link or its #part pasted in. A SMILES,
-  InChI or CID comes first; a word finds what olomol has before PubChem.
+  InChI or CID comes first, and so does a word OPSIN reads as a name (pentane,
+  carbonate); other words find what olomol has before PubChem.
 - Charges and **δ+ / δ−** (beside a bare corner where there is room),
   **unpaired electrons** as the electron count gives them (an H count set one
   lower leaves its electron unpaired, ·CH₃, ·NH₂, two lower a carbene's pair, :CH₂;
@@ -104,8 +105,8 @@ ChemSketch):
   chosen (a Diels–Alder's HOMO and LUMO); curved arrows start and end on lobes.
   In Turn in 3D the p orbitals stand upright to the molecule's plane as
   seen, on the side they were drawn on. .olom files and KET keep them.
-- **Brackets** (tool on the left, key K, or "Brackets" in the panel for
-  the selected atoms): round a whole molecule for a **transition state**
+- **Brackets** (tool on the left, key K; with atoms selected, either puts
+  them round those at once): round a whole molecule for a **transition state**
   (‡) or an **ion** ([Fe(CN)₆]⁴⁻; the panel puts ‡, + or − at the top
   right, or anything you type), round part of a chain for a **repeating
   unit**: the brackets cross the bonds that leave it, at their middle,
@@ -114,15 +115,18 @@ ChemSketch):
   pictures); other structure files don't.
 - **Abbreviations** that count: Me, Et, iPr, tBu, Ph, Bn, Ac, Bz, Boc,
   Cbz, Fmoc, Ts, Ms, Tf, TMS, TBS, TIPS, OMe, OAc, OTs, OTf, CO2Et, CO2H,
-  CHO, CH2OH, CN, CF3, NO2, NHBoc and more (periodic table dialog, or typed
-  into the element field; Ac is acetyl and Ts tosyl there). Formulas and
+  CHO, CH2OH, CN, CF3, NO2, CONH2, COCl, N3, SO2NH2, OPO3H2, NHBoc and more
+  (Templates → Abbreviations, the badges on the functional groups' cards, or
+  typed into the element field; Ac is acetyl and Ts tosyl there). Formulas and
   masses include them, files and identifiers get the whole group; left of
-  their bond they are written backwards (MeO–, EtO2C–). **Draw out** turns
+  their bond they are written backwards (MeO–, EtO2C–, H2NO2S–). Any other
+  label of element symbols (SO2Cl, CH2CH3) sits on its bond by its first atom
+  and is written backwards by element to the left of one (ClO2S–). **Draw out** turns
   one into its atoms, **Abbreviate** a selected group back into its label.
   Charged groups too: SO3⁻, CO2⁻ (COO⁻), OPO3²⁻, OPO3H⁻, PO3²⁻, the charge on
   the label and, drawn out, on the O. Generic labels (R, X, Nu, Ar) stay placeholders.
 - **Draw the H**: the implicit hydrogens of the selected atoms as atoms of
-  their own, for arrows to and from them (and back: Hide drawn H).
+  their own, for arrows to and from them (and back: Hide the H).
 - **Compound numbers**: a bold text dragged or typed under a molecule goes
   on its anchor (below, above, left or right) and moves with it.
 - **IUPAC names**: **Name** (panel, context menu, search bar) gives a
@@ -234,13 +238,13 @@ between the wide ends of two wedges is drawn bold, also along a short
 chain (the bridge of a morphinan, the front of a Haworth ring), and wedge
 ends meet the next bond without a notch.
 
-**Aromatize** (in the panel, for the selected molecules or all): aromatic
+**Rings → aromatic** (in the panel, for the selected molecules): aromatic
 rings get a circle (or dashed lines, see Settings) and charged groups that
 are the same in their resonance forms (COO⁻, NO₂, SO₃⁻, guanidinium, O₃)
 are drawn with dashed partial bonds and δ charges; a charge spread over a
 ring (C₅H₅⁻, C₇H₇⁺) goes in its middle. The bonds stay single and double
 underneath, so formulas, lone pairs and files don't change, and other
-programs read the Kekulé structure. **Kekulé** takes it back.
+programs read the Kekulé structure. **Rings → Kekulé** takes it back.
 
 **The panel on the right** shows the selection: the formula, and its
 **Info** button opens a card beside the panel (it closes when you select
@@ -258,13 +262,19 @@ part of a molecule. Then for atoms the element, charge, unpaired electrons, lone
 hydrogens; for bonds order, stereo and where a double bond's second line
 goes; for curved arrows pair/one electron and "Other way". **Colours** for
 atoms, bonds, arrows and text (ten colours, the ones used last, and more
-from the rainbow: a larger choice or a colour code such as #c05), also with the
-paint tool. **Highlights**, as in RDKit's drawings: soft colour behind
+from the rainbow: the ones used last, a grid, sliders that mix one by HSL
+or RGB, what is selected taking it as you drag, one undo step for the drag,
+and a colour code such as #c05), also with the paint tool (a beaker pouring
+its colour). **Highlights**, as in RDKit's drawings: soft colour behind
 atoms, bonds and texts to mark a group (panel or highlighter tool), and **filled
 rings** (the highlighter clicked inside a ring, also in any colour from its
 rainbow; a round bite keeps the colour off
 written atoms, goes when the ring is broken, and the highlighter's "No
-highlight" or the eraser takes it away). **One compound** joins
+highlight" or the eraser takes it away; a click with the select tool selects
+the fill alone, for its colour and pattern). A highlight or a fill takes a
+**pattern** in its own colour, told apart without colour (black and white,
+colour-blind readers): hatched, lines, dots, cross-hatched, rings, waves or
+dashes. **One compound** joins
 molecules such as K⁺, K⁺ and SiF₆²⁻ into one by invisible links: they
 move, line up in a grid and count as one (formula K₂SiF₆); Settings shows
 the links. An atom with too many bonds gets a dashed red ring on screen. Black-and-white mode
@@ -313,8 +323,9 @@ model (each built on its own; molecules held by hydrogen bonds, a dimer or a
 base pair, docked along them),
 turned with the mouse or the arrow keys (Shift: in the plane of the page)
 and drawn as seen, the back paler; **Use this view** puts it on the canvas
-with wedges that keep R/S, E/Z and Λ/Δ, and **Clearest view** goes back
-to the view it starts with. The model has the conformation drawn (as for
+with wedges that keep R/S, E/Z and Λ/Δ, and **Clearest view** turns
+to the clearest view (a molecule drawn from a view used before opens as drawn, and
+Clearest view finds its clearest view again). The model has the conformation drawn (as for
 Redraw's 3D drawings), and a metal complex is optimised as a whole by
 UFF. **Stick model** (S) shows the model itself: balls and sticks with
 their true lengths and angles, every hydrogen, double and triple bonds,
@@ -325,8 +336,8 @@ with its name; **Hydrogens** (H) all, small (those the model adds small and
 close to their atoms) or none, in turn. **Save picture** saves the stick model as
 PNG or SVG. The window remembers G and H until the tab is closed. How
 much paler the back is: Settings → **Depth cue**, and on or off for one
-molecule in the panel. A molecule drawn from Turn in 3D keeps its 3D shape:
-Turn in 3D… in its panel opens on it again as drawn, a complex or a
+molecule drawn from 3D in the panel. A molecule drawn from Turn in 3D keeps its 3D shape:
+Turn in 3D opens on it again as drawn, a complex or a
 transition state too. An XYZ file is exactly the 3D model shown (the one in
 the drawing, or the one Turn in 3D opens on); a complex's 3D model and file
 have UFF's metal–ligand bonds, only the drawing from 3D draws them longer.
@@ -334,9 +345,13 @@ have UFF's metal–ligand bonds, only the drawing from 3D draws them longer.
 **3D models on the canvas** (**Put on canvas** in Turn in 3D's stick
 model): the model beside its molecule, in its colours and highlights; in the
 panel ball and stick, sticks or space-filling (van der Waals radii),
-hydrogens all, small or none, shorthands drawn out or as balls, size ½ to
-2, turned by three sliders (left–right, back–forward, in the page) or in
-Turn in 3D (Apply); **Hide the drawing** leaves only the model. When the molecule
+hydrogens all, small or none, shorthands drawn out or as balls, its own depth
+cue on or off, size ½ to 2, turned by three sliders (left–right, tilt, in the
+page) or in Turn in 3D (Apply); **Hide the drawing** leaves only the model.
+The model shows what the drawing says: an aromatic ring drawn so has a circle
+in its plane (dashed if Settings say so), COO⁻ and NO₂ bonds of one and a
+half (a stick and a dashed one), and a filled ring a see-through fill, as a
+highlight is. When the molecule
 changes (an atom, a charge, a bond, a wedge, the conformation drawn: a chair
 flipped; not a move or a colour), the model stays as built, in a dashed
 frame, and **Update** builds it again, seen from the same side. Selected,
@@ -429,7 +444,8 @@ carbons selected: all of a molecule's, or single ones); charges as + − or circ
 dashed lines; lone pairs as dots or bars (Lewis,
 as taught in Czechia and Germany); coordination bonds as arrows or plain lines;
 One compound's links hidden or shown; the colour of new curved arrows (e.g.
-red); the **language**; light, dark or automatic theme; animations on or off
+red); the **language**; light, dark or automatic theme; the **icons** simple
+(lines) or duotone, their shapes tinted grey or blue; animations on or off
 (by default as the system asks); debug mode.
 
 **Languages**: English, Czech and German. The browser's language is used
@@ -505,9 +521,11 @@ its own, the height, and a Try it link.
   bond orders from the valences (with charges where nothing else fits:
   nitro, carboxylate, ammonium), R/S and E/Z from the geometry, and is
   then drawn in 2D.
-- **Copy as picture** (Ctrl+Shift+C): a PNG on the clipboard, with an SVG
-  beside it for programs that take one, to paste into Word, PowerPoint or
-  Google Docs.
+- **Copy as picture** (Ctrl+Shift+C, or Export → PNG → Copy): a PNG on the
+  clipboard, with an SVG picture beside it where the browser can, to paste
+  into Word, PowerPoint or Google Docs. **Export → SVG → Copy**: the SVG
+  file's code as text, which Inkscape (1.1 or later) pastes as the drawing
+  itself, in any browser.
 - **Copy link** (Export menu): a link with the drawing inside it (in the
   part after #, which browsers don't send to the server). Whoever opens it
   gets the drawing; their own comes back with Ctrl+Z. A link can also say

@@ -89,7 +89,9 @@ other than `smiles` or `drawing` changed, or the element moved in the page), cal
 later ones wait for it again.
 
 A colour is a hex colour, `'#2563eb'` or `'#26e'`. A highlight can also have a pattern, told apart without its colour:
-`'hatch:#f87171'` (diagonal stripes), `'lines:#2563eb'` (upright ones), `'dots:#7c3aed'`. Anything else is refused
+`'hatch:#f87171'` (diagonal stripes), `'lines:#2563eb'` (upright ones), `'dots:#7c3aed'`, `'cross:…'` (both
+diagonals), `'rings:…'` (open circles), `'waves:…'` (wavy lines across) or `'dashes:…'` (short dashes, staggered).
+Anything else is refused
 with an error, and a drawing given with other colours is drawn without them.
 
 | Call | |

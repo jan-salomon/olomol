@@ -2,7 +2,7 @@
 // from src/ui/icons.jsx through Vite (it reads the JSX) and React's static
 // markup, so the manual shows the very symbols of the app.
 //   node scripts/manual-icons.mjs
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createServer } from 'vite';
 
@@ -14,11 +14,13 @@ try {
   const ink = '#1c1f26';
   for (const [name, icon] of Object.entries(icons)) {
     // (the colour written out: not every SVG reader knows currentColor)
-    const markup = renderToStaticMarkup(icon).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ').replaceAll('currentColor', ink);
+    // (and the app's colours the stylesheet gives, Settings → Icons' samples: the text's, olomol's blue, light theme)
+    const markup = renderToStaticMarkup(icon).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ').replaceAll('currentColor', ink)
+      .replaceAll('var(--text)', ink).replaceAll('var(--icon-blue-alpha)', '0.3').replaceAll('var(--icon-blue)', '#4a86ff');
     writeFileSync(`${OUT}/${name}.svg`, markup);
   }
-  // the paint tool (a black swatch) and the highlighter (on yellow), as on the rail
-  writeFileSync(`${OUT}/barva.svg`, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20"><circle cx="12" cy="12" r="8" fill="${ink}"/></svg>`);
+  // the paint tool (its beaker, in black, as on the rail with black chosen) and the highlighter (on yellow), as on the rail
+  writeFileSync(`${OUT}/barva.svg`, readFileSync(`${OUT}/paint.svg`, 'utf8'));
   const marker = renderToStaticMarkup(icons.highlighter).replace(/^<svg[^>]*>/, '').replace(/<\/svg>$/, '');
   writeFileSync(`${OUT}/zvyraznovac.svg`, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20"><rect width="24" height="24" rx="6" fill="#fff09a"/><g transform="translate(2.4 2.4) scale(0.8)" fill="none" stroke="${ink}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${marker.replaceAll('currentColor', ink)}</g></svg>`);
   // the help button: a question mark on the selected tool's gradient

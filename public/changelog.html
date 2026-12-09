@@ -137,8 +137,181 @@
     </div>
   </header>
 
+  <section id="v0.8.0">
+    <h2>0.8.0 <span class="date" data-date="2026-12-09">9 December 2026</span> <span class="newest"><span lang="cs">nejnovější</span><span lang="en">newest</span><span lang="de">neueste</span></span></h2>
+    <img class="band" src="changelog/banner-0.8.0.svg" width="1200" height="200" loading="lazy" alt="A tablet running olomol, an SN2 step on it, a fingertip on the head of the curved arrow it drew; butadiene and maleic anhydride, their two arrows merging into one, to the Diels–Alder adduct; the 3D model of aspirin's anion, a circle and a see-through fill in its ring and its carboxylate's bonds one and a half; Met-enkephalin drawn from its sequence YGGFM typed into the search bar; and adrenaline highlighted with patterns, its ring hatched, its catechol OH groups dotted and its N-methylamine cross-hatched">
+    <div lang="cs">
+      <p class="summary">olomol prstem i perem: na tabletu, telefonu a interaktivní tabuli. A peptidy podle sekvence, zvýraznění se vzory a kresba rovnou do Inkscapu.</p>
+      <h3>Dotykové obrazovky</h3>
+      <ul>
+        <li><strong>Dotykové ovládání</strong> (<em>Nastavení → Dotykové ovládání</em>: <em>Auto</em>, nebo <em>Zap.</em> pro dotykový notebook či tabuli): větší tlačítka, nápovědy v klepnutích a lišta u výběru s <em>Vybrat další</em>, <em>Duplikovat</em>, <em>Kopírovat</em>, <em>Smazat</em>, <em>Převrátit</em> a <em>Překreslit</em>.</li>
+        <li>Dva prsty posouvají a zvětšují, podržený prst otevře kontextovou nabídku, dvojité a trojité klepnutí vybere molekulu a její řádek schématu, dvojí klepnutí dvěma prsty vrátí krok zpět.</li>
+        <li>Prst nemůže najet myší, a tak nástroje ukážou samy, kde může začít a skončit zahnutá nebo reakční šipka.</li>
+        <li>Klepnutí zůstane klepnutím, i když se prst trochu pohne, tenké věci se trefí snáz a pero kreslí, i když na obrazovce leží ruka.</li>
+        <li>Přejetím v <em>Promítat</em> na další kresbu, dvěma prsty otáčení v <em>Otočit ve 3D</em>; na telefonu složený panel, nabídky, které se vejdou, <em>Export → PNG → Sdílet</em> do jiné aplikace a tisk, který funguje.</li>
+      </ul>
+      <h3>Peptidy a vyhledávání</h3>
+      <ul>
+        <li><strong>Peptidy</strong>: sekvence ve vyhledávacím řádku (Ala-Gly-Ser nebo AGS) se nakreslí tak, jak ji kreslí učebnice, nebo jak je při pH 7.</li>
+        <li>Prázdné plátno začíná vyhledávacím polem s příklady toho, co umí přečíst.</li>
+        <li>Název, který přečte OPSIN, je ve vyhledávacím řádku první: <em>pentane</em> nakreslí pentan, <em>carbonate</em> uhličitanový anion.</li>
+      </ul>
+      <h3>Barvy a zvýraznění</h3>
+      <ul>
+        <li><strong>Vzory</strong>: zvýraznění nebo vyplněný kruh šrafované, s čarami, tečkami, křížovým šrafováním, kroužky, vlnkami nebo čárkami, ve své barvě (<em>Vzor</em> v panelu). Zvýraznění se tak rozliší i černobíle a pro barvoslepé čtenáře.</li>
+        <li><strong>Míchání barvy</strong>: <em>Další barvy</em> mají vedle mřížky a kódu barvy posuvníky podle odstínu, sytosti a světlosti, nebo podle červené, zelené a modré. Vybrané se barví už během tažení a jedno <em>Zpět</em> vrátí celé tažení.</li>
+        <li>Kliknutí do vyplněného kruhu vybere jeho výplň, takže jí v panelu změníte barvu a vzor.</li>
+      </ul>
+      <h3>Zkratky</h3>
+      <ul>
+        <li>CONH₂, COCl, N₃, SO₂NH₂ a OPO₃H₂ se počítají za to, co znamenají, a nabízejí je karty jejich šablon, fosfát i jako OPO₃²⁻.</li>
+        <li>Popisek ze značek prvků (SO₂Cl, CH₂CH₃) sedí na vazbě svým prvním atomem a vlevo od vazby se píše obráceně (ClO₂S).</li>
+      </ul>
+      <h3>Reakční schémata</h3>
+      <ul>
+        <li><strong>Slévající se šipky</strong>: táhněte šipku do hrotu jiné a z dvou reaktantů vede jedna reakce (A + B → C); s větví navíc vznikne X (A + B → C + D). <em>Rozdělit na samostatné šipky</em> v kontextové nabídce ji zase rozloží. Nástroj šipky u ukazatele ukáže, kde může šipka na jiné začít nebo skončit.</li>
+        <li><em>Zarovnat → Síť</em> rozestaví molekuly cyklu rovnoměrně po kruhu a <em>Velikost</em> v panelu (u vybraného schématu, spolu s <em>Otočit</em>) ho zvětší, šipky se při tažení přepočítávají. Rozvětvená či slévající se šipka v cyklu vede po kruhu, co do něj vstupuje nebo z něj vystupuje, stojí venku.</li>
+        <li>Šipky v rozvrženém schématu sedí těsně u velkých nepravidelných molekul a rozvětvené a slévající se šipky v <em>Uspořádat ručně</em> míří ze středů molekul.</li>
+      </ul>
+      <h3>Export</h3>
+      <ul>
+        <li>SVG i PNG mají v <em>Exportu</em> tlačítka <em>Soubor</em> a <em>Kopírovat</em>. <em>SVG → Kopírovat</em> dá do schránky kód obrázku a <em>Ctrl+V</em> v Inkscapu vloží samotnou kresbu, připravenou k úpravám, bez souboru mezi tím.</li>
+      </ul>
+      <h3>Panel</h3>
+      <ul>
+        <li><strong>Přehlednější panel</strong>: jednorázové akce jsou dlaždice (ikona nad názvem, tři v řadě), barvy a zvýraznění v úzkých pruzích, každá volba a každé zaškrtávátko má název vlevo. Pořadí se s výběrem nemění, takže ruka ví, kde co je; co platí jen někdy, je na konci.</li>
+        <li><em>Kruhy</em>: <em>Kekulé</em> nebo <em>aromatické</em> v jednom řádku místo dvou tlačítek. <em>Číslování IUPAC</em> a <em>R/S, E/Z, Λ/Δ</em> jsou zaškrtávátka jako ostatní; ručně zadaná čísla smaže odškrtnutí.</li>
+        <li><em>Nakreslit H</em>, <em>Skrýt H</em>, <em>Rozkreslit</em> a <em>Zkratkou</em> mají každá svou ikonu. <em>Otočit ve 3D</em> a <em>Závorky</em> jsou jen v lištách, kde působí na výběr jedním klepnutím.</li>
+        <li><strong>Ikony</strong> (<em>Nastavení → Ikony</em>): jednoduché z čar, nebo dvoubarevné, s tvary vybarvenými šedě či modře. Nové ikony má nástroj barvy (kádinka, která svou barvu lije), <em>Vybrat další</em>, <em>Kopírovat jako obrázek</em>, <em>Šablony</em>, periodická tabulka a vzhled.</li>
+      </ul>
+      <h3>3D modely</h3>
+      <ul>
+        <li>Aromatický kruh nakreslený jako aromatický má v 3D modelu kroužek v rovině kruhu (čárkovaný, je-li v <em>Nastavení → Aromatické</em> zvoleno <em>Čárkovaně</em>), COO⁻ a NO₂ vazby jeden a půl a vyplněný cyklus průsvitnou výplň jako zvýraznění. Na plátně, v <em>Otočit ve 3D</em> i v uložených obrázcích.</li>
+        <li>3D model má vlastní <em>Hloubkové stínování</em>; u ploché molekuly se už neukazuje. Posuvník <em>Náklon</em> (dříve Dozadu–dopředu), <em>Skrýt nákres</em> a <em>Otočit ve 3D…</em> jako dlaždice.</li>
+      </ul>
+      <h3>Opraveno</h3>
+      <ul>
+        <li>Drobnosti v kreslení: nabitý uhlík s <em>Uhlíky: čára</em>, klín vedle dvojné vazby.</li>
+        <li><em>Nejpřehlednější pohled</em> u molekuly nakreslené z dříve použitého pohledu najde nejpřehlednější pohled znovu, místo aby se vrátil k nakreslenému. Nákres v <em>Otočit ve 3D</em> má čárkované kroužky, jsou-li nastavené, a ukazuje vyplněné cykly.</li>
+        <li>Zahnutá šipka, jejímu začátku pozdější změna vzala elektrony (třeba nastavený náboj), už z kresby nezmizí: je čárkovaná, s červeným kroužkem na začátku, a panel řekne proč.</li>
+      </ul>
+    </div>
+    <div lang="en">
+      <p class="summary">olomol by finger and pen: on tablets, phones and classroom panels. And peptides from their sequence, highlights with patterns, and drawings straight into Inkscape.</p>
+      <h3>Touch screens</h3>
+      <ul>
+        <li>The <strong>touch layout</strong> (<em>Settings → Touch layout</em>: <em>Auto</em>, or <em>On</em> for a touch laptop or a panel): bigger buttons, hints in taps, and a bar by the selection with <em>Select more</em>, <em>Duplicate</em>, <em>Copy</em>, <em>Delete</em>, <em>Flip</em> and <em>Redraw</em>.</li>
+        <li>Two fingers pan and zoom, a finger held still opens the context menu, a double or triple tap selects the molecule or its reaction row, and two fingers tapped twice undo.</li>
+        <li>A finger can't hover, so tools show where a curved or reaction arrow can start and end.</li>
+        <li>A tap stays a tap when the finger rolls a little, thin things are easier to hit, and a pen draws while a hand rests on the screen.</li>
+        <li>Swipe between drawings in <em>Show</em>, twist with two fingers in <em>Turn in 3D</em>; on a phone, a folded panel, menus that fit, <em>Export → PNG → Share</em> to another app, and printing that works.</li>
+      </ul>
+      <h3>Peptides and the search</h3>
+      <ul>
+        <li><strong>Peptides</strong>: a sequence in the search bar (Ala-Gly-Ser or AGS) is drawn as textbooks draw it, or as at pH 7.</li>
+        <li>An empty canvas starts with the search field and examples of what it reads.</li>
+        <li>A name OPSIN reads comes first in the search bar: <em>pentane</em> draws pentane, <em>carbonate</em> the carbonate ion.</li>
+      </ul>
+      <h3>Colours and highlights</h3>
+      <ul>
+        <li><strong>Patterns</strong>: a highlight or a filled ring hatched, lined, dotted, cross-hatched, ringed, wavy or dashed, in its own colour (<em>Pattern</em> in the panel), so that highlights are told apart in black and white and by colour-blind readers.</li>
+        <li><strong>Mixing a colour</strong>: <em>More colours</em> has sliders by hue, saturation and lightness, or by red, green and blue, beside the grid and the colour code. What is selected takes the colour as you drag, and one <em>Undo</em> takes back the whole drag.</li>
+        <li>A click into a filled ring selects its fill, for its colour and pattern in the panel.</li>
+      </ul>
+      <h3>Abbreviations</h3>
+      <ul>
+        <li>CONH₂, COCl, N₃, SO₂NH₂ and OPO₃H₂ count as what they stand for, and their templates' cards offer them; the phosphate's also as OPO₃²⁻.</li>
+        <li>A label written in element symbols (SO₂Cl, CH₂CH₃) sits on its bond by its first atom, and is written backwards to the left of a bond (ClO₂S).</li>
+      </ul>
+      <h3>Reaction schemes</h3>
+      <ul>
+        <li><strong>Merging arrows</strong>: drag an arrow into another's head and two reactants make one reaction (A + B → C); with a branch too, an X (A + B → C + D). <em>Split into separate arrows</em> in the context menu takes it apart again. Near the pointer, the arrow tool shows where an arrow can start or end on another.</li>
+        <li><em>Align → Network</em> spaces a cycle's molecules evenly round its circle, and <em>Size</em> in the panel (the scheme selected, with <em>Turn</em>) makes it larger, its arrows following as you drag. A forked or merging arrow in a cycle runs along the circle; what goes in or out stands outside.</li>
+        <li>In a laid-out scheme, arrows sit close to large, uneven molecules, and in <em>Arrange by hand</em> forked and merging arrows aim from the molecules' middles.</li>
+      </ul>
+      <h3>Export</h3>
+      <ul>
+        <li>SVG and PNG each have <em>File</em> and <em>Copy</em> in <em>Export</em>. <em>SVG → Copy</em> puts the picture's code on the clipboard, and <em>Ctrl+V</em> in Inkscape pastes the drawing itself, ready to edit, with no file in between.</li>
+      </ul>
+      <h3>The panel</h3>
+      <ul>
+        <li><strong>A tidier panel</strong>: one-off actions are tiles (an icon over its name, three to a row), colours and highlights compact strips, and every choice and tick has its name on the left. The order never changes with the selection, so the hand learns where each thing is; what only sometimes applies comes last.</li>
+        <li><em>Rings</em>: <em>Kekulé</em> or <em>aromatic</em> in one row instead of two buttons. <em>IUPAC numbering</em> and <em>R/S, E/Z, Λ/Δ</em> are ticks like the others; unticking removes numbers set by hand.</li>
+        <li><em>Draw the H</em>, <em>Hide the H</em>, <em>Draw out</em> and <em>Abbreviate</em> have icons of their own. <em>Turn in 3D</em> and <em>Brackets</em> are only in the bars, where they act on the selection in one click.</li>
+        <li><strong>Icons</strong> (<em>Settings → Icons</em>): simple lines, or duotone, their shapes tinted grey or blue. New icons for the paint tool (a beaker pouring its colour), <em>Select more</em>, <em>Copy as picture</em>, <em>Templates</em>, the periodic table and the theme.</li>
+      </ul>
+      <h3>3D models</h3>
+      <ul>
+        <li>An aromatic ring drawn so has a circle in the 3D model, in the ring's plane (dashed if <em>Settings → Aromatic</em> is <em>Dashed</em>), COO⁻ and NO₂ have bonds of one and a half, and a filled ring a see-through fill, as a highlight is. On the canvas, in <em>Turn in 3D</em> and in saved pictures.</li>
+        <li>A 3D model has a <em>Depth cue</em> of its own; a flat molecule no longer shows one. The slider <em>Tilt</em> (Back–forward before), and <em>Hide the drawing</em> and <em>Turn in 3D…</em> as tiles.</li>
+      </ul>
+      <h3>Fixed</h3>
+      <ul>
+        <li>Small drawing fixes: a charged carbon with <em>Carbons: line</em>, a wedge beside a double bond.</li>
+        <li><em>Clearest view</em> for a molecule drawn from a view used before finds its clearest view again instead of going back to the drawn one. The drawing in <em>Turn in 3D</em> has dashed circles when set so, and shows filled rings.</li>
+        <li>A curved arrow whose start a later change took the electrons from (a charge set, say) no longer goes missing from the drawing: it is dashed, with a red ring at its start, and the panel says why.</li>
+      </ul>
+    </div>
+    <div lang="de">
+      <p class="summary">olomol mit Finger und Stift: auf Tablet, Smartphone und interaktiver Tafel. Dazu Peptide aus ihrer Sequenz, Hervorhebungen mit Mustern und Zeichnungen direkt in Inkscape.</p>
+      <h3>Touchscreens</h3>
+      <ul>
+        <li>Die <strong>Touch-Bedienung</strong> (<em>Einstellungen → Touch-Bedienung</em>: <em>Auto</em>, oder <em>An</em> für ein Touch-Laptop oder eine Tafel): größere Schaltflächen, Hinweise zum Tippen und eine Leiste an der Auswahl mit <em>Mehr auswählen</em>, <em>Duplizieren</em>, <em>Kopieren</em>, <em>Löschen</em>, <em>Spiegeln</em> und <em>Neu zeichnen</em>.</li>
+        <li>Zwei Finger verschieben und zoomen, ein gehaltener Finger öffnet das Kontextmenü, Doppel- und Dreifachtippen wählen das Molekül und seine Zeile im Schema, zweimal mit zwei Fingern tippen macht rückgängig.</li>
+        <li>Ein Finger kann nicht über etwas schweben, daher zeigen die Werkzeuge selbst, wo ein gebogener oder ein Reaktionspfeil beginnen und enden kann.</li>
+        <li>Ein Tippen bleibt ein Tippen, auch wenn der Finger etwas rollt, Dünnes trifft man leichter, und ein Stift zeichnet, auch wenn die Hand aufliegt.</li>
+        <li>Wischen zwischen Zeichnungen in <em>Vorführen</em>, Drehen mit zwei Fingern in <em>In 3D drehen</em>; auf dem Smartphone ein eingeklapptes Panel, Menüs, die passen, <em>Export → PNG → Teilen</em> an eine andere App und Drucken, das funktioniert.</li>
+      </ul>
+      <h3>Peptide und die Suche</h3>
+      <ul>
+        <li><strong>Peptide</strong>: Eine Sequenz in der Suchleiste (Ala-Gly-Ser oder AGS) wird gezeichnet, wie Lehrbücher sie zeichnen, oder wie bei pH 7.</li>
+        <li>Eine leere Zeichenfläche beginnt mit dem Suchfeld und Beispielen dafür, was es liest.</li>
+        <li>Ein Name, den OPSIN liest, steht in der Suchleiste zuerst: <em>pentane</em> zeichnet Pentan, <em>carbonate</em> das Carbonat-Ion.</li>
+      </ul>
+      <h3>Farben und Hervorhebungen</h3>
+      <ul>
+        <li><strong>Muster</strong>: eine Hervorhebung oder ein gefüllter Ring schraffiert, mit Linien, Punkten, Kreuzschraffur, Kringeln, Wellen oder Strichen, in ihrer eigenen Farbe (<em>Muster</em> im Panel). So lassen sich Hervorhebungen auch schwarz-weiß und von farbenblinden Lesern unterscheiden.</li>
+        <li><strong>Farben mischen</strong>: <em>Weitere Farben</em> hat neben dem Raster und dem Farbcode Regler nach Farbton, Sättigung und Helligkeit oder nach Rot, Grün und Blau. Die Auswahl nimmt die Farbe schon beim Ziehen an, und ein <em>Rückgängig</em> nimmt das ganze Ziehen zurück.</li>
+        <li>Ein Klick in einen gefüllten Ring wählt seine Füllung, für ihre Farbe und ihr Muster im Panel.</li>
+      </ul>
+      <h3>Abkürzungen</h3>
+      <ul>
+        <li>CONH₂, COCl, N₃, SO₂NH₂ und OPO₃H₂ zählen als das, wofür sie stehen, und die Karten ihrer Vorlagen bieten sie an, das Phosphat auch als OPO₃²⁻.</li>
+        <li>Eine Beschriftung aus Elementsymbolen (SO₂Cl, CH₂CH₃) sitzt mit ihrem ersten Atom an der Bindung und wird links von einer Bindung rückwärts geschrieben (ClO₂S).</li>
+      </ul>
+      <h3>Reaktionsschemata</h3>
+      <ul>
+        <li><strong>Zusammenlaufende Pfeile</strong>: Einen Pfeil in die Spitze eines anderen ziehen, und zwei Edukte ergeben eine Reaktion (A + B → C); mit einem Zweig dazu ein X (A + B → C + D). <em>In einzelne Pfeile teilen</em> im Kontextmenü zerlegt ihn wieder. Das Pfeilwerkzeug zeigt nahe dem Zeiger, wo ein Pfeil an einem anderen beginnen oder enden kann.</li>
+        <li><em>Ausrichten → Netzwerk</em> verteilt die Moleküle eines Zyklus gleichmäßig auf seinem Kreis, und <em>Größe</em> im Panel (beim ausgewählten Schema, mit <em>Drehen</em>) vergrößert ihn, die Pfeile folgen beim Ziehen. Ein verzweigter oder zusammenlaufender Pfeil im Zyklus läuft am Kreis entlang; was hinein- oder hinausgeht, steht außen.</li>
+        <li>In einem angeordneten Schema sitzen die Pfeile dicht an großen, unregelmäßigen Molekülen, und in <em>Von Hand anordnen</em> zielen verzweigte und zusammenlaufende Pfeile von den Mittelpunkten der Moleküle.</li>
+      </ul>
+      <h3>Export</h3>
+      <ul>
+        <li>SVG und PNG haben im <em>Export</em> je <em>Datei</em> und <em>Kopieren</em>. <em>SVG → Kopieren</em> legt den Code des Bildes in die Zwischenablage, und <em>Strg+V</em> in Inkscape fügt die Zeichnung selbst ein, bereit zum Bearbeiten, ohne Datei dazwischen.</li>
+      </ul>
+      <h3>Das Panel</h3>
+      <ul>
+        <li><strong>Ein übersichtlicheres Panel</strong>: einmalige Aktionen sind Kacheln (ein Symbol über ihrem Namen, drei in einer Reihe), Farben und Hervorhebungen schmale Leisten, und jede Auswahl und jedes Häkchen hat seinen Namen links. Die Reihenfolge ändert sich nicht mit der Auswahl, so lernt die Hand, wo was ist; was nur manchmal gilt, steht am Ende.</li>
+        <li><em>Ringe</em>: <em>Kekulé</em> oder <em>aromatisch</em> in einer Zeile statt zweier Schaltflächen. <em>IUPAC-Nummerierung</em> und <em>R/S, E/Z, Λ/Δ</em> sind Häkchen wie die anderen; das Häkchen entfernen löscht von Hand gesetzte Nummern.</li>
+        <li><em>H zeichnen</em>, <em>H ausblenden</em>, <em>Ausschreiben</em> und <em>Abkürzen</em> haben eigene Symbole. <em>In 3D drehen</em> und <em>Klammern</em> gibt es nur in den Leisten, wo sie mit einem Klick auf die Auswahl wirken.</li>
+        <li><strong>Symbole</strong> (<em>Einstellungen → Symbole</em>): einfach aus Linien oder zweifarbig, ihre Formen grau oder blau getönt. Neue Symbole für das Farbwerkzeug (ein Becherglas, das seine Farbe ausgießt), <em>Mehr auswählen</em>, <em>Als Bild kopieren</em>, <em>Vorlagen</em>, das Periodensystem und das Design.</li>
+      </ul>
+      <h3>3D-Modelle</h3>
+      <ul>
+        <li>Ein so gezeichneter aromatischer Ring hat im 3D-Modell einen Kreis in der Ringebene (gestrichelt, wenn <em>Einstellungen → Aromaten</em> auf <em>Gestrichelt</em> steht), COO⁻ und NO₂ haben anderthalbfache Bindungen und ein gefüllter Ring eine durchscheinende Füllung wie eine Hervorhebung. Auf der Zeichenfläche, in <em>In 3D drehen</em> und in gespeicherten Bildern.</li>
+        <li>Ein 3D-Modell hat einen eigenen <em>Tiefeneffekt</em>; ein flaches Molekül zeigt keinen mehr. Der Regler <em>Kippen</em> (vorher Hinten–vorn), <em>Zeichnung ausblenden</em> und <em>In 3D drehen…</em> als Kacheln.</li>
+      </ul>
+      <h3>Behoben</h3>
+      <ul>
+        <li>Kleine Korrekturen beim Zeichnen: ein geladenes C-Atom mit <em>C-Atome: Strich</em>, ein Keil neben einer Doppelbindung.</li>
+        <li><em>Übersichtlichste Ansicht</em> findet bei einem Molekül, das aus einer früher verwendeten Ansicht gezeichnet wurde, wieder die übersichtlichste Ansicht, statt zur gezeichneten zurückzukehren. Die Zeichnung in <em>In 3D drehen</em> hat gestrichelte Kreise, wenn so eingestellt, und zeigt gefüllte Ringe.</li>
+        <li>Ein gebogener Pfeil, dessen Anfang eine spätere Änderung die Elektronen genommen hat (etwa eine gesetzte Ladung), fehlt nicht mehr in der Zeichnung: Er ist gestrichelt, mit einem roten Ring am Anfang, und das Panel sagt, warum.</li>
+      </ul>
+    </div>
+  </section>
+
   <section id="v0.7.0">
-    <h2>0.7.0 <span class="date" data-date="2026-12-02">2 December 2026</span> <span class="newest"><span lang="cs">nejnovější</span><span lang="en">newest</span><span lang="de">neueste</span></span></h2>
+    <h2>0.7.0 <span class="date" data-date="2026-12-02">2 December 2026</span></h2>
     <img class="band" src="changelog/banner-0.7.0.svg" width="1200" height="200" loading="lazy" alt="β-D-Glucose drawn flat with wedges and turned into its Haworth projection; keys pressed for benzene's other Kekulé structure, Fe to Fe²⁺ and water's lone pairs; ammonium, nitrite and nitrate in a cycle; and serotonin numbered as its IUPAC name numbers it (3a, 7a; 1′, 2′ on its side chain), its name under it">
     <div lang="cs">
       <p class="summary">Newmanovy projekce, projekce kozlíku a Haworthovy projekce z kterékoli molekuly, ověřené názvy podle IUPAC, reakční schémata v řádcích a cyklech, rozvětvené šipky a klávesy, které při dalším stisku pokračují.</p>
