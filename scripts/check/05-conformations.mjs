@@ -1058,22 +1058,26 @@ export default async function run() {
     await clear();
     await projectionTool('newman');
     await page.mouse.click(700, 450);
-    await page.waitForTimeout(1500);
+    // (the projection drawn: a bond seen end on, its two carbons one over the other; not a fixed wait, a slow machine's)
+    await page.waitForFunction(() => !olomol.animation && [...olomol.doc.bonds.values()].some((b) => b.newman), null, { timeout: 15_000 }).catch(() => {});
     const middle = await state(async () => {
       const { endOnBonds } = await import('/src/chem/newman.js');
       const [bond] = endOnBonds(olomol.doc);
-      const a = olomol.doc.atoms.get(bond.a);
-      return [a.x, a.y];
+      const a = bond && olomol.doc.atoms.get(bond.a);
+      return a ? [a.x, a.y] : null;
     });
+    check(middle, 'the Newman tool on the empty canvas: its projection, a bond seen end on');
+    if (middle) {
     await projectionTool('sawhorse');
     await clickAt(middle);
-    await page.waitForTimeout(2500);
+    await page.waitForFunction(() => !olomol.animation && [...olomol.doc.bonds.values()].some((b) => b.sawhorse), null, { timeout: 15_000 }).catch(() => {});
     const made = await state(async () => {
       const { sawhorseOf } = await import('/src/chem/toSawhorse.js');
       const { endOnBonds } = await import('/src/chem/newman.js');
       return `${[...olomol.doc.bonds.values()].some((b) => sawhorseOf(olomol.doc, b))} ${endOnBonds(olomol.doc).length}`;
     });
     check(made === 'true 0', `the sawhorse tool on a Newman projection's middle: its sawhorse (sawhorse, Newman bonds left: ${made})`);
+    }
     await page.keyboard.press('Escape');
   }
 }

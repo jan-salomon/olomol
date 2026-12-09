@@ -16,7 +16,7 @@
 // only (it can't go onto the canvas), or saved as a picture (stickPicture). The hydrogens the model
 // added can be drawn small (smallHydrogens).
 import { elementColor } from '../chem/elements.js';
-import { plainColour } from '../model/colour.js';
+import { plainColour, sixDigits } from '../model/colour.js';
 
 const BALL = 0.24; // an atom's radius, in bond lengths (a hydrogen's smaller, a label's larger)
 const HYDROGEN = 0.16;
@@ -118,9 +118,9 @@ export function capInside(F, S, scale, beyond = 2 / scale, fine = true) {
   return { d: `M${at(e0)}${ellipseArc(t0, t1)}L${at(onLimb(a1, beyond))}${outline(a1, span)}Z`, evenodd: false };
 }
 
-// a colour (#rrggbb) mixed towards another by t
+// a colour (#rrggbb or #rgb) mixed towards another by t
 function mix(hex, toward, t) {
-  const c = (h) => [1, 3, 5].map((k) => Number.parseInt(h.slice(k, k + 2), 16));
+  const c = (h) => [1, 3, 5].map((k) => Number.parseInt(sixDigits(h).slice(k, k + 2), 16));
   const [a, b] = [c(hex), c(toward)];
   return `#${a.map((v, k) => Math.round(v + (b[k] - v) * t).toString(16).padStart(2, '0')).join('')}`;
 }
@@ -142,7 +142,7 @@ const srgb = (v) => {
   const k = Math.floor(x);
   return k >= 4096 ? SRGB[4096] : SRGB[k] + (SRGB[k + 1] - SRGB[k]) * (x - k);
 };
-const rgbOf = (hex) => [1, 3, 5].map((k) => Number.parseInt(hex.slice(k, k + 2), 16));
+const rgbOf = (hex) => [1, 3, 5].map((k) => Number.parseInt(sixDigits(hex).slice(k, k + 2), 16));
 const hexOf = (rgb) => `#${rgb.map((v) => Math.round(Math.min(255, Math.max(0, v))).toString(16).padStart(2, '0')).join('')}`;
 // A surface of colour `base` (its channels in linear light) facing `n` (a unit vector), as lit, in sRGB levels; seen
 // through `haze` of the background (`behind`, sRGB levels: the back of the model paler, as a ball's haze is laid over

@@ -7,7 +7,7 @@ import { lobePath } from './orbitals.js';
 import { FONTS, STYLE } from './style.js';
 import { modelMarkup } from './model3d.js';
 import { SIGN_SIZE } from './scene.js';
-import { isColour, isHighlight, patternOf, plainColour } from '../model/colour.js';
+import { isColour, isHighlight, patternOf, plainColour, sixDigits } from '../model/colour.js';
 
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 // Only colours go into the markup (src/model/colour.js): anything else, black (a highlight: none of its own)
@@ -41,8 +41,7 @@ const CANVAS_DARK = '#13151b';
 // A highlight colour on a dark background: blended into it, so light
 // bonds and labels stay readable on top.
 function dimmed(color) {
-  const hex = color.replace('#', '');
-  const full = hex.length === 3 ? [...hex].map((c) => c + c).join('') : hex;
+  const full = sixDigits(color).slice(1);
   const dark = [0x13, 0x15, 0x1b];
   return `#${[0, 2, 4].map((i, k) => Math.round(parseInt(full.slice(i, i + 2), 16) * 0.42 + dark[k] * 0.58).toString(16).padStart(2, '0')).join('')}`;
 }
@@ -88,7 +87,7 @@ function highlightPaint(given, dark, f = (v) => v) {
   const color = isHighlight(given) ? given : '#000000';
   const [kind, base] = patternOf(color);
   if (!kind) return { paint: dark ? dimmed(color) : color, defs: '' };
-  const ink = dark ? dimmed(base) : base;
+  const ink = dark ? dimmed(base) : sixDigits(base); // ('#f87' as '#ff8877': the wash below mixes its digits)
   const name = `olomol-${kind}-${ink.replace(/[^\w]/g, '')}`;
   // (the wash solid, a pale mix of the colour with the page: shapes lying over each other show no seam)
   const page = dark ? [0x13, 0x15, 0x1b] : [0xff, 0xff, 0xff];
@@ -213,25 +212,33 @@ export function sceneLayers(scene, k = 1, { dark = false, skip = null, pieces = 
     const r = STYLE.highlightRadius * 0.6;
     mark(text.highlight, `<rect x="${f(box.x1 - 0.12)}" y="${f(box.y1 - 0.08)}" width="${f(box.x2 - box.x1 + 0.24)}" height="${f(box.y2 - box.y1 + 0.16)}" rx="${f(r)}"/>`);
   }
+  // (each pattern defined once in the drawing, however many marks and fills paint with it: an id is unique)
+  const defined = new Set();
+  const paintOf = (color) => {
+    const { paint, defs } = highlightPaint(color, dark, f);
+    if (!defs || defined.has(defs)) return { paint, defs: '' };
+    defined.add(defs);
+    return { paint, defs };
+  };
   // a curved arrow highlighted (an embedding page's feedback): a band along it
   for (const geometry of scene.curves.values()) {
     const color = geometry.curve.highlight;
     if (color) {
-      const { paint: shade, defs } = highlightPaint(color, dark, f);
+      const { paint: shade, defs } = paintOf(color);
       under.push(`${defs}<polyline points="${pts(geometry.samples)}" fill="none" stroke="${shade}" stroke-width="${f(STYLE.highlightWidth)}" stroke-linecap="round" stroke-linejoin="round"/>`);
     }
   }
   // filled rings under everything (a fill with a pattern as a highlight has it: highlightPaint)
   for (const { fill, polygon } of scene.fills) {
-    const { paint: shade, defs } = highlightPaint(fill.color, dark, f);
+    const { paint: shade, defs } = paintOf(fill.color);
     under.push(`${defs}<polygon data-id="${fill.id}" points="${pts(polygon)}" fill="${shade}" stroke="none"/>`);
   }
   for (const [color, elements] of [...marks].sort((a, b) => b[1].length - a[1].length)) {
-    const { paint: shade, defs } = highlightPaint(color, dark, f);
+    const { paint: shade, defs } = paintOf(color);
     under.push(`${defs}<g fill="${shade}">${elements.join('')}</g>`);
   }
   for (const { color, element } of deep.sort((p, q) => p.depth - q.depth)) {
-    const { paint: shade, defs } = highlightPaint(color, dark, f);
+    const { paint: shade, defs } = paintOf(color);
     under.push(`${defs}<g fill="${shade}">${element}</g>`);
   }
   // orbitals: behind their molecule's bonds and labels, filled (a white lobe hides what lies behind it)

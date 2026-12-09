@@ -22,7 +22,7 @@ import { sceneLayers, sceneMarkup } from '../render/svg.js';
 import { dragTurn } from './Turn3D.jsx';
 import { multiply } from '../layout/threeD.js';
 import { t } from '../i18n/i18n.js';
-import { formatPart, markupOf, modelOf, offsetsIn, readModel, select, selectionIn, togglePart, writeModel } from './richText.js';
+import { drawnOffset, formatPart, markupOf, modelOf, offsetsIn, readModel, select, selectionIn, togglePart, writeModel } from './richText.js';
 import DebugLayer from './DebugLayer.jsx';
 import { icons } from './icons.jsx';
 
@@ -182,6 +182,21 @@ function ErrorRings({ scene }) {
     if (info.chem.error) rings.push(<circle key={id} className="error-ring" cx={info.pos[0]} cy={info.pos[1]} r={info.label ? 0.42 : 0.3} />);
   }
   return rings.length ? <g>{rings}</g> : null;
+}
+
+// Curved arrows whose start has no electrons to give any more (an edit took them: scene.js, curveProblem): the
+// arrow broken into dashes (gaps cut in the canvas colour, so it keeps its own colour, red arrows too) and a
+// dashed red ring round where it starts, as an atom with too many bonds is ringed (on screen only; the panel
+// says why)
+function BrokenArrows({ scene }) {
+  const marks = [];
+  for (const [id, drawn] of scene.curves) {
+    if (!drawn.problem) continue;
+    marks.push(<path key={`c${id}`} className="error-curve" d={drawn.d} />);
+    if (drawn.barb) marks.push(<path key={`b${id}`} className="error-curve" d={drawn.barb} />);
+    marks.push(<circle key={`t${id}`} className="error-ring" cx={drawn.shape.p0[0]} cy={drawn.shape.p0[1]} r={0.16} />);
+  }
+  return marks.length ? <g data-testid="broken-arrows">{marks}</g> : null;
 }
 
 // 3D models out of date (their molecule changed since they were built): a dashed frame round each, on the canvas
@@ -678,10 +693,20 @@ function TextEditor({ editor }) {
   const putComposedRef = useRef(null);
   const typeHereRef = useRef(null);
   const afterWord = useRef(null); // what x₂, x², B, I said halfway through a composed word: typed so once it ends
+  // (the caret away a moment after a format tapped in the touch layout, toggle: { timer, finish }; a key or a typed
+  // character meanwhile ends the moment first, so that it goes where the caret was, not to the start)
+  const parked = useRef(null);
+  const unpark = () => {
+    const away = parked.current;
+    if (!away) return;
+    clearTimeout(away.timer);
+    away.finish();
+  };
   useEffect(() => {
     const element = ref.current;
     if (!element) return undefined;
     const typed = (e) => {
+      if (e.inputType !== 'insertCompositionText') unpark();
       // (an on-screen keyboard's Enter, sent as an input, not as a key: as Enter, the text finished; its line break,
       // as Shift+Enter, a new line)
       if (e.inputType === 'insertParagraph') {
@@ -737,11 +762,30 @@ function TextEditor({ editor }) {
       if (word?.later) setTimeout(finish, 60);
       else finish();
     };
+    // (a key of a keyboard, a tablet's: the caret back first, before the key does what it does there; not an
+    // on-screen keyboard's composing, 229, which the caret's moment away is for, nor a modifier alone)
+    const keyed = (e) => {
+      if (e.isComposing || e.keyCode === 229 || ['Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'Unidentified'].includes(e.key)) return;
+      unpark();
+      // (Backspace or ← right after an empty run of typeHere: the run gone first, so that the key acts on the
+      // character before it, not on the invisible space; what is typed next keeps its format, typingRef)
+      if (e.key === 'Backspace' || e.key === 'ArrowLeft') {
+        const selection = window.getSelection();
+        const node = selection?.anchorNode;
+        if (selection?.isCollapsed && node?.nodeType === Node.TEXT_NODE && node.textContent[selection.anchorOffset - 1] === '\u200b') {
+          const at = selectionIn(element)?.start;
+          writeModel(element, readModel(element));
+          if (at !== undefined) select(element, at);
+        }
+      }
+    };
+    element.addEventListener('keydown', keyed);
     element.addEventListener('beforeinput', composed);
     element.addEventListener('beforeinput', typed);
     element.addEventListener('compositionstart', started);
     element.addEventListener('compositionend', ended);
     return () => {
+      element.removeEventListener('keydown', keyed);
       element.removeEventListener('beforeinput', composed);
       element.removeEventListener('beforeinput', typed);
       element.removeEventListener('compositionstart', started);
@@ -825,22 +869,26 @@ function TextEditor({ editor }) {
         writeModel(ref.current, readModel(ref.current)); // (an empty run of an earlier tap gone: the offsets as drawn)
         imeLog(`${kind} tapped`);
       }
+      unpark(); // (an earlier tap's moment ended first: two taps in a row)
       select(ref.current, 0);
-      setTimeout(() => {
+      const finish = () => {
+        parked.current = null;
         const element = ref.current;
         if (!element?.isConnected) return;
         if (!word) {
           select(element, back);
           typeHere(next);
         } else if (composing.current === word) {
-          // (the word not ended after all: it goes on, formatted once it is)
-          select(element, back);
+          // (the word not ended after all: it goes on, formatted once it is; the caret by the field as drawn, an empty
+          // run's zero-width space in it counted)
+          select(element, drawnOffset(element, back));
           delete word.end;
           delete word.later;
           if (afterWord.current === next) afterWord.current = null;
           imeLog('the word goes on (no compositionend)');
         }
-      }, 60);
+      };
+      parked.current = { finish, timer: setTimeout(finish, 60) };
     }
   };
   // What is typed next shown in its format as it is typed: the caret put inside an empty run of that format (a
@@ -1250,10 +1298,11 @@ export default function Canvas({ editor, dark, onContextMenu }) {
     const [mx, my] = [(p.mid[0] - tx) / scale, (p.mid[1] - ty) / scale];
     editor.setView({ scale: next, tx: mid[0] - mx * next, ty: mid[1] - my * next });
   };
-  // a finger lifted or taken by the system: true if the pinch had it (nothing more to do)
-  const fingerGone = (id) => {
+  // a finger lifted or taken by the system (`cancelled`): true if the pinch had it (nothing more to do)
+  const fingerGone = (id, cancelled = false) => {
     if (!touches.current.delete(id) || !pinch.current) return false;
     if (pinch.current.ids.includes(id)) pinch.current.over = true;
+    if (cancelled) pinch.current.crowd = true; // (the system's, not a tap: no undo of two of them)
     if (!touches.current.size) {
       const p = pinch.current;
       pinch.current = null;
@@ -1281,6 +1330,8 @@ export default function Canvas({ editor, dark, onContextMenu }) {
       dismissed.current.add(e.pointerId);
       return;
     }
+    // (a pointer down again that a menu's closing left out: its pointerup was lost; it is a pointer like any other now)
+    dismissed.current.delete(e.pointerId);
     // (an owner with nothing running: its pointerup was lost; not to leave other pointers out for ever)
     if (owner.current != null && !editor.gesture && !pan.current && !turning.current) owner.current = null;
     if (e.pointerType === 'touch') {
@@ -1404,7 +1455,7 @@ export default function Canvas({ editor, dark, onContextMenu }) {
   // screen): what it was doing undone, nothing left stuck to it
   const onPointerCancel = (e) => {
     if (dismissed.current.delete(e.pointerId)) return;
-    fingerGone(e.pointerId);
+    fingerGone(e.pointerId, true);
     if (press.current?.id === e.pointerId) stopPress();
     if (owner.current !== e.pointerId) return;
     owner.current = null;
@@ -1423,7 +1474,7 @@ export default function Canvas({ editor, dark, onContextMenu }) {
       editText(editor, editor.doc.texts.get(hit.id));
       editor.emit();
     } else if (hit && editor.tool.name === 'select') {
-      selectMolecule(editor, hit, { add: editor.shiftOf(e) });
+      selectMolecule(editor, hit, { add: editor.addsOf(e) });
     }
   };
 
@@ -1484,6 +1535,7 @@ export default function Canvas({ editor, dark, onContextMenu }) {
           </g>
           <g transform={`matrix(${scale} 0 0 ${scale} ${tx} ${ty})`}>
             <ErrorRings scene={scene} />
+            <BrokenArrows scene={scene} />
             <StaleModels scene={scene} />
             <LiveNames scene={scene} />
             <Links editor={editor} scene={scene} />

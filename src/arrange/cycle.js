@@ -126,6 +126,15 @@ export function graphOf(doc, items, { bare = false } = {}) {
     const edge = under.filter((node) => boxOf(node).minX < left + 1.5);
     return edge.reduce((best, node) => (boxOf(node).minY < boxOf(best).minY ? node : best), edge[0]);
   };
+  // (the mirror: an arrow coming from nothing at the start of a row, as a scheme carried on to the next line is often
+  // written, comes from the last molecule of the row over it: of those above it, at the right edge, the lowest)
+  const rowAboveEnd = ([x, y], to) => {
+    const over = nodes.filter((node) => node !== to && centre(boxOf(node))[1] < y - 1.5);
+    if (!over.length) return null;
+    const right = Math.max(...over.map((node) => boxOf(node).maxX));
+    const edge = over.filter((node) => boxOf(node).maxX > right - 1.5);
+    return edge.reduce((best, node) => (boxOf(node).maxY > boxOf(best).maxY ? node : best), edge[0]);
+  };
   const edges = [];
   for (const arrow of items.filter((item) => item.kind === 'arrow')) {
     const a = arrow.object;
@@ -154,8 +163,28 @@ export function graphOf(doc, items, { bare = false } = {}) {
     // (an arrow pointing right at nothing, at the end of a row: Z rows, as read, the first molecule of the next row:
     // of those under it, at the left edge, the nearest; not one hanging under the middle of its own row. At nothing:
     // far from every molecule, or the nearest the one it comes out of)
-    if ((to === from || distanceToHull(to.hull(), [a.x2, a.y2]) > 2.5) && ahead[0] > 0.95) to = nextRowStart([a.x2, a.y2], from) ?? to;
-    if (from !== to) edges.push({ arrow, from: nodes.indexOf(from), to: nodes.indexOf(to) });
+    // (`guessed`: which end was, 'to' (an arrow at a row's end), 'from' (at a row's start) or 'both')
+    let guessed = null;
+    if ((to === from || distanceToHull(to.hull(), [a.x2, a.y2]) > 2.5) && ahead[0] > 0.95) {
+      const start = nextRowStart([a.x2, a.y2], from);
+      if (start) [to, guessed] = [start, 'to'];
+    }
+    if ((from === to || distanceToHull(from.hull(), [a.x1, a.y1]) > 2.5) && ahead[0] > 0.95) {
+      const end = rowAboveEnd([a.x1, a.y1], to);
+      if (end) [from, guessed] = [end, guessed ? 'both' : 'from'];
+    }
+    if (from === to) continue;
+    const [i, j] = [nodes.indexOf(from), nodes.indexOf(to)];
+    // (a row's break written both ways, an arrow at its end and one at the next row's start: one step, the arrow at
+    // the row's end, the other its twin: part of the scheme (selected, moved, laid out at the next row's start with it))
+    const same = guessed && edges.find((e) => e.guessed && e.from === i && e.to === j);
+    if (same) {
+      let twin = arrow;
+      if (guessed === 'to' && same.guessed !== 'to') [same.arrow, same.guessed, twin] = [arrow, guessed, same.arrow];
+      (same.twins ??= []).push(twin);
+      continue;
+    }
+    edges.push({ arrow, from: i, to: j, ...(guessed && { guessed }) });
   }
   // (texts no arrow joins: not in a layout)
   if (!bare) {
@@ -446,7 +475,7 @@ export function networkIds(ed, selection = ed.selection) {
     [...(item.members ?? []), ...(item.riders ?? []), ...(item.labels ?? [])].forEach(take);
   };
   for (const k of seen) nodes[k].members.forEach(take);
-  for (const e of edges) if (seen.has(e.from) && seen.has(e.to)) take(e.arrow);
+  for (const e of edges) if (seen.has(e.from) && seen.has(e.to)) [e.arrow, ...(e.twins ?? [])].forEach(take);
   for (const bond of doc.bonds.values()) if (ids.has(bond.a) && ids.has(bond.b)) ids.add(bond.id);
   return ids;
 }
@@ -607,6 +636,13 @@ function straighten(graph, edges, breaks, arrowLength, onCircle = new Set()) {
     const [ax, ay] = u.anchor();
     const p = edgeOf(u, [ax + 1e3, ay]);
     setArrow(edge.arrow, p, [p[0] + arrowLength(edge), p[1]]);
+    // (its twin, the break written at the next row's start too: there, coming into its first molecule)
+    const v = nodes[edge.to];
+    const [bx, by] = v.anchor();
+    for (const twin of edge.twins ?? []) {
+      const q = edgeOf(v, [bx - 1e3, by]);
+      setArrow(twin, [q[0] - arrowLength({ ...edge, arrow: twin }), q[1]], q);
+    }
   }
   for (const arrow of junctions) aimJunction(graph, arrow, { onCircle: onCircle.has(arrow.object) });
 }

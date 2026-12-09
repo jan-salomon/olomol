@@ -239,6 +239,17 @@ export function rowWidth(editor) {
 // circle made larger (Size: from the smallest it can be, 100 %, to three times that), one step round either way, its
 // way round (clockwise or not: laid out again). Each change one undo step.
 const DEG = Math.PI / 180;
+// A slider's slide one undo step: the checkpoint at its first change, not as it is pressed (a tap that moves nothing,
+// Tab or Shift on it: no empty step, the redo kept), until it is let go (slideDone: up, cancelled, left). Held arrow
+// keys one step too.
+export function slideStep(editor, input) {
+  if (input.dataset.sliding) return;
+  editor.checkpoint();
+  input.dataset.sliding = '1';
+}
+export function slideDone(input) {
+  delete input.dataset.sliding;
+}
 export function CycleControls({ editor, found, ids }) {
   const [angle, setAngle] = useState(0);
   // (while the slider is dragged: the cycle as found when it started, and how far it has turned it)
@@ -260,8 +271,8 @@ export function CycleControls({ editor, found, ids }) {
       <label className="row slider" title={t('Turn the cycle round its middle like a ferris wheel: each molecule goes round, upright')}>
         <span className="name">{t('Turn')}</span>
         <input type="range" min={-180} max={180} step={1} value={angle} data-testid="cycle-turn"
-          onPointerDown={() => editor.checkpoint()} onKeyDown={() => editor.checkpoint()}
           onChange={(e) => {
+            slideStep(editor, e.currentTarget);
             const value = Number(e.target.value);
             drag.current ??= { cycle: now(), at: 0 };
             turnCycle(editor, drag.current.cycle, (value - drag.current.at) * DEG);
@@ -269,18 +280,20 @@ export function CycleControls({ editor, found, ids }) {
             drag.current.at = value;
             setAngle(value);
           }}
-          onKeyUp={letGo} onPointerUp={(e) => { letGo(); e.currentTarget.blur(); }} />
+          onKeyUp={(e) => { slideDone(e.currentTarget); letGo(); }} onPointerUp={(e) => { slideDone(e.currentTarget); letGo(); e.currentTarget.blur(); }}
+          onPointerCancel={(e) => { slideDone(e.currentTarget); letGo(); }} onBlur={(e) => { slideDone(e.currentTarget); letGo(); }} />
         <span className="small value">{angle}°</span>
       </label>
       <label className="row slider" title={t('How large the circle is: 100 % as small as the molecules and arrows allow')}>
         <span className="name">{t('Size')}</span>
         <input type="range" min={size.least} max={largest} step={(largest - size.least) / 200} value={size.now} data-testid="cycle-size"
-          onPointerDown={() => editor.checkpoint()} onKeyDown={() => editor.checkpoint()}
           onChange={(e) => {
+            slideStep(editor, e.currentTarget);
             sizing.current ??= now();
             resizeCycle(editor, sizing.current, Number(e.target.value));
           }}
-          onKeyUp={() => { sizing.current = null; }} onPointerUp={(e) => { sizing.current = null; e.currentTarget.blur(); }} />
+          onKeyUp={(e) => { slideDone(e.currentTarget); sizing.current = null; }} onPointerUp={(e) => { slideDone(e.currentTarget); sizing.current = null; e.currentTarget.blur(); }}
+          onPointerCancel={(e) => { slideDone(e.currentTarget); sizing.current = null; }} onBlur={(e) => { slideDone(e.currentTarget); sizing.current = null; }} />
         <span className="small value">{Math.round((100 * size.now) / size.least)} %</span>
       </label>
       </div>
@@ -458,13 +471,14 @@ export function SettingsMenu({ editor, anchor, onClose, theme, setTheme, onCusto
       <label className="row sub slider" style={{ padding: '2px 10px' }} title={t('Molecules drawn from 3D (Turn in 3D) and 3D models: how much paler their back is, a depth cue; at the left end, even. A molecule can be set even on its own in its panel, its 3D model with it. For this drawing (kept in its file)')}>
         <span className="name">{t('Depth cue')}</span>
         <input type="range" min={0} max={0.9} step={0.05} value={depthOf(editor.drawingStyle().depth)} data-testid="depth-cue"
-          onPointerDown={() => editor.checkpoint()} onKeyDown={() => editor.checkpoint()}
           onChange={(e) => {
             // (one undo step a slide: a checkpoint as it starts, the style set as it goes)
+            slideStep(editor, e.currentTarget);
             editor.doc.style = styleOf({ ...editor.drawingStyle(), depth: Number(e.target.value) });
             editor.touched();
           }}
-          onPointerUp={(e) => e.currentTarget.blur()} />
+          onKeyUp={(e) => slideDone(e.currentTarget)} onPointerCancel={(e) => slideDone(e.currentTarget)} onBlur={(e) => slideDone(e.currentTarget)}
+          onPointerUp={(e) => { slideDone(e.currentTarget); e.currentTarget.blur(); }} />
         <span className="small value">{depthOf(editor.drawingStyle().depth) === 0 ? t('off') : `${Math.round(depthOf(editor.drawingStyle().depth) * 100)} %`}</span>
       </label>
       {/* (this drawing's style for new drawings too: only when it isn't already) */}
@@ -600,7 +614,13 @@ export function ColorPicker({ anchor, value, onPick, onClose, side = 'below', li
   const start = parseColor(value ?? '') ?? (list === 'highlight' ? '#ffd59e' : '#0044cc');
   const [text, setText] = useState(value ?? '');
   const [channels, setChannels] = useState(() => hslOf(start)); // (hue, saturation, lightness: kept so, a grey keeps its hue)
-  const [mode, setMode] = useState(() => (localStorage.getItem(MIXER_KEY) === 'rgb' ? 'rgb' : 'hsl'));
+  const [mode, setMode] = useState(() => {
+    try {
+      return localStorage.getItem(MIXER_KEY) === 'rgb' ? 'rgb' : 'hsl';
+    } catch {
+      return 'hsl'; // (storage refused: a sandboxed embedding page, cookies blocked)
+    }
+  });
   const step = useRef({}); // (this picker's slider changes: one undo step)
   const mixed = useRef(null);
   const typed = parseColor(text);
@@ -656,7 +676,12 @@ export function ColorPicker({ anchor, value, onPick, onClose, side = 'below', li
         <div className="seg" role="group" aria-label={t('Mix by')}>
           {[['hsl', 'HSL', t('Hue, saturation, lightness')], ['rgb', 'RGB', t('Red, green, blue')]].map(([key, name, title]) => (
             <button key={key} type="button" className={mode === key ? 'on' : ''} aria-pressed={mode === key} title={title}
-              onClick={() => { setMode(key); localStorage.setItem(MIXER_KEY, key); }}>{name}</button>
+              onClick={() => {
+                setMode(key);
+                try {
+                  localStorage.setItem(MIXER_KEY, key);
+                } catch {} // (not kept for next time, then)
+              }}>{name}</button>
           ))}
         </div>
         {sliders.map(([name, title, max, v, track], k) => (

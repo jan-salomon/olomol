@@ -27,7 +27,8 @@ const minorOf = (version) => Number(version.split('.')[1]);
 // look is as before; a reaction arrow's bend or branches, 1.2; a molecule drawn from a 3D view (its atoms' depth, depth
 // cue off, an end seen shorter), a sawhorse projection, a 3D model shown alone or with hydrogen bonds, 1.2; a text
 // that is its molecule's name, a 3D model's size in Å, 1.3; a reaction arrow with several tails (merging), or bent
-// with branches or tails (in a cycle), 1.4)
+// with branches or tails (in a cycle), a 3D model shown even (look.fade false: 1.3 and before read it from its
+// molecule's atoms, depthCue), 1.4)
 const LOOK_KEYS = Object.keys(LOOK_DEFAULTS);
 const versionFor = (file) => [...Object.entries(SINCE).filter(([key]) => file[key] !== undefined).map(([, version]) => version),
   ...(file.style && typeof file.style === 'object' && [...LOOK_KEYS, 'depthCue'].some((key) => file.style[key] !== undefined) ? ['1.2'] : []),
@@ -36,7 +37,8 @@ const versionFor = (file) => [...Object.entries(SINCE).filter(([key]) => file[ke
   ...((file.bonds ?? []).some((b) => b.sawhorse !== undefined) ? ['1.2'] : []),
   ...((file.models3D ?? []).some((m) => m.hideDrawing || (m.model?.bonds ?? []).some((bond) => bond[3] === 'hbond')) ? ['1.2'] : []),
   ...((file.texts ?? []).some((x) => x.liveName) || (file.models3D ?? []).some((m) => m.model?.angstrom !== undefined) ? ['1.3'] : []),
-  ...((file.reactionArrows ?? []).some((a) => a.tails !== undefined || a.join !== undefined || (a.bend !== undefined && a.branches !== undefined)) ? ['1.4'] : [])]
+  ...((file.reactionArrows ?? []).some((a) => a.tails !== undefined || a.join !== undefined || (a.bend !== undefined && a.branches !== undefined)) ? ['1.4'] : []),
+  ...((file.models3D ?? []).some((m) => m.look?.fade === false) ? ['1.4'] : [])]
   .reduce((lowest, version) => (minorOf(version) > minorOf(lowest) ? version : lowest), `${MAJOR}.0`);
 const STYLE_NAMES = [...Object.keys(STYLES), 'custom'];
 const APP = `olomol ${typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'dev'}`;

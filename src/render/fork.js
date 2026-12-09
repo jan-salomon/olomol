@@ -78,7 +78,8 @@ function arcOf(T, H, bend) {
     return unit([-Math.sin(a) * total, Math.cos(a) * total]);
   };
   const paramOf = (p) => {
-    const t = (Math.sign(total) * ahead(Math.sign(total) > 0 ? aT : angleOf(p), Math.sign(total) > 0 ? angleOf(p) : aT)) / Math.abs(total);
+    // (how far round from the tail, the way the arc runs: anticlockwise when total > 0, else clockwise)
+    const t = (total > 0 ? ahead(aT, angleOf(p)) : ahead(angleOf(p), aT)) / Math.abs(total);
     // (beyond the arc's ends: the nearer end)
     if (t <= 1) return Math.max(0, t);
     return (2 * Math.PI / Math.abs(total) - t) < t - 1 ? 0 : 1;

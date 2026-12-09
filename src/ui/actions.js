@@ -326,7 +326,14 @@ export async function sharePicture(ed, { background = ed.settings.whiteBackgroun
     const ket = ids ? partText(ed, ids) : drawingNow(ed);
     const png = pngWithDrawing(new Uint8Array(await (await pngOf(svg, 4, background)).arrayBuffer()), ket);
     const file = new File([png], `${ed.title.replace(/[\\/:*?"<>|]+/g, '-') || 'olomol'}.png`, { type: 'image/png' });
-    await navigator.share({ files: [file], title: ed.title });
+    try {
+      await navigator.share({ files: [file], title: ed.title });
+    } catch (error) {
+      if (error.name !== 'NotAllowedError') throw error;
+      // (the tap spent while the picture was made: Safari lets a share sheet open only soon after one. The picture
+      // ready, a tap on Share opens it)
+      ed.say(t('The picture is ready to share.'), 'info', 15000, [{ label: t('Share'), run: () => navigator.share({ files: [file], title: ed.title }).catch(() => {}) }]);
+    }
   } catch (error) {
     if (error.name === 'AbortError') return; // (the share sheet closed)
     console.error('[share]', error);
@@ -381,8 +388,12 @@ export async function copySvgCode(ed, { background = ed.settings.whiteBackground
   }
   const ids = selectionOnly && ed.selection.size ? [...new Set([...ed.selection, ...ed.selectedAtoms()])] : null;
   try {
-    const svg = svgOf(ed.doc, ed.settings, { ids, background, ...(await pictureLabels(ed.doc)) });
-    await navigator.clipboard.writeText(svgWithDrawing(svg, ids ? partText(ed, ids) : drawingNow(ed)));
+    const code = (async () => svgWithDrawing(svgOf(ed.doc, ed.settings, { ids, background, ...(await pictureLabels(ed.doc)) }), ids ? partText(ed, ids) : drawingNow(ed)))();
+    // (the clipboard taken at once, the text a promise, as copyPicture: Safari allows writing to it only soon after
+    // the click, and the names in the picture may take a while)
+    if (typeof ClipboardItem === 'function') {
+      await navigator.clipboard.write([new ClipboardItem({ 'text/plain': code.then((text) => new Blob([text], { type: 'text/plain' })) })]);
+    } else await navigator.clipboard.writeText(await code);
     ed.say(t('The SVG code is on the clipboard: paste it into Inkscape.'));
   } catch (error) {
     console.error('[copy svg]', error);
@@ -409,15 +420,22 @@ export async function printDrawing(ed, { selectionOnly = false } = {}) {
     return;
   }
   const ids = selectionOnly && ed.selection.size ? [...new Set([...ed.selection, ...ed.selectedAtoms()])] : null;
-  // (at ACS 1996 size, bonds 14.4 pt, whatever the style on screen)
-  const page = printPage(svgOf(ed.doc, ed.settings, { ids, background: null, ...(await pictureLabels(ed.doc)), scale: STYLES.acs.exportScale }), ed.title);
+  // (a phone, a tablet: printing a hidden frame there may print the page round it, or nothing; the page in a tab of
+  // its own instead, printed from there, the tab left to close; a blocked tab: the frame after all. The tab opened
+  // at once, while the click still allows one: the names in the picture may take a while)
+  const tab = COARSE && !window.olomolTestPrint ? window.open('', '_blank') : null;
+  let page;
+  try {
+    // (at ACS 1996 size, bonds 14.4 pt, whatever the style on screen)
+    page = printPage(svgOf(ed.doc, ed.settings, { ids, background: null, ...(await pictureLabels(ed.doc)), scale: STYLES.acs.exportScale }), ed.title);
+  } catch (error) {
+    tab?.close();
+    throw error;
+  }
   if (window.olomolTestPrint) {
     window.olomolTestPrint(page);
     return;
   }
-  // (a phone, a tablet: printing a hidden frame there may print the page round it, or nothing; the page in a tab of
-  // its own instead, printed from there, the tab left to close; a blocked tab: the frame after all)
-  const tab = COARSE ? window.open('', '_blank') : null;
   if (tab) {
     tab.document.open();
     tab.document.write(page);

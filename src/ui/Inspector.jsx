@@ -33,7 +33,7 @@ import { icons } from './icons.jsx';
 import { patternOf } from '../model/colour.js';
 import { pubchemLink } from './actions.js';
 import { allowed } from '../features.js';
-import { CycleControls, HIGHLIGHTS, Swatches } from './Menus.jsx';
+import { CycleControls, HIGHLIGHTS, slideDone, slideStep, Swatches } from './Menus.jsx';
 import { schemeIds, selectedCycle } from '../arrange/cycle.js';
 import { SHADE } from '../render/orbitals.js';
 import { MODEL_LOOK, modelCueOn, outOfDate } from '../render/model3d.js';
@@ -505,7 +505,7 @@ function useTurns(editor, models) {
   // (let go: the slider back to 0, the model staying as turned, so that the next one turns it about the page's own
   // axis, not one turned with it by the sliders before)
   const end = () => setTurns({ key, angles: { x: 0, y: 0, z: 0 }, base: new Map(models.map((item) => [item.id, item.rotation])) });
-  return { angles: current.angles, slide, start: () => editor.checkpoint(), end };
+  return { angles: current.angles, slide, end };
 }
 
 // 3D models selected: how they are shown (style, hydrogens, labels' groups, depth), their size, turned by steps or in
@@ -565,8 +565,10 @@ function ModelSection({ editor, models, onTurn3D }) {
           <label key={axis} className="row slider">
             <span className="name">{label()}</span>
             <input type="range" min={-180} max={180} step={1} value={turns.angles[axis]} data-testid={`model-turn-${axis}`}
-              onPointerDown={turns.start} onKeyDown={turns.start} onChange={(e) => turns.slide(axis, Number(e.target.value))} onKeyUp={turns.end}
-              onPointerUp={(e) => { turns.end(); e.currentTarget.blur(); }} /* (let go: back to 0; Ctrl+Z and the keys back with the drawing) */ />
+              onChange={(e) => { slideStep(editor, e.currentTarget); turns.slide(axis, Number(e.target.value)); }}
+              onKeyUp={(e) => { slideDone(e.currentTarget); turns.end(); }} onPointerCancel={(e) => { slideDone(e.currentTarget); turns.end(); }}
+              onBlur={(e) => { if (e.currentTarget.dataset.sliding) turns.end(); slideDone(e.currentTarget); }}
+              onPointerUp={(e) => { slideDone(e.currentTarget); turns.end(); e.currentTarget.blur(); }} /* (let go: back to 0; Ctrl+Z and the keys back with the drawing) */ />
             <span className="small value">{turns.angles[axis]}°</span>
           </label>
         ))}
@@ -642,6 +644,38 @@ async function redrawAs(editor, convert) {
 // While an animation runs (a Newman projection seen from the other side, a Haworth ring turning), the panel as it
 // was when it began: midway the drawing is no projection (its two carbons parted), and the panel, its section gone
 // and back, would jump in its card, scrolled. It follows the drawing again as the animation ends.
+// The Element field: applied on Enter, or on leaving it (a phone's keyboard has its own Done, and a tap elsewhere is
+// as good), to the atoms it showed. Also when it goes before it is left, which a tap on another atom does (the panel
+// shows those at once, and Safari and Firefox send no blur for a field taken away): what was typed not lost.
+function ElementField({ editor, ids, initial, apply }) {
+  const ref = useRef(null);
+  const applyRef = useRef(apply);
+  applyRef.current = apply;
+  // (typed into and not applied: not only a value other than the atoms' now, which a change from elsewhere, the bottom
+  // bar's O, also makes, the field keeping what it showed)
+  const pending = (input) => input.dataset.typed === '1' && input.value.trim() && input.value !== input.dataset.applied;
+  useEffect(() => {
+    const input = ref.current;
+    const drawing = editor.drawingId;
+    return () => {
+      if (input && pending(input) && editor.drawingId === drawing) applyRef.current(input, ids);
+    };
+  }, []);
+  return (
+    <input ref={ref} className="field" placeholder={t('mixed')} defaultValue={initial}
+      onInput={(e) => { e.currentTarget.dataset.typed = '1'; }}
+      autoCapitalize="none" autoCorrect="off" spellCheck={false} enterKeyHint="done"
+      onBlur={(e) => {
+        if (pending(e.currentTarget)) apply(e.currentTarget, ids);
+      }}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key !== 'Enter') return;
+        apply(e.currentTarget, ids);
+      }} />
+  );
+}
+
 export default function Inspector(props) {
   const shown = useRef(null);
   if (props.editor.animation && shown.current) return shown.current;
@@ -852,19 +886,8 @@ function InspectorPanel({ editor, short, onTurn3D = null }) {
             <>
               <div className="row">
                 <span className="name" title={t("An element symbol, an isotope (13C, D, T), an abbreviation (Ph, Boc, Ts, OMe, CO2Et) or a generic label (R, R', Nu, LG)")}>{t('Element')}</span>
-                <input className="field" key={atoms.map((a) => `${a.id}${a.isotope ?? ''}`).join()} placeholder={t('mixed')}
-                  defaultValue={(common(atoms, 'el') === '*' ? common(atoms, 'alias') : common(atoms.map((a) => ({ v: writtenSymbol(a) })), 'v')) ?? ''}
-                  autoCapitalize="none" autoCorrect="off" spellCheck={false} enterKeyHint="done"
-                  // (Enter, or leaving the field: a phone's keyboard has its own Done, and a tap elsewhere is as good)
-                  onBlur={(e) => {
-                    const { value, defaultValue, dataset } = e.currentTarget;
-                    if (value.trim() && value !== defaultValue && value !== dataset.applied) applyElement(e.currentTarget, atoms.map((a) => a.id));
-                  }}
-                  onKeyDown={(e) => {
-                    e.stopPropagation();
-                    if (e.key !== 'Enter') return;
-                    applyElement(e.currentTarget, atoms.map((a) => a.id));
-                  }} />
+                <ElementField key={atoms.map((a) => `${a.id}${a.isotope ?? ''}`).join()} editor={editor} ids={atoms.map((a) => a.id)} apply={applyElement}
+                  initial={(common(atoms, 'el') === '*' ? common(atoms, 'alias') : common(atoms.map((a) => ({ v: writtenSymbol(a) })), 'v')) ?? ''} />
               </div>
               {atoms.length === 1 && (
                 <div className="row">
@@ -1045,6 +1068,14 @@ function InspectorPanel({ editor, short, onTurn3D = null }) {
       {curves.length > 0 && allowed('curved-arrows') && (
         <section>
           <h3>{curves.length === 1 ? t('Curved arrow') : t('{n} curved arrows', { n: curves.length })}</h3>
+          {/* (an arrow whose start lost its electrons in an edit: dashed red on the canvas, scene.js curveProblem) */}
+          {curves.map((c) => editor.scene.curves.get(c.id)?.problem).filter(Boolean).slice(0, 1).map((problem) => (
+            <div key="problem" className="row small" data-testid="curve-problem"><span style={{ color: 'var(--danger)' }}>{{
+              lonePair: t("This {el} has no lone pair any more, so the electrons can't come from it. Start the arrow elsewhere, or undo the change.", { el: problem.el }),
+              unpaired: t("This {el} has no unpaired electron any more, so the fishhook can't start from it. Start it elsewhere, or undo the change.", { el: problem.el }),
+              electrons: t("This {el} has no lone pair or unpaired electron any more, so the electron can't come from it. Start the arrow elsewhere, or undo the change.", { el: problem.el }),
+            }[problem.why]}</span></div>
+          ))}
           <div className="row">
             <span className="name">{t('Electrons')}</span>
             <Seg value={common(curves, 'electrons')} options={[[2, t('pair')], [1, t('one (fishhook)')]]} onChange={(electrons) => set(curves, { electrons })} />
@@ -1263,8 +1294,8 @@ function InspectorPanel({ editor, short, onTurn3D = null }) {
                   <span className="name">{t('Back')}</span>
                   {/* (the dihedral as the buttons count it, each of their stops caught within 4°) */}
                   <input type="range" min={0} max={359} step={1} value={(() => { const d = dihedralDrawn(doc, axle); return d ? Math.round(meantAngle(d.raw, d.wide)) % 360 : 0; })()} data-testid="newman-turn"
-                    onPointerDown={() => editor.checkpoint()} onKeyDown={() => editor.checkpoint()}
                     onChange={(e) => {
+                      slideStep(editor, e.currentTarget);
                       const bond = editor.doc.bonds.get(axle.id);
                       const now = dihedralDrawn(editor.doc, bond);
                       let value = Number(e.target.value);
@@ -1273,7 +1304,8 @@ function InspectorPanel({ editor, short, onTurn3D = null }) {
                       setBackAngle(editor.doc, bond, drawnAngle(value, now?.wide ?? false));
                       editor.touched();
                     }}
-                    onPointerUp={(e) => e.currentTarget.blur()} /* (let go: Ctrl+Z and the keys back with the drawing) */ />
+                    onKeyUp={(e) => slideDone(e.currentTarget)} onPointerCancel={(e) => slideDone(e.currentTarget)} onBlur={(e) => slideDone(e.currentTarget)}
+                    onPointerUp={(e) => { slideDone(e.currentTarget); e.currentTarget.blur(); }} /* (let go: Ctrl+Z and the keys back with the drawing) */ />
                   <span className="small value">{(() => { const d = dihedralDrawn(doc, axle); return d ? Math.round(meantAngle(d.raw, d.wide)) % 360 : 0; })()}°</span>
                 </label>
               </>

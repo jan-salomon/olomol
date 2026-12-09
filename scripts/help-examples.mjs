@@ -268,7 +268,8 @@ async function conformationsExample() {
   const file = await kept('conformations');
   const sawhorse = new Set(file.bonds.filter((b) => b.sawhorse).flatMap((b) => b.atoms));
   const only = keepOnly(file, new Set(moleculesOf(file).filter((m) => ![...m].some((id) => sawhorse.has(id))).flatMap((m) => [...m])));
-  only.reactionArrows = (only.reactionArrows ?? []).filter((a) => a.kind !== 'same' && a.type !== 'same');
+  // (an equals sign: 'equals' in the file, 'same' in the drawing; a run on this script's own output takes its two away)
+  only.reactionArrows = (only.reactionArrows ?? []).filter((a) => !['same', 'equals'].includes(a.kind ?? a.type));
   await load(only);
   // copies of the two Newman projections, out of the way; their middles
   const middles = await inPage(async () => {
@@ -290,13 +291,16 @@ async function conformationsExample() {
     ed.fit(window.innerWidth, window.innerHeight);
     return out;
   });
+  const sawhorses = () => inPage(() => [...olomol.doc.bonds.values()].filter((b) => b.sawhorse).length);
   for (const at of middles) {
     if (!(await page.getByTestId('sawhorse').isVisible().catch(() => false))) await page.getByTestId('projections').click({ button: 'right' });
     await page.getByTestId('sawhorse').click();
     const [x, y] = await screen(at);
+    const before = await sawhorses();
     await page.mouse.move(x - 10, y - 10);
     await page.mouse.click(x, y);
-    await page.waitForTimeout(2500);
+    // (the sawhorse drawn and settled: not a fixed wait)
+    await page.waitForFunction((n) => !olomol.animation && [...olomol.doc.bonds.values()].filter((b) => b.sawhorse).length > n, before, { timeout: 30_000 });
   }
   // the gauche one (the right one): its back carbon turned a third, from its panel
   await inPage(async () => {
@@ -309,8 +313,9 @@ async function conformationsExample() {
     const members = fragments(doc).find((m) => m.includes(saws.at(-1).a));
     ed.select([...members, ...[...doc.bonds.values()].filter((b) => members.includes(b.a)).map((b) => b.id)]);
   });
+  const turnedBefore = await inPage(() => JSON.stringify([...olomol.doc.bonds.values()].filter((b) => b.sawhorse).map((b) => b.sawhorse.turn)));
   await page.getByTestId('sawhorse-left').click();
-  await page.waitForTimeout(2500);
+  await page.waitForFunction((was) => !olomol.animation && JSON.stringify([...olomol.doc.bonds.values()].filter((b) => b.sawhorse).map((b) => b.sawhorse.turn)) !== was, turnedBefore, { timeout: 30_000 });
   return inPage(async () => {
     const { isEndOn } = await import('/src/chem/newman.js');
     const { sawhorseOf } = await import('/src/chem/toSawhorse.js');
@@ -325,7 +330,9 @@ async function conformationsExample() {
     const newmans = byX(molecules.filter((m) => has(m, (b) => isEndOn(doc, b))));
     const saws = byX(molecules.filter((m) => has(m, (b) => sawhorseOf(doc, b))));
     const chairs = byX(molecules.filter((m) => !newmans.includes(m) && !saws.includes(m) && m.length > 3));
-    const arrows = [...doc.arrows.values()].sort((p, q) => Math.min(p.x1, p.x2) - Math.min(q.x1, q.x2));
+    // (butane's arrow above the chairs', in empty-examples.mjs's drawing and in this script's own: by height, not by
+    // x, where the chairs' arrow, in the middle of the row under, can come first)
+    const arrows = [...doc.arrows.values()].sort((p, q) => Math.min(p.y1, p.y2) - Math.min(q.y1, q.y2) || Math.min(p.x1, p.x2) - Math.min(q.x1, q.x2));
     const [between, chairArrow] = arrows;
     // (a molecule's box, with room for its labels)
     const box = (m) => ({ x1: Math.min(...m.map((a) => a.x)) - 0.6, x2: Math.max(...m.map((a) => a.x)) + 0.6, y1: Math.min(...m.map((a) => a.y)), y2: Math.max(...m.map((a) => a.y)) });

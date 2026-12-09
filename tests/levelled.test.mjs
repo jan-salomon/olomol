@@ -23,3 +23,21 @@ test('a drawing with no long axis (a hexagon) keeps the way it came', () => {
   assert.equal(longAxisTurn(ring), 0);
   assert.equal(longAxisTurn([[0, 0], [1, 1]]), 0);
 });
+
+// A halogen with more than one bond (PIDA, an aryl ClF2) laid out as written (rdkit.js laidOutSmiles): levelled and
+// then on the 30° grid again, as every other drawing from a SMILES (the long-axis turn took the bonds off it)
+test('a hypervalent halogen from a SMILES: its bonds on the 30° grid', async () => {
+  await import('../scripts/node/setup.mjs');
+  const { smilesToMolfile } = await import('../src/io/rdkit.js');
+  const { readMolfile } = await import('../src/io/molfile.js');
+  for (const smiles of ['CC(=O)OI(OC(C)=O)c1ccccc1', 'FCl(F)c1ccc(CCC)cc1']) {
+    const { doc } = readMolfile(await smilesToMolfile(smiles));
+    const off = [...doc.bonds.values()].map((b) => {
+      const [p, q] = [doc.atoms.get(b.a), doc.atoms.get(b.b)];
+      const angle = (Math.atan2(q.y - p.y, q.x - p.x) * 180) / Math.PI;
+      return Math.abs(angle - 30 * Math.round(angle / 30));
+    });
+    // (most on it: a ring's or an iodane's odd bond may be a little off)
+    assert.ok(off.filter((d) => d < 1).length >= 0.8 * off.length, `${smiles}: off the grid by ${off.map((d) => d.toFixed(1))}`);
+  }
+});

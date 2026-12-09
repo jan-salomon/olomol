@@ -7,6 +7,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { chromium } from 'playwright';
+import { radicalCodeOf } from '../src/chem/valence.js';
 import { readMolfile } from '../src/io/molfile.js';
 import { addCurve, emptyDoc } from '../src/model/doc.js';
 import { buildScene } from '../src/render/scene.js';
@@ -74,8 +75,10 @@ export function mechanismDoc(RDKit, { smiles, arrows }) {
   for (const atom of doc.atoms.values()) if (atom.el !== 'C' && atom.el !== 'H') atom.lonePairs = 'auto';
   for (const [from, to, electrons = 2] of arrows) {
     const start = find(from);
-    // one electron from an atom with an unpaired one: that one
-    if (electrons === 1 && start.atom !== undefined && doc.atoms.get(start.atom).radical) start.radical = true;
+    // one electron from an atom with an unpaired one: that one (set by hand, or as its H count gives it since
+    // 0.7.0: [CH3] read from a SMILES has radical 0 and hCount 3; code 1, a singlet carbene, is a lone pair)
+    const unpaired = start.atom !== undefined && [2, 3].includes(radicalCodeOf(doc.atoms.get(start.atom), [...doc.bonds.values()].filter((bond) => bond.a === start.atom || bond.b === start.atom)));
+    if (electrons === 1 && unpaired) start.radical = true;
     addCurve(doc, start, find(to), electrons, { color: '#d40000' });
   }
   return doc;

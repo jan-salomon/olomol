@@ -265,7 +265,8 @@ async function laidOutSmiles(RDKit, smiles, { core = null, keepHs = false } = {}
     // (a halogen with more than one bond, see readSmiles)
     try {
       mol.set_new_coords(false);
-      return mol.get_num_atoms() > 2 ? levelledMolblock(mol, { straighten: true, kekulize: true }) : mol.get_molblock(JSON.stringify({ kekulize: true }));
+      // (levelled, then on the 30° grid again, as layoutOf's: the long-axis turn takes the straightened bonds off it)
+      return mol.get_num_atoms() > 2 ? onGrid(levelledMolblock(mol, { straighten: true, kekulize: true })) : mol.get_molblock(JSON.stringify({ kekulize: true }));
     } finally {
       mol.delete();
     }

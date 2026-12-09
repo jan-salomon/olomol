@@ -34,7 +34,7 @@ const BLANK = EXAMPLES.filter((example) => example.blank);
 // same empty canvas (a dialog closed, a gesture ended). The last one shown
 // is remembered for the next visit.
 const LAST_KEY = 'olomol-example';
-let shown = null; // { version: the document's, index, tool: the tool then }
+let shown = null; // { version: the document's, index, tool: the tool's name then }
 function exampleFor(editor) {
   if (shown?.version === editor.docVersion) return shown.index;
   let last = -1;
@@ -49,7 +49,7 @@ function exampleFor(editor) {
   } catch {
     // not remembered
   }
-  shown = { version: editor.docVersion, index, tool: editor.tool };
+  shown = { version: editor.docVersion, index, tool: editor.tool?.name };
   return index;
 }
 
@@ -59,7 +59,9 @@ export default function EmptyExample({ editor, dark, ui, field }) {
   const [pointed, setPointed] = useState(false);
   const fill = useRef(null);
   if (editor.tool?.name === 'place') return null;
-  const search = (allowed('structures-from-text') || allowed('structures-from-names')) && editor.tool === shown.tool;
+  // (the search field while the tool is still the one the canvas came empty with: by its name, not the object, which
+  // Esc makes anew as it turns the box into the lasso and back)
+  const search = (allowed('structures-from-text') || allowed('structures-from-names')) && editor.tool?.name === shown.tool;
   return (
     <div className={`empty-hint${pointed ? ' pointed' : ''}`} data-testid="empty-example" data-example={index}>
       <div className="example-title">{example.title()}</div>

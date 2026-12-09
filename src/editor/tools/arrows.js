@@ -320,13 +320,14 @@ export const rxn = {
     [arrow.x2, arrow.y2] = [g.start[0] + length * Math.cos(angle), g.start[1] + length * Math.sin(angle)];
     ed.touched();
   },
-  // (a branch hardly drawn out of its tail: none)
+  // (a branch hardly drawn out of a tail, the arrow's own or a merging one's other: none)
   dragEnd(ed, g) {
     if (ed.preview?.guide) ed.preview = null;
     if (g.branchOf == null) return;
     const arrow = ed.doc.arrows.get(g.branchOf);
     const head = arrow?.branches?.[g.branch];
-    if (!head || Math.hypot(head[0] - arrow.x1, head[1] - arrow.y1) >= 0.6) return;
+    const from = arrow && Math.min(...tailsOf(arrow).map(([x, y]) => Math.hypot(head?.[0] - x, head?.[1] - y)));
+    if (!head || from >= 0.6) return;
     arrow.branches.splice(g.branch, 1);
     if (!arrow.branches.length) delete arrow.branches;
     ed.touched();

@@ -363,6 +363,7 @@ export default {
   'The SVG code is on the clipboard: paste it into Inkscape.': 'Der SVG-Code ist in der Zwischenablage: in Inkscape einfügen.',
   'File': 'Datei',
   'Share': 'Teilen',
+  'The picture is ready to share.': 'Das Bild ist bereit zum Teilen.',
   'The SVG code, to paste into Inkscape': 'Der SVG-Code, zum Einfügen in Inkscape',
   'Copy link': 'Link kopieren',
   'the drawing inside the link': 'die Zeichnung steckt im Link',
@@ -670,6 +671,12 @@ export default {
     'Das {el}-Atom hat weder ein freies Elektronenpaar noch ein ungepaartes Elektron; von dort können also keine Elektronen ausgehen. Beginnen Sie an einer Bindung oder einem anderen Atom.',
   "This {el} has no lone pair, so the electrons can't come from it. Start on a bond or another atom.":
     'Das {el}-Atom hat kein freies Elektronenpaar; von dort können also keine Elektronen ausgehen. Beginnen Sie an einer Bindung oder einem anderen Atom.',
+  "This {el} has no lone pair any more, so the electrons can't come from it. Start the arrow elsewhere, or undo the change.":
+    'Das {el}-Atom hat kein freies Elektronenpaar mehr; von dort können also keine Elektronen ausgehen. Beginnen Sie den Pfeil woanders oder machen Sie die Änderung rückgängig.',
+  "This {el} has no unpaired electron any more, so the fishhook can't start from it. Start it elsewhere, or undo the change.":
+    'Das {el}-Atom hat kein ungepaartes Elektron mehr; von dort kann der Halbpfeil also nicht ausgehen. Beginnen Sie ihn woanders oder machen Sie die Änderung rückgängig.',
+  "This {el} has no lone pair or unpaired electron any more, so the electron can't come from it. Start the arrow elsewhere, or undo the change.":
+    'Das {el}-Atom hat weder ein freies Elektronenpaar noch ein ungepaartes Elektron mehr; von dort kann also kein Elektron ausgehen. Beginnen Sie den Pfeil woanders oder machen Sie die Änderung rückgängig.',
   'End the arrow on an atom or a bond.': 'Beenden Sie den Pfeil an einem Atom oder einer Bindung.',
   'That is where the electrons come from. End the arrow where they go.': 'Hier beginnen die Elektronen. Beenden Sie den Pfeil dort, wo sie hingehen.',
   'Arrow from {from} to {to}. Ctrl+Z undoes it.': 'Pfeil: {from} → {to}. Strg+Z macht ihn rückgängig.',

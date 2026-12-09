@@ -258,6 +258,8 @@ function sideLines(sceneBond, p, q) {
 // directions would make an S), with how far it turns (radians) and to which
 // side. The handles are those of a circular arc turning as far, so a
 // symmetric curve is a circular arc.
+const FALLBACK_HANDLE = 0.4; // (bond lengths: the least an arrow drawn anyway (arrowCandidates) bulges out by)
+
 export function curveBetween(p0, t0, p3, t1) {
   const chord = sub(p3, p0);
   const [a, b] = [cross(t0, chord), cross(chord, t1)];
@@ -643,6 +645,51 @@ export function arrowCandidates(scene, curve, otherCurves = [], { paired = false
         };
         candidates.push({ shape, tip: head.tip, key: `${tail.key}${head.key}`, parts, tail, head, lean });
       }
+    }
+  }
+  // No way found: the start has no electrons to draw from any more (an edit took its lone pair; scene.js marks the
+  // arrow), or no tail and head that a curve can join (two radicals about 1.1-1.3 bond lengths apart had none).
+  // A plain arc then, from beside the start towards each head: an arrow kept in the file is never missing from
+  // the drawing.
+  if (!candidates.length) {
+    const towards = angleOf(sub(target, source));
+    // (from an atom, also anywhere round it, at its electrons' distance: where the lost lone pair sat is not
+    // known, and the place facing the target can be too near it for an arc to be seen; the clutter look below
+    // keeps the tail off bonds and labels)
+    const info = from.atom !== undefined && !from.radical ? scene.atoms.get(from.atom) : null;
+    const round = info ? Array.from({ length: 12 }, (_, k) => {
+      const angle = k * 30 * DEGREE;
+      return { point: add(info.pos, direction(angle), electronDistance(info, angle) + 0.09), out: direction(angle), cost: angleBetween(angle, towards) / Math.PI, key: `r${k}` };
+    }) : [];
+    const fallbackTails = starts.length || round.length ? [...starts, ...round] : [{ point: add(source, direction(towards), 0.2), out: direction(towards), cost: 0, key: 'f' }];
+    const fallbackHeads = ends.length ? ends : [{ tip: add(target, direction(towards), -0.2), arrival: direction(towards), cost: 0, key: 'f' }];
+    for (const tail of fallbackTails) {
+      for (const head of fallbackHeads) {
+        const base = add(head.tip, head.arrival, -STYLE.arrowHeadLength);
+        const chord = sub(base, tail.point);
+        const ideal = Math.min(150, Math.max(70, 150 - 45 * len(chord))) * DEGREE;
+        // leaving at any angle to the chord (the tail's own direction aside), the head's direction mirrored across
+        // it among them (a symmetric arc); costed as the ways above are, so the most ordinary arc wins
+        const leaving = [2 * angleOf(chord) - angleOf(head.arrival), ...[-150, -120, -90, -60, -30, 30, 60, 90, 120, 150].map((d) => angleOf(chord) + d * DEGREE)];
+        leaving.forEach((angle, k) => {
+          const arc = curveBetween(tail.point, direction(angle), base, head.arrival);
+          if (!arc) return;
+          // (ends close together, as two radicals about to bond: an arc of their size is a speck, so it is
+          // stretched to one that can be seen, a loop out and back, as a fishhook is drawn by hand)
+          const handle = Math.max(len(sub(arc.p1, arc.p0)), FALLBACK_HANDLE);
+          const shape = { ...arc, p1: add(arc.p0, direction(angle), handle), p2: add(arc.p3, arc.t1, -handle) };
+          const turn = Math.abs(shape.turn - ideal) / (60 * DEGREE) * 0.6 + Math.max(0, 40 * DEGREE - shape.turn) / (15 * DEGREE) + Math.max(0, shape.turn - 200 * DEGREE) / (10 * DEGREE);
+          candidates.push({ shape, tip: head.tip, key: `${tail.key}${head.key}f${k}`, parts: { ends: (tail.cost ?? 0) + (head.cost ?? 0), turn, lopsided: (shape.lopsided / (60 * DEGREE)) * 0.5, short: info ? Math.max(0, 0.35 - len(chord)) / 0.05 : 0, fallback: 5 }, tail, head, lean: 0, fallback: true });
+        });
+      }
+    }
+    // (none at all: a straight arrow from the first tail to the first head)
+    if (!candidates.length) {
+      const [tail, head] = [fallbackTails[0], fallbackHeads[0]];
+      const base = add(head.tip, head.arrival, -STYLE.arrowHeadLength);
+      const chord = sub(base, tail.point);
+      const shape = { p0: tail.point, p1: add(tail.point, chord, 1 / 3), p2: add(tail.point, chord, 2 / 3), p3: base, t1: head.arrival, turn: 0, turnsLeft: true, lopsided: 0 };
+      candidates.push({ shape, tip: head.tip, key: `${tail.key}${head.key}s`, parts: { fallback: 20 }, tail, head, lean: 0, fallback: true });
     }
   }
   // Clutter is the slow part: first a rough look (few points along each of

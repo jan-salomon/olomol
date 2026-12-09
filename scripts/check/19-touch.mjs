@@ -27,7 +27,9 @@ async function touchPage(viewport, path, smiles) {
     olomol.fit(innerWidth, innerHeight);
     olomol.setTool({ name: 'select' });
   });
-  await wait(1600); // (the tool's name shown a moment, Bars.jsx: gone)
+  // (the tool's name shown a moment, Bars.jsx: gone, however long that takes on a busy machine)
+  await wait(1600);
+  await page.waitForFunction(() => !document.querySelector('[data-testid=tool-callout]'), null, { timeout: 15_000 }).catch(() => {});
   const p = { page, context, errors, name: `${path || 'app'} ${viewport.width}×${viewport.height}` };
   pages.push(p);
   return p;

@@ -757,19 +757,20 @@ export class Editor {
       this.hover = hit;
       tool.hover(this, point, hit, false);
     }
-    this.gesture = { start: point, point, hit, moved: false, shift: this.shiftOf(event), alt: event.altKey, ctrl: event.ctrlKey || event.metaKey, labels: this.labelsNow() };
+    this.gesture = { start: point, point, hit, moved: false, shift: Boolean(event.shiftKey), add: this.addsOf(event), alt: event.altKey, ctrl: event.ctrlKey || event.metaKey, labels: this.labelsNow(), selected: [...this.selection] };
     tool.down?.(this, this.gesture);
   }
 
   pointerMove(point, event) {
     this.pointerType = event.pointerType;
     this.pointer = point; // where the pointer is over the drawing (pasting goes there)
-    this.shiftHeld = this.shiftOf(event); // tools show what a click would do, which Shift can change
+    this.shiftHeld = Boolean(event.shiftKey); // tools show what a click would do, which Shift can change
     const tool = TOOLS[this.tool.name];
     if (this.gesture) {
       const g = this.gesture;
       g.point = point;
-      g.shift = this.shiftOf(event);
+      g.shift = Boolean(event.shiftKey);
+      g.add = this.addsOf(event);
       g.alt = event.altKey;
       if (!g.moved && Math.hypot(point[0] - g.start[0], point[1] - g.start[1]) * this.view.scale > (DRAG_START[event.pointerType] ?? 4)) g.moved = true;
       if (g.moved) tool.drag?.(this, g);
@@ -786,7 +787,8 @@ export class Editor {
     const g = this.gesture;
     if (!g) return;
     g.point = point;
-    g.shift = this.shiftOf(event);
+    g.shift = Boolean(event.shiftKey);
+    g.add = this.addsOf(event);
     const tool = TOOLS[this.tool.name];
     this.gesture = null;
     if (g.moved) tool.dragEnd?.(this, g);
@@ -817,14 +819,20 @@ export class Editor {
     if (this.gesture) {
       // (during a drag: the tool told at once, if it wants to know, not only at the next move)
       this.gesture.shift = held;
+      this.gesture.add = held || this.selectsMore();
       tool.shift?.(this, this.gesture);
     } else if (this.pointer && tool.hover) tool.hover(this, this.pointer, this.hover);
   }
 
-  // Shift held for a pointer: its key, or, with the select tool, Select more on (SelectionBar.jsx: a finger has no
-  // key to hold; taps then add to the selection, as Shift+click)
-  shiftOf(event) {
-    return Boolean(event.shiftKey || (this.selectMore && this.tool.name === 'select'));
+  // A pointer's press adding to the selection (gesture.add): Shift held, or, with the select tool, Select more on
+  // (SelectionBar.jsx: a finger has no key to hold; taps then add to the selection, as Shift+click). Only that: a drag
+  // with Select more on still snaps, shows its guides and joins what it lands on (gesture.shift is the key alone)
+  addsOf(event) {
+    return Boolean(event.shiftKey) || this.selectsMore();
+  }
+
+  selectsMore() {
+    return Boolean(this.selectMore && this.tool.name === 'select');
   }
 
   // Select more (the touch layout's selection bar): on until tapped again or nothing is selected (App.jsx)
@@ -862,6 +870,9 @@ export class Editor {
     if (!g) return;
     this.cancelGesture();
     if (this.checkpoints !== g.labels.checkpoints) this.goBack(g.labels);
+    // (and the selection as it was: a press that picked something, the first finger of a pinch, picks nothing)
+    this.selection.clear();
+    for (const id of g.selected) this.selection.add(id);
     this.hover = null;
     this.emit();
   }

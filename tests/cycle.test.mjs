@@ -281,6 +281,31 @@ test('a scheme in Z rows reads back as the same network: an arrow at a row’s e
   assert.equal(cyclesOf(after).length, 0, 'still no cycle');
 });
 
+test('a row that starts with an arrow coming from nothing carries on from the last molecule of the row above', () => {
+  // A → B on the first row; on the next one, under them, an arrow from nothing → C → D (y down)
+  const doc = scheme([[0, 0], [6, 0], [2, 5], [8, 5]], [[0, 1], [2, 3]]);
+  addArrow(doc, -4, 5.375, -2, 5.375);
+  const graph = graphOf(doc, items(doc));
+  const at = (x) => graph.nodes.findIndex((node) => Math.abs(node.anchor()[0] - x) < 0.5);
+  const links = graph.edges.map((e) => [e.from, e.to].join('>')).sort();
+  assert.deepEqual(links, [[at(0), at(6)], [at(6), at(2)], [at(2), at(8)]].map((l) => l.join('>')).sort(), 'A → B, B → C, C → D');
+  // (written both ways, an arrow at the first row's end too: one step from B to C, not two)
+  addArrow(doc, 8, 0.375, 10, 0.375);
+  const both = graphOf(doc, items(doc));
+  const step = both.edges.filter((e) => e.from === at(6) && e.to === at(2));
+  assert.equal(step.length, 1);
+  // (the arrow at the row's end the step, the one at the next row's start its twin: still part of the scheme)
+  const [rowEnd, rowStart] = [[...doc.arrows.values()].at(-1), [...doc.arrows.values()].at(-2)];
+  assert.equal(step[0].arrow.object, rowEnd);
+  assert.deepEqual(step[0].twins.map((t) => t.object), [rowStart]);
+  // laid out in Z rows: one at the end of the first row, the other at the start of the second, apart
+  layoutGraph(doc, buildScene(doc), both, { rows: { rows: 2, z: true } });
+  assert.ok(rowStart.y1 > rowEnd.y1 + 2, 'the twin on the next row');
+  assert.ok(Math.abs(rowStart.y2 - rowStart.y1) < 1e-6 && rowStart.x2 > rowStart.x1, 'level, pointing on');
+  const again = graphOf(doc, items(doc)).edges.filter((e) => e.twins);
+  assert.equal(again.length, 1, 'read back as the same step and twin');
+});
+
 test('moved by hand: a molecule snaps level with another, its arrow following straight', async () => {
   const { handGraph, moveHandNode } = await import('../src/arrange/cycle.js');
   const doc = drawing(3);

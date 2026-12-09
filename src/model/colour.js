@@ -7,11 +7,16 @@ const HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
 // lines, dots, both diagonals, open circles, waves across, dashes staggered like bricks
 export const PATTERNS = ['hatch', 'lines', 'dots', 'cross', 'rings', 'waves', 'dashes'];
 const PATTERNED = new RegExp(`^(?:${PATTERNS.join('|')}):#(?:[0-9a-f]{3}|[0-9a-f]{6})$`, 'i');
-const SPLIT = new RegExp(`^(${PATTERNS.join('|')}):(.+)$`);
+const SPLIT = new RegExp(`^(${PATTERNS.join('|')}):(.+)$`, 'i'); // (as PATTERNED: 'HATCH:#F87171' a hatch too)
 // A highlight's pattern and colour: 'hatch:#ffb3b3' → ['hatch', '#ffb3b3']; a plain one (or none) ['', it]
 export const patternOf = (value) => {
   const m = SPLIT.exec(String(value ?? ''));
-  return m ? [m[1], m[2]] : ['', value ?? null];
+  return m ? [m[1].toLowerCase(), m[2]] : ['', value ?? null];
+};
+// A hex colour's six digits, '#rgb' written out as '#rrggbb' (for working out a mix of it), lower case
+export const sixDigits = (colour) => {
+  const hex = String(colour).replace('#', '').toLowerCase();
+  return `#${hex.length === 3 ? [...hex].map((c) => c + c).join('') : hex}`;
 };
 // (its colour alone: for what can't show a pattern, a 3D model's balls)
 export const plainColour = (value) => patternOf(value)[1];

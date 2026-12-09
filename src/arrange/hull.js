@@ -32,8 +32,15 @@ export function rayExit(hull, from, way) {
     const q = hull[(i + 1) % hull.length];
     const e = [q[0] - p[0], q[1] - p[1]];
     const denominator = way[0] * e[1] - way[1] * e[0];
-    if (Math.abs(denominator) < 1e-12) continue;
     const w = [p[0] - from[0], p[1] - from[1]];
+    if (Math.abs(denominator) < 1e-12) {
+      // (the ray along the edge, on its line: it leaves at the edge's far end. A hull of two points, a molecule
+      // drawn as a straight line, has no other edge to leave by)
+      if (Math.abs(w[0] * e[1] - w[1] * e[0]) < 1e-9 * Math.hypot(...e)) {
+        for (const end of [p, q]) far = Math.max(far, (end[0] - from[0]) * way[0] + (end[1] - from[1]) * way[1]);
+      }
+      continue;
+    }
     const t = (w[0] * e[1] - w[1] * e[0]) / denominator;
     const s = (w[0] * way[1] - w[1] * way[0]) / denominator;
     if (t >= 0 && s >= -1e-9 && s <= 1 + 1e-9) far = Math.max(far, t);

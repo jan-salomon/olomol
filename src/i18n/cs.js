@@ -361,6 +361,7 @@ export default {
   'The SVG code is on the clipboard: paste it into Inkscape.': 'Kód SVG je ve schránce: vložte ho do Inkscapu.',
   'File': 'Soubor',
   'Share': 'Sdílet',
+  'The picture is ready to share.': 'Obrázek je připravený ke sdílení.',
   'The SVG code, to paste into Inkscape': 'Kód SVG, pro vložení do Inkscapu',
   'Copy link': 'Kopírovat odkaz',
   'the drawing inside the link': 'kresba přímo v odkazu',
@@ -669,6 +670,12 @@ export default {
     'Atom {el} nemá volný elektronový pár ani nepárový elektron, elektrony z něj tedy vycházet nemohou. Začněte na vazbě nebo na jiném atomu.',
   "This {el} has no lone pair, so the electrons can't come from it. Start on a bond or another atom.":
     'Atom {el} nemá volný elektronový pár, elektrony z něj tedy vycházet nemohou. Začněte na vazbě nebo na jiném atomu.',
+  "This {el} has no lone pair any more, so the electrons can't come from it. Start the arrow elsewhere, or undo the change.":
+    'Atom {el} už nemá volný elektronový pár, elektrony z něj tedy vycházet nemohou. Začněte šipku jinde, nebo změnu vraťte zpět.',
+  "This {el} has no unpaired electron any more, so the fishhook can't start from it. Start it elsewhere, or undo the change.":
+    'Atom {el} už nemá nepárový elektron, půlšipka z něj tedy vycházet nemůže. Začněte ji jinde, nebo změnu vraťte zpět.',
+  "This {el} has no lone pair or unpaired electron any more, so the electron can't come from it. Start the arrow elsewhere, or undo the change.":
+    'Atom {el} už nemá volný elektronový pár ani nepárový elektron, elektron z něj tedy vycházet nemůže. Začněte šipku jinde, nebo změnu vraťte zpět.',
   'End the arrow on an atom or a bond.': 'Šipku ukončete na atomu nebo na vazbě.',
   'That is where the electrons come from. End the arrow where they go.': 'Odtud elektrony vycházejí. Šipku ukončete tam, kam jdou.',
   'Arrow from {from} to {to}. Ctrl+Z undoes it.': 'Šipka: {from} → {to}. Ctrl+Z ji vrátí zpět.',

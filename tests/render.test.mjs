@@ -344,6 +344,37 @@ test('the seven highlight patterns: each its own <pattern>, light and dark; plai
   assert.ok(Number(w) > Number(h), `waves: wider than high (${w} × ${h})`);
 });
 
+// A pattern's colour written short ('#26e') or its name in capitals ('HATCH:'), as colour.js lets them in: drawn as
+// written long and in small letters (no NaN in the wash, no raw 'HATCH:…' as a fill); a pattern a ring fill and a
+// highlight both paint with defined once (an id is unique in an SVG)
+test('patterns: a short colour, a name in capitals, one <pattern> for all that paint with it', async () => {
+  const { addFill } = await import('../src/model/doc.js');
+  const { sceneMarkup } = await import('../src/render/svg.js');
+  const { stickMarkup } = await import('../src/render/sticks.js');
+  for (const [given, id] of [['dashes:#26e', 'olomol-dashes-2266ee'], ['HATCH:#F87171', 'olomol-hatch-f87171']]) {
+    const doc = emptyDoc();
+    const ring = [0, 1, 2, 3, 4, 5].map((k) => addAtom(doc, Math.cos((k * Math.PI) / 3), Math.sin((k * Math.PI) / 3)).id);
+    ring.forEach((a, k) => addBond(doc, a, ring[(k + 1) % 6]));
+    addFill(doc, ring, given);
+    doc.atoms.get(ring[0]).highlight = given;
+    for (const dark of [false, true]) {
+      const markup = sceneMarkup(buildScene(doc), 40, { dark });
+      assert.doesNotMatch(markup, /NaN/, `${given}${dark ? ', dark' : ''}: no NaN`);
+      assert.doesNotMatch(markup, /fill="[a-z]+:/i, `${given}: never a raw pattern as a fill`);
+      if (!dark) {
+        assert.match(markup, new RegExp(`fill="url\\(#${id}`), `${given}: painted with ${id}`);
+        assert.equal([...markup.matchAll(/<pattern id="([^"]+)"/g)].length, 1, `${given}: its pattern once`);
+      }
+    }
+  }
+  // (a short bond colour in a 3D model: its aromatic circle, its sticks)
+  const ring = [0, 1, 2, 3, 4, 5];
+  const points = ring.map((k) => [Math.cos((k * Math.PI) / 3), Math.sin((k * Math.PI) / 3), 0]);
+  const bondColour = new Map(ring.map((k) => [`${k}-${(k + 1) % 6}`, '#f00']));
+  const sticks = stickMarkup({ elements: Array(6).fill('C'), points, bonds: ring.map((k) => [k, (k + 1) % 6, 1.5, null]), marks: { bondColour } }, 50, { fade: false });
+  assert.doesNotMatch(sticks, /NaN/, 'a 3D model with #f00 bonds: no NaN');
+});
+
 // Highlights of several colours: the larger region first, so a small mark
 // lies on top of a large one, whichever was stored first.
 test('highlights: smaller marks on top of larger ones, in a fixed order', async () => {

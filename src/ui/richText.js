@@ -103,6 +103,20 @@ export function selectionIn(root) {
   return selection?.rangeCount ? offsetsIn(root, selection.getRangeAt(0)) : null;
 }
 
+// The offset in `root` as drawn (what select takes) of the model's offset `at`: an empty run's zero-width space
+// (Canvas.jsx typeHere), drawn but not in the model, counted before it.
+export function drawnOffset(root, at) {
+  let [model, drawn] = [0, 0];
+  for (const child of root.childNodes) {
+    for (const ch of child.nodeName === 'BR' ? ['\n'] : child.textContent ?? '') {
+      if (model >= at) return drawn;
+      drawn += ch.length; // (as select counts, in UTF-16 units; the model by characters, piecesOf)
+      if (ch !== '\u200b') model += 1;
+    }
+  }
+  return drawn;
+}
+
 // Selects the model offsets start…end in `root` (as drawn by writeModel).
 export function select(root, start, end = start) {
   const place = (target) => {

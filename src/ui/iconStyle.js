@@ -5,7 +5,11 @@ const KEY = 'olomol-icons';
 
 export const ICON_STYLES = ['simple', 'duotone', 'blue'];
 
+// (the one chosen in this window: what Settings shows even when the browser refuses to keep it)
+let chosen = null;
+
 export function iconStyle() {
+  if (chosen) return chosen;
   try {
     const style = localStorage.getItem(KEY);
     return ICON_STYLES.includes(style) ? style : 'simple';
@@ -21,6 +25,7 @@ const show = (style) => {
 };
 
 export function setIconStyle(style) {
+  chosen = style;
   try {
     localStorage.setItem(KEY, style);
   } catch {

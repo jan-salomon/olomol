@@ -28,6 +28,12 @@ test('a hull: its corners only, how far a ray from inside goes, how far a point 
   assert.ok(Math.abs(rayExit(hull, [1, 1], [1, 0]) - 1) < 1e-9);
   assert.ok(Math.abs(rayExit(hull, [1, 1], [Math.SQRT1_2, Math.SQRT1_2]) - Math.SQRT2) < 1e-9, 'to the corner');
   assert.equal(distanceToHull(hull, [1, 1]), 0, 'inside');
+  // (a molecule drawn as a straight line, its hull two points: the ray along it leaves at its end, across it at once)
+  const line = convexHull([[-0.75, 0], [0.75, 0], [0, 0]]);
+  assert.equal(line.length, 2);
+  assert.ok(Math.abs(rayExit(line, [0, 0], [1, 0]) - 0.75) < 1e-9, 'along the line: its end');
+  assert.ok(Math.abs(rayExit(line, [0, 0], [-1, 0]) - 0.75) < 1e-9, 'the other way: its other end');
+  assert.equal(rayExit(line, [0, 0], [0, 1]), 0, 'across it: at once');
   assert.ok(Math.abs(distanceToHull(hull, [3, 1]) - 1) < 1e-9);
 });
 
@@ -162,4 +168,14 @@ test('by hand, a cycle\'s forked arrow stays bent along it: its side product dra
   const t0 = hand.graph.nodes[tail].anchor();
   moveHandNodes(hand.graph, [tail], tail, [t0[0] + 0.5, t0[1] - 0.7], 40, handStart(hand.graph, [tail]), { free: true });
   assert.ok(Math.abs(fork.bend ?? 0) > 0.01, `still bent: ${fork.bend}`);
+});
+
+test('a bent forked arrow: its fork set by hand stays where it was put, whichever way the arrow bends', () => {
+  for (const bend of [0.2, -0.2]) {
+    const arrow = { x1: 0, y1: 0, x2: 10, y2: 0, bend, branches: [[5, bend > 0 ? -5 : 5]] };
+    const auto = forkGeometry(arrow).fork;
+    assert.ok(near(forkGeometry({ ...arrow, fork: auto }).fork, auto, 1e-6), `bend ${bend}: the fork where it was`);
+    const later = forkGeometry({ ...arrow, fork: [7.5, auto[1]] }).fork;
+    assert.ok(later[0] > auto[0] + 1, `bend ${bend}: further along, further along`);
+  }
 });

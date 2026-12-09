@@ -20,6 +20,9 @@ const HOLD = 300; // ms a finger rests on a tab before it drags
 export function Tabs({ editor, blocked }) {
   const strip = useRef(null);
   const drag = useRef(null); // { id, x, y, moved, touch, ready, timer, el }: a tab held down, whether it has been dragged (then no click); a finger: ready once held still long enough
+  // (a finger's hold or a drag let go: until then, the click the browser may still send after it is no click; the hold
+  // ends, letGo, before that click comes)
+  const noClickUntil = useRef(0);
   const [renaming, setRenaming] = useState(null); // the drawing id whose tab is being renamed
   const [menu, setMenu] = useState(null); // { id, x, y }: a tab's right-click menu
   const shown = editor.tabs.length > 1;
@@ -94,6 +97,7 @@ export function Tabs({ editor, blocked }) {
     const held = drag.current;
     // (a finger held on a tab and let go: its menu, the browser's long press menu not waited for)
     if (held?.touch && held.ready && !held.moved && !off) setMenu({ id: held.id, x: e.clientX, y: e.clientY });
+    if (held?.ready || held?.moved) noClickUntil.current = performance.now() + 600;
     letGo();
   };
   const off = blocked || !canSwitch(editor);
@@ -111,7 +115,7 @@ export function Tabs({ editor, blocked }) {
             title={`${file ? t('{name}: {file}', { name: title, file: file.name }) : t('{name}: not saved in a file yet', { name: title })}${front ? `\n${t('Double-click to rename it')}` : ''}`}
             onDoubleClick={() => front && !off && setRenaming(tab.id)}
             onPointerDown={(e) => down(e, tab.id)} onPointerMove={move} onPointerUp={up} onPointerCancel={letGo}
-            onClick={() => !off && !drag.current?.moved && !drag.current?.ready && showTab(editor, tab.id)}
+            onClick={() => !off && !drag.current?.moved && !drag.current?.ready && performance.now() >= noClickUntil.current && showTab(editor, tab.id)}
             onAuxClick={(e) => {
               if (e.button === 1 && !off) close(tab.id);
             }}

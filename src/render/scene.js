@@ -415,10 +415,11 @@ export function buildScene(doc, settingsGiven = DEFAULT_SETTINGS, { debug = fals
     const candidates = arrowCandidates(scene, curve, done, { paired: pairedFirst(doc, curveList, curve) });
     const { best, variant } = pickCurve(candidates, curve);
     if (!best) continue;
+    const problem = curveProblem(curve, atoms);
     // (`shape`, `tip`, `variant`: the curve drawn, kept with the arrow for its file: editor.js; ways: how many that
     // look different it has, for the panel's Other way to go round them)
     const geometry = { ...arrowGeometry(best, curve.electrons), color: curve.color ?? settings.curveColor ?? ink, curve, tailKey: best.tail.key, headNormal: best.head.normal ?? null,
-      shape: best.shape, tip: best.tip, variant, ways: distinctCandidates(candidates, 6).length };
+      shape: best.shape, tip: best.tip, variant, ways: distinctCandidates(candidates, 6).length, ...(problem && { problem }) };
     if (debug) geometry.debug = { best, candidates: candidates.slice(0, 12) };
     scene.curves.set(curve.id, geometry);
     done.push(geometry);
@@ -426,6 +427,23 @@ export function buildScene(doc, settingsGiven = DEFAULT_SETTINGS, { debug = fals
   if (scene.curves.size) for (const info of atoms.values()) if (info.placePartial) clearOfArrows(info, scene.curves);
 
   return scene;
+}
+
+// Is a curved arrow's start still where electrons are? The rule the arrow tool applies when it is drawn
+// (editor/tools/curves.js, arrowSource), applied again at every drawing of the scene, so after every edit: an
+// atom must have a lone pair, or, for a fishhook, an unpaired electron; one drawn from an unpaired electron
+// (from.radical) must still have one. A bond always has its electrons; a group label (Nu, R) has what it needs;
+// an atom with too many bonds is ringed already. null, or { atom, el, why: 'lonePair' | 'unpaired' |
+// 'electrons' }: the canvas marks the arrow (Canvas.jsx, BrokenArrows), the panel says why.
+export function curveProblem(curve, atoms) {
+  const { from } = curve;
+  if (from.atom === undefined) return null;
+  const info = atoms.get(from.atom);
+  if (!info || info.atom.alias || info.chem?.error) return null;
+  const lonePairs = info.chem?.lonePairs ?? 0;
+  const unpaired = info.chem?.unpaired ?? 0;
+  if (from.radical ? unpaired > 0 : lonePairs > 0 || (curve.electrons === 1 && unpaired > 0)) return null;
+  return { atom: from.atom, el: info.atom.el, why: from.radical ? 'unpaired' : curve.electrons === 1 ? 'electrons' : 'lonePair' };
 }
 
 // Curved arrows keep the curve they are drawn as (curve.drawn: [p0, p1, p2, p3], a cubic Bézier, and the tip of its

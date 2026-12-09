@@ -176,13 +176,13 @@ export const select = {
       g.mode = 'move';
       g.grouped = true;
       g.wasSelected = ed.selection.has(g.hit.id);
-      if (!g.wasSelected) pickGroup(ed, g.hit, g.shift);
+      if (!g.wasSelected) pickGroup(ed, g.hit, g.add);
       return;
     }
     if (g.hit?.kind === 'curve') {
       // dragging a curved arrow bends it: the way of drawing it that passes nearest the pointer
       g.mode = 'bend';
-      if (!g.shift) ed.select([g.hit.id]);
+      if (!g.add) ed.select([g.hit.id]);
       g.variants = arrowVariants(ed.scene, g.hit.id);
       return;
     }
@@ -191,7 +191,7 @@ export const select = {
       // a selected molecule); dragged, its ring moves
       g.mode = 'move';
       const ring = ringOfFill(ed.doc, g.hit.id);
-      if (!ed.selection.has(g.hit.id) && !ring.every((id) => ed.selection.has(id))) ed.select([g.hit.id], { add: g.shift });
+      if (!ed.selection.has(g.hit.id) && !ring.every((id) => ed.selection.has(id))) ed.select([g.hit.id], { add: g.add });
       g.fill = g.hit.id;
       g.ring = ring;
       g.hit = { ...g.hit, id: ring[0] };
@@ -201,18 +201,18 @@ export const select = {
       // an orbital's lobe: selected; dragged, the orbital turns on its atom
       g.mode = 'orbit';
       // (with Shift the click adds or takes it out, as an atom: not the press as well)
-      if (!g.shift && !ed.selection.has(g.hit.id)) ed.select([g.hit.id]);
+      if (!g.add && !ed.selection.has(g.hit.id)) ed.select([g.hit.id]);
       return;
     }
     if (g.hit?.arcId != null) {
       // a reaction arrow's side arc: only it selected (Delete takes it off, what is at its end stays)
       g.mode = 'arc';
-      ed.select([g.hit.arcId], { add: g.shift });
+      ed.select([g.hit.arcId], { add: g.add });
       return;
     }
     if (g.hit) {
       g.mode = 'move';
-      if (!ed.selection.has(g.hit.id) && !g.shift) ed.select([g.hit.id]);
+      if (!ed.selection.has(g.hit.id) && !g.add) ed.select([g.hit.id]);
       return;
     }
     g.mode = ed.tool.lasso ? 'lasso' : 'box';
@@ -337,8 +337,8 @@ export const select = {
     } else if (g.mode === 'move') {
       if (!g.started) {
         // (a fill dragged: its ring, as before the fill was selected)
-        if (g.ring && !g.ring.every((id) => ed.selection.has(id))) ed.select(g.ring, { add: g.shift });
-        if (!g.grouped && !ed.selection.has(g.hit.id)) ed.select([g.hit.id], { add: g.shift });
+        if (g.ring && !g.ring.every((id) => ed.selection.has(id))) ed.select(g.ring, { add: g.add });
+        if (!g.grouped && !ed.selection.has(g.hit.id)) ed.select([g.hit.id], { add: g.add });
         ed.checkpoint();
         g.started = true;
         g.ids = ed.movingIds();
@@ -420,11 +420,11 @@ export const select = {
       ed.touched();
     } else if (g.mode === 'box') {
       // (and what letting go would select, shown as it grows: `taking`)
-      ed.preview = { kind: 'rect', ...rectOf(g.start, g.point), taking: takenBy(ed, g), adding: g.shift };
+      ed.preview = { kind: 'rect', ...rectOf(g.start, g.point), taking: takenBy(ed, g), adding: g.add };
       ed.emit();
     } else if (g.mode === 'lasso') {
       g.path.push(g.point);
-      ed.preview = { kind: 'lasso', points: g.path, taking: takenBy(ed, g), adding: g.shift };
+      ed.preview = { kind: 'lasso', points: g.path, taking: takenBy(ed, g), adding: g.add };
       ed.emit();
     }
   },
@@ -451,7 +451,7 @@ export const select = {
       else if (g.snap) putOnAnchor(ed.doc, g.snap, ed.doc.texts.get(g.texts[0]));
       ed.touched();
     } else if (g.mode === 'box' || g.mode === 'lasso') {
-      ed.select(takenBy(ed, g), { add: g.shift });
+      ed.select(takenBy(ed, g), { add: g.add });
     }
   },
   click(ed, g) {
@@ -459,12 +459,12 @@ export const select = {
     if (g.grouped) {
       // Ctrl+click: the press picked the innermost group; on what was selected already, the group round it
       // (or, on a group just picked, the one round that)
-      if (g.wasSelected) pickGroup(ed, g.hit, g.shift);
+      if (g.wasSelected) pickGroup(ed, g.hit, g.add);
       return;
     }
     if (g.fill !== undefined) {
       // a filled ring clicked: the fill (a molecule selected already shrinks to it)
-      if (!g.shift) ed.select([g.fill]);
+      if (!g.add) ed.select([g.fill]);
       return;
     }
     // a third click, half a second after a double click at the same place: the group it is in (Ctrl+G; the innermost
@@ -478,15 +478,15 @@ export const select = {
       && Math.hypot(g.start[0] - double.point[0], g.start[1] - double.point[1]) * ed.view.scale < (finger ? 32 : 8)) {
       const [group] = groupChain(ed.doc, g.hit.id);
       if (group !== undefined) {
-        if (g.shift) ed.select(idsOfGroup(ed, group), { add: true });
+        if (g.add) ed.select(idsOfGroup(ed, group), { add: true });
         else selectGroup(ed, group);
         return;
       }
-      selectRow(ed, g.hit, { add: g.shift });
+      selectRow(ed, g.hit, { add: g.add });
       return;
     }
     if (!g.hit) ed.clearSelection();
-    else if (g.shift) {
+    else if (g.add) {
       // (the same thing again at once is the second half of a Shift+double click, which adds the whole
       // molecule: not toggled back out, or the browser, seeing the drawing change, sends no double click)
       const now = performance.now();
